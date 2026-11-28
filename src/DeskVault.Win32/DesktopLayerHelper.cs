@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DeskVault.Core.Layout;
 using DeskVault.Core.Models;
 using static DeskVault.Win32.NativeMethods;
 
@@ -77,21 +78,29 @@ public static class DesktopLayerHelper
     }
 
     /// <summary>
-    /// Call from the window procedure. Rewrites every z-order change to HWND_BOTTOM so the window
-    /// stays on the desktop layer and never steals the z-order from other applications.
+    /// Call from the window procedure. Rewrites every real z-order change (activation, a click, a program bringing the
+    /// window forward) to HWND_BOTTOM so the window stays on the desktop layer and never steals the z-order from other
+    /// applications. A plain move or resize (SWP_NOZORDER) passes untouched: re-ordering the window on every pixel of a
+    /// drag made moving stutter (see <see cref="DesktopZOrder"/>).
     /// </summary>
     public static bool HandleMessage(int msg, IntPtr lParam)
     {
         if (msg != WM_WINDOWPOSCHANGING || lParam == IntPtr.Zero) return false;
         var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-        if ((pos.flags & SWP_NOZORDER) == 0 || pos.hwndInsertAfter != HWND_BOTTOM)
+        if (DesktopZOrder.ShouldPinToBottom(pos.flags, pos.hwndInsertAfter))
         {
             pos.hwndInsertAfter = HWND_BOTTOM;
-            pos.flags &= ~SWP_NOZORDER;
             Marshal.StructureToPtr(pos, lParam, false);
         }
         return false;
     }
+
+    /// <summary>
+    /// Moves a window without resizing it or touching the z-order (dragging a box or note): no size message and no
+    /// redraw of the transparent layered window, only its position changes.
+    /// </summary>
+    public static void MoveWindow(IntPtr hwnd, int x, int y) =>
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
     public static PixelRect GetWindowBounds(IntPtr hwnd)
     {

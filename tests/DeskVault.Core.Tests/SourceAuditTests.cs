@@ -659,9 +659,25 @@ public class SourceAuditTests
         Assert.Contains("private DragGhostWindow()", ghost);
         Assert.Contains("if (cursor == _lastCursor) return;", ghost);
 
-        var move = MethodBody(File.ReadAllText(Path.Combine(AppDir, "Controls", "DesktopGlassWindow.cs")), "protected override void OnMouseMove(");
-        foreach (var call in new[] { "MonitorFromPhysicalPoint", "WorkAreaAt(", "ScaleAt(", "OtherBounds", "GetWindowBounds", "GetMonitors" })
+        var glass = File.ReadAllText(Path.Combine(AppDir, "Controls", "DesktopGlassWindow.cs"));
+        var move = MethodBody(glass, "protected override void OnMouseMove(");
+        // VisibleBounds() asks for the DPI scale (a monitor query) when the box is rolled up.
+        foreach (var call in new[] { "MonitorFromPhysicalPoint", "WorkAreaAt(", "ScaleAt(", "OtherBounds", "GetWindowBounds", "GetMonitors", "VisibleBounds(" })
             Assert.DoesNotContain(call, move);
+        // Dragging: pixel for pixel through MoveGesture (magnet only, no live grid), a position-only MoveWindow, and
+        // the grid applied once on release.
+        Assert.Contains("if (_move?.MoveTo((cx, cy)) is not { } p) return;", move);
+        Assert.Contains("DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);", move);
+        Assert.DoesNotContain("SnapMove(", move);
+        Assert.Contains("SettleMove();", MethodBody(glass, "protected override void OnMouseLeftButtonUp("));
+        Assert.Contains("move?.Release(GridSnap)", MethodBody(glass, "private void SettleMove()"));
+
+        var layer = File.ReadAllText(Path.Combine(RepoRoot(), "src", "DeskVault.Win32", "DesktopLayerHelper.cs"));
+        Assert.Contains("SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);", layer);
+        var hook = MethodBody(layer, "public static bool HandleMessage(");
+        Assert.Contains("DesktopZOrder.ShouldPinToBottom(pos.flags, pos.hwndInsertAfter)", hook);
+        // A plain move keeps its SWP_NOZORDER: the window is never re-ordered on every pixel of a drag.
+        Assert.DoesNotContain("~SWP_NOZORDER", hook);
     }
 
     /// <summary>

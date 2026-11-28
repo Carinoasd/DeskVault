@@ -340,6 +340,7 @@ public abstract class DesktopGlassWindow : Window
     private double _gestureScale = 1;
     private (int X, int Y) _lastGestureCursor;
     private PixelRect _lastApplied;
+    private MoveGesture? _move;
 
     private void BeginGesture()
     {
@@ -349,6 +350,7 @@ public abstract class DesktopGlassWindow : Window
         _gestureMonitors = DesktopLayerHelper.GetMonitors();
         _gestureScale = ScaleAt(_startBounds);
         _lastApplied = default;
+        _move = _dragging ? new MoveGesture(_startBounds, _startCursor, _gestureOthers, GestureWorkArea, _gestureScale) : null;
     }
 
     /// <summary>Work area of the monitor under the point, from the monitors measured when the gesture started.</summary>
@@ -398,45 +400,56 @@ public abstract class DesktopGlassWindow : Window
         base.OnMouseMove(e);
         if (!IsMouseCaptured || (!_dragging && _resizeEdges == ResizeEdges.None)) return;
         var (cx, cy) = DesktopLayerHelper.GetCursorPosition();
+        if (_dragging)
+        {
+            // Pixel for pixel with the pointer (only the magnet holds it; the grid applies on release). Only the
+            // position changes: no size, no z-order, no DPI or monitor query, and only when it really moved.
+            if (_move?.MoveTo((cx, cy)) is not { } p) return;
+            _expandedBounds = _expandedBounds with { X = p.X, Y = p.Y };
+            DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);
+            return;
+        }
         if ((cx, cy) == _lastGestureCursor) return;
         _lastGestureCursor = (cx, cy);
         var dx = cx - _startCursor.X;
         var dy = cy - _startCursor.Y;
-        var work = GestureWorkArea(cx, cy);
-        PixelRect target;
-        if (_dragging)
-        {
-            var proposed = _startBounds with { X = _startBounds.X + dx, Y = _startBounds.Y + dy };
-            var snapped = SnapCalculator.SnapMove(proposed, _gestureOthers, work, GridSnap, _gestureScale);
-            _expandedBounds = _expandedBounds with { X = snapped.X, Y = snapped.Y };
-            target = VisibleBounds();
-        }
-        else
-        {
-            var l = _startBounds.Left;
-            var t = _startBounds.Top;
-            var r = _startBounds.Right;
-            var b = _startBounds.Bottom;
-            if (_resizeEdges.HasFlag(ResizeEdges.Left)) l += dx;
-            if (_resizeEdges.HasFlag(ResizeEdges.Right)) r += dx;
-            if (_resizeEdges.HasFlag(ResizeEdges.Top)) t += dy;
-            if (_resizeEdges.HasFlag(ResizeEdges.Bottom)) b += dy;
-            target = SnapCalculator.SnapEdges(new PixelRect(l, t, r - l, b - t),
-                _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
-                _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom),
-                _gestureOthers, work, GridSnap, _gestureScale, minWidth: 180, minHeight: 120);
-            _expandedBounds = target;
-        }
-        // The grid and the magnet often hold the window still while the pointer moves: no redundant SetWindowPos.
+        var l = _startBounds.Left;
+        var t = _startBounds.Top;
+        var r = _startBounds.Right;
+        var b = _startBounds.Bottom;
+        if (_resizeEdges.HasFlag(ResizeEdges.Left)) l += dx;
+        if (_resizeEdges.HasFlag(ResizeEdges.Right)) r += dx;
+        if (_resizeEdges.HasFlag(ResizeEdges.Top)) t += dy;
+        if (_resizeEdges.HasFlag(ResizeEdges.Bottom)) b += dy;
+        var target = SnapCalculator.SnapEdges(new PixelRect(l, t, r - l, b - t),
+            _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
+            _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom),
+            _gestureOthers, GestureWorkArea(cx, cy), GridSnap, _gestureScale, minWidth: 180, minHeight: 120);
+        _expandedBounds = target;
+        // The grid and the magnet often hold the edges still while the pointer moves: no redundant SetWindowPos.
         if (target == _lastApplied) return;
         _lastApplied = target;
         DesktopLayerHelper.SetWindowBounds(_hwnd, target);
+    }
+
+    /// <summary>
+    /// The move ends: the window settles on the 8 px grid when grid snapping is on (the magnet still wins near an
+    /// edge or a neighbour). Nothing happens after a plain click.
+    /// </summary>
+    private void SettleMove()
+    {
+        var move = _move;
+        _move = null;
+        if (move?.Release(GridSnap) is not { } p) return;
+        _expandedBounds = _expandedBounds with { X = p.X, Y = p.Y };
+        DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
         if (!_dragging && _resizeEdges == ResizeEdges.None) return;
+        if (_dragging) SettleMove();
         _dragging = false;
         _resizeEdges = ResizeEdges.None;
         ReleaseMouseCapture();
@@ -453,6 +466,7 @@ public abstract class DesktopGlassWindow : Window
         base.OnLostMouseCapture(e);
         if (_dragging || _resizeEdges != ResizeEdges.None)
         {
+            if (_dragging) SettleMove();
             _dragging = false;
             _resizeEdges = ResizeEdges.None;
             OnGeometryCommitted(_expandedBounds, _collapsed);

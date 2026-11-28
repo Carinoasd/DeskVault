@@ -545,3 +545,11 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 - **收納盒**：滾輪切分頁只掛在分頁列（`TabStrip`），項目區是獨立的捲動容器、照常上下捲動（原本即是如此，已加稽核）。**暫存架**：分頁列（檔案／剪貼簿歷史）加上同樣的滾輪切換，清單區照常捲動。
 - **驗證**：沙盒走查以輸入系統相同的順序（Preview 再 Bubble）在「設定與備份」頁末段的開關上轉動滾輪，記錄頁面位移；唯一的捲動容器是 `DynamicScrollViewer`（設定頁可捲 1027 px），滾輪往下再往上，頁面位移 673 → 721 → 673，捲動當下右側顯示 Fluent 細捲軸；再切到「自動歸檔」位移為 0（從頁首開始）。收納盒頁、便箋頁、規則試算、備份區與關於區的定位走查也都正常。
 - **稽核**：`SourceAuditTests.DashboardPages_ScrollInOneContainer_AndTheWheelIsNeverSwallowed`：頁面內容不得包在任何捲動容器裡、不得關閉 NavigationView 的捲動、頁內捲動元件必須有高度上限；主控台必須掛上滾輪轉送與切頁回頁首；收納盒與暫存架的滾輪處理只能在分頁列上。
+
+## 收納盒拖曳絲滑度（實機回饋）✅
+
+- **拖曳時不再一格一格跳**：原本拖曳中每次滑鼠移動都把 `GridSnap` 傳給 `SnapCalculator.SnapMove`，150% 縮放時網格是 12 px，盒子每移動 12 px 才跳一格。新增 Core 的 `MoveGesture`：拖曳中盒子 1:1 逐像素跟著游標，只保留靠近螢幕邊緣與鄰近盒子的磁吸；放開滑鼠時（或拖曳中失去滑鼠擷取時）若開啟網格才把最終位置對齊 8 px 網格（磁吸範圍內仍以磁吸為準）再存檔；單純點一下標題列不會移動。
+- **純移動不再每像素重排 Z-Order**：`DesktopLayerHelper.HandleMessage` 原本的條件 `(flags & SWP_NOZORDER) == 0 || hwndInsertAfter != HWND_BOTTOM` 讓帶 `SWP_NOZORDER` 的純移動也被改寫成移到最底層，拖曳時每個像素都重排一次 Z-Order。改為 `DesktopZOrder.ShouldPinToBottom`：只有真的要改 Z-Order（沒有 `SWP_NOZORDER`）且目標不是 `HWND_BOTTOM` 時才改寫；啟用、點擊、其他程式把它拉到前面時照樣壓回最底層。
+- **只移動、不改大小**：新增 `DesktopLayerHelper.MoveWindow(hwnd, x, y)`（`SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE`），拖曳一律用它，不再每次帶寬高觸發透明分層視窗重繪；跨不同 DPI 的螢幕時也不再和 WPF 自己的縮放互相拉扯。
+- **折疊成細條時拖曳也走快取**：拖曳中不再呼叫 `VisibleBounds()`（折疊時它會查詢螢幕 DPI），只用拖曳開始時量好的 `_gestureScale`、其他盒子與工作區；高頻率滑鼠（500～1000 Hz）重複回報同一座標時不動作，只有位置真的改變才 `MoveWindow`。縮放邊框仍維持即時對齊網格。
+- 測試：`DragTests`（150% 縮放下 30 次 1 px 移動得到 30 個逐像素位置、對照舊做法只剩少數幾個 12 px 間隔的位置；同一座標重複回報不移動；磁吸到鄰近盒子與螢幕邊緣；放開時對齊網格、關閉網格時維持原位、單純點擊不移動；8 種 `WINDOWPOS` 組合的 Z-Order 判斷），並擴充 `SourceAuditTests.ShelfBoxes_StaySmooth_WhileDrawingDraggingAndMoving`。
