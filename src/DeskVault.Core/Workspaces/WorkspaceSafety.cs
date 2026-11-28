@@ -94,22 +94,42 @@ public static class WorkspaceSafety
     };
 
     /// <summary>
-    /// One line per entry for the confirmation shown before an imported workspace starts. A web address whose real
-    /// host does not appear as such in the text (a look-alike Unicode host, an escaped one) also shows that host in
-    /// its ASCII (punycode) form.
+    /// One line per entry for the confirmation shown before an imported workspace starts. A web address whose host, as
+    /// written, is not exactly the host it reaches (a look-alike Unicode host, a numeric shorthand) also shows that host
+    /// in its ASCII (punycode) form. Only the host part is compared, so the real name placed in the path or query
+    /// cannot hide the hint.
     /// </summary>
     public static string Describe(WorkspaceEntry entry, string adminMark)
     {
         if (entry.Kind == WorkspaceEntryKind.Url)
         {
             if (!IsAllowedUrl(entry.Target, out var uri) || uri == null) return entry.Target;
-            var ascii = uri.IdnHost;
-            return entry.Target.Contains(ascii, StringComparison.OrdinalIgnoreCase) ? entry.Target : $"{entry.Target} ({ascii})";
+            var ascii = uri.IdnHost.Trim('[', ']');
+            return string.Equals(HostAsWritten(entry.Target.Trim()), ascii, StringComparison.OrdinalIgnoreCase)
+                ? entry.Target
+                : $"{entry.Target} ({ascii})";
         }
         var line = entry.Kind == WorkspaceEntryKind.Program && !string.IsNullOrWhiteSpace(entry.Arguments)
             ? $"{entry.Target} {entry.Arguments}"
             : entry.Target;
         return entry.Kind == WorkspaceEntryKind.Program && entry.RunAsAdmin ? line + " " + adminMark : line;
+    }
+
+    /// <summary>The host exactly as it appears in an absolute address: after "://", before the port, path, query or fragment.</summary>
+    internal static string HostAsWritten(string url)
+    {
+        var start = url.IndexOf("://", StringComparison.Ordinal);
+        if (start < 0) return "";
+        var rest = url[(start + 3)..];
+        var end = rest.IndexOfAny(new[] { '/', '\\', '?', '#' });
+        var authority = end >= 0 ? rest[..end] : rest;
+        if (authority.StartsWith('['))
+        {
+            var close = authority.IndexOf(']');
+            return close > 0 ? authority[1..close] : authority;
+        }
+        var colon = authority.LastIndexOf(':');
+        return colon >= 0 ? authority[..colon] : authority;
     }
 
     /// <summary>

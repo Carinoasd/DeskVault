@@ -104,11 +104,19 @@ public class WorkspaceTests : IDisposable
         Assert.Equal(@"C:\Tools\a.exe -x 1 (admin)", WorkspaceSafety.Describe(
             new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\Tools\a.exe", Arguments = "-x 1", RunAsAdmin = true }, "(admin)"));
         Assert.Equal("https://example.com/", WorkspaceSafety.Describe(new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = "https://example.com/", RunAsAdmin = true }, "(admin)"));
-        // A look-alike host (Cyrillic a) also shows the ASCII host it really reaches.
-        var lookAlike = "https://" + (char)0x0430 + "pple.com/";
-        var shown = WorkspaceSafety.Describe(new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = lookAlike }, "(admin)");
-        Assert.StartsWith(lookAlike + " (xn--", shown);
-        Assert.EndsWith(".com)", shown);
+        // A look-alike host (Cyrillic a) also shows the ASCII host it really reaches, even when that ASCII name is
+        // placed in the path or the query to hide the hint.
+        var host = (char)0x0430 + "pple.com";
+        var puny = new System.Globalization.IdnMapping().GetAscii(host);
+        string Url(string target) => WorkspaceSafety.Describe(new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = target }, "(admin)");
+        Assert.Equal($"https://{host}/ ({puny})", Url($"https://{host}/"));
+        Assert.Equal($"https://{host}/{puny} ({puny})", Url($"https://{host}/{puny}"));
+        Assert.Equal($"https://{host}:8443/?r={puny} ({puny})", Url($"https://{host}:8443/?r={puny}"));
+        // Plain hosts, upper case, ports and IP literals need no hint; a numeric shorthand shows the address it means.
+        Assert.Equal("https://EXAMPLE.com:8443/a", Url("https://EXAMPLE.com:8443/a"));
+        Assert.Equal("http://10.0.0.5:8080/", Url("http://10.0.0.5:8080/"));
+        Assert.Equal("http://[::1]:8080/", Url("http://[::1]:8080/"));
+        Assert.Equal("http://2130706433/ (127.0.0.1)", Url("http://2130706433/"));
 
         var s = new AppSettings { UnreviewedWorkspaces = { 3, 4 } };
         var copy = s.Clone();
