@@ -92,7 +92,31 @@ public sealed partial class SettingsPageViewModel : ObservableObject
 {
     private bool _loading;
 
-    public SettingsPageViewModel() => Load();
+    public SettingsPageViewModel()
+    {
+        Load();
+        // Theme, material and language also change outside this page (box and tray menus, the shelves page, an
+        // imported backup): the selected cards always follow the stored settings.
+        AppHost.Current.SettingsChanged += (_, _) => SyncAppearance();
+        ThemeService.ThemeChanged += (_, _) => SyncAppearance();
+    }
+
+    private void SyncAppearance()
+    {
+        var s = AppHost.Current.Settings;
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            Theme = s.Theme;
+            Material = s.Material;
+            Language = CoreText.Normalize(s.Language);
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
 
     public IReadOnlyList<LanguageOption> Languages { get; } = new[]
     {

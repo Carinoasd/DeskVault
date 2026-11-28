@@ -159,11 +159,77 @@ public class SourceAuditTests
                      "ApplicationBackgroundBrush", "SolidBackgroundFillColorBaseBrush", "NavigationViewContentBackground", "LayerFillColorDefaultBrush",
                      "CardBackgroundFillColorDefaultBrush", "CardBackgroundFillColorSecondaryBrush", "CardStrokeColorDefaultBrush",
                      "ControlFillColorDefaultBrush", "TextFillColorPrimaryBrush", "TextFillColorSecondaryBrush", "DV.WindowBackground", "DV.NavBackground",
+                     "AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush", "AccentFillColorTertiaryBrush",
+                     "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSecondaryBrush",
+                     "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed",
+                     "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed",
                  })
             Assert.Matches(new Regex(@"Set\(""" + Regex.Escape(key) + @""", ""#[0-9A-F]{6}"", ""#[0-9A-F]{6}""\)"), theme);
+
+        // Text on the accent buttons must be readable on every accent shade (WCAG AA, 4.5:1) in both themes.
+        static double Luminance(string hex)
+        {
+            double Channel(int i)
+            {
+                var c = Convert.ToInt32(hex.Substring(1 + i * 2, 2), 16) / 255.0;
+                return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Channel(0) + 0.7152 * Channel(1) + 0.0722 * Channel(2);
+        }
+        (string Light, string Dark) Colors(string key)
+        {
+            var m = Regex.Match(theme, @"Set\(""" + Regex.Escape(key) + @""", ""(#[0-9A-F]{6})"", ""(#[0-9A-F]{6})""\)");
+            return (m.Groups[1].Value, m.Groups[2].Value);
+        }
+        var text = Colors("AccentButtonForeground");
+        foreach (var background in new[] { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentFillColorDefaultBrush" })
+        {
+            var bg = Colors(background);
+            foreach (var (fg, back) in new[] { (text.Light, bg.Light), (text.Dark, bg.Dark) })
+            {
+                var ratio = (Luminance(fg) + 0.05) / (Luminance(back) + 0.05);
+                Assert.True(ratio >= 4.5, $"{background}: {fg} on {back} is only {ratio:0.00}:1");
+            }
+        }
         var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs"));
         Assert.Contains("FluentWindowTheming.RegisterGlobally()", app);
         Assert.Contains("FluentWindowTheming.Attach(this, Nav)", File.ReadAllText(Path.Combine(AppDir, "Views", "DashboardWindow.xaml.cs")));
+    }
+
+    /// <summary>
+    /// Segoe MDL2 icon glyphs live in the Unicode private-use area. Written as raw characters they are invisible in
+    /// editors and tools and were once lost as empty strings (the box's roll-up arrow and every menu icon vanished).
+    /// The App project must spell them as ASCII escapes (backslash-u in C#, &amp;#x…; in XAML) and never pass an
+    /// empty glyph to a menu item, an icon button or <c>MenuBuilder.Glyph</c>.
+    /// </summary>
+    [Fact]
+    public void IconGlyphs_AreAsciiEscapes_AndNeverEmpty()
+    {
+        const string empty = "\"\"";
+        var privateUse = new Regex("[" + (char)0xE000 + "-" + (char)0xF8FF + "]");
+        var emptyGlyphInCode = new Regex(@"\.(?:Item|Sub)\(\s*[^,()]+,\s*" + empty + @"|Glyph\(\s*" + empty + @"\s*\)|\.Content\s*=\s*[^;]*" + empty);
+        var emptyContentInXaml = new Regex("Content=" + empty);
+        var offenders = new List<string>();
+        foreach (var file in SourceFiles("*.cs").Concat(SourceFiles("*.xaml")))
+        {
+            var isCode = file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                if (privateUse.IsMatch(line)) offenders.Add($"{Path.GetFileName(file)}:{i + 1} raw private-use glyph");
+                if (isCode ? emptyGlyphInCode.IsMatch(line) : emptyContentInXaml.IsMatch(line))
+                    offenders.Add($"{Path.GetFileName(file)}:{i + 1} empty glyph");
+            }
+        }
+        Assert.True(offenders.Count == 0, "Icon glyph problems: " + string.Join("; ", offenders));
+
+        // The restored glyphs themselves: roll-up arrows and the shelf menus.
+        var shelf = File.ReadAllText(Path.Combine(AppDir, "Views", "ShelfBoxWindow.xaml.cs"));
+        var bs = "\\";
+        Assert.Contains("CollapseButton.Content = collapsed ? \"" + bs + "uE70D\" : \"" + bs + "uE70E\";", shelf);
+        Assert.True(Regex.Matches(shelf, @"\.(?:Item|Sub)\(""S\.[A-Za-z.]+"", ""\\u[0-9A-F]{4}""").Count >= 36,
+            "The shelf box menus lost their icons again.");
     }
 
     [Fact]

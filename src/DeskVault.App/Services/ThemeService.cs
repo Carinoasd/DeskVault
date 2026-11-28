@@ -50,6 +50,22 @@ public static class ThemeService
         Set("TextFillColorPrimaryBrush", "#1B1B1F", "#F3F4F6");
         Set("TextFillColorSecondaryBrush", "#5F6672", "#B8BEC9");
 
+        // Primary (accent) buttons, check boxes and switches: WPF-UI pairs its dark-theme accent with black text.
+        // A bright blue with pure white text stays readable in both themes (white on #1B75D0 is 4.7:1, on #005FB8 6.3:1);
+        // hover and pressed shades keep at least 4.5:1.
+        Set("AccentFillColorDefaultBrush", "#005FB8", "#1B75D0");
+        Set("AccentFillColorSecondaryBrush", "#1A6FC2", "#1A6CC0");
+        Set("AccentFillColorTertiaryBrush", "#2A76BF", "#155DA8");
+        Set("TextOnAccentFillColorPrimaryBrush", "#FFFFFF", "#FFFFFF");
+        Set("TextOnAccentFillColorSecondaryBrush", "#F2F7FD", "#F2F7FD");
+        Set("AccentButtonBackground", "#005FB8", "#1B75D0");
+        Set("AccentButtonBackgroundPointerOver", "#1A6FC2", "#1A6CC0");
+        Set("AccentButtonBackgroundPressed", "#2A76BF", "#155DA8");
+        Set("AccentButtonBorderBrushPressed", "#2A76BF", "#155DA8");
+        Set("AccentButtonForeground", "#FFFFFF", "#FFFFFF");
+        Set("AccentButtonForegroundPointerOver", "#FFFFFF", "#FFFFFF");
+        Set("AccentButtonForegroundPressed", "#F2F7FD", "#F2F7FD");
+
         Set("DV.WindowBackground", "#F3F4F8", "#1C1E24");
         Set("DV.NavBackground", "#F3F4F8", "#1C1E24");
         Set("DV.CardBackground", "#FFFFFF", "#2B2F38");

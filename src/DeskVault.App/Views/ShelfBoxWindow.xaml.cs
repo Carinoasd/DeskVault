@@ -75,7 +75,7 @@ public partial class ShelfBoxWindow
         var vis = collapsed ? Visibility.Collapsed : Visibility.Visible;
         Body.Visibility = vis;
         Grips.Visibility = vis;
-        CollapseButton.Content = collapsed ? "" : "";
+        CollapseButton.Content = collapsed ? "\uE70D" : "\uE70E";
     }
 
     // ------------------------------------------------------------------ height that fits the content
@@ -202,22 +202,22 @@ public partial class ShelfBoxWindow
         m.Separator();
         if (!_vm.IsPortal)
         {
-            m.Item("S.Shelf.AddTab", "", () => ShelfCommands.AddTab(box));
+            m.Item("S.Shelf.AddTab", "\uE710", () => ShelfCommands.AddTab(box));
             if (tab != null)
             {
-                m.Item("S.Shelf.RenameTab", "", () => ShelfCommands.RenameTab(tab));
-                m.Item("S.Shelf.DeleteTab", "", () => ShelfCommands.DeleteTab(box, tab), _vm.Tabs.Count > 1);
-                m.Item("S.Shelf.MoveTabLeft", "", () => ShelfCommands.MoveTab(box, tab, -1), _vm.Tabs.FirstOrDefault()?.Tab != tab);
-                m.Item("S.Shelf.MoveTabRight", "", () => ShelfCommands.MoveTab(box, tab, 1), _vm.Tabs.LastOrDefault()?.Tab != tab);
+                m.Item("S.Shelf.RenameTab", "\uE8AC", () => ShelfCommands.RenameTab(tab));
+                m.Item("S.Shelf.DeleteTab", "\uE74D", () => ShelfCommands.DeleteTab(box, tab), _vm.Tabs.Count > 1);
+                m.Item("S.Shelf.MoveTabLeft", "\uE76B", () => ShelfCommands.MoveTab(box, tab, -1), _vm.Tabs.FirstOrDefault()?.Tab != tab);
+                m.Item("S.Shelf.MoveTabRight", "\uE76C", () => ShelfCommands.MoveTab(box, tab, 1), _vm.Tabs.LastOrDefault()?.Tab != tab);
             }
             m.Separator();
         }
-        m.Item("S.Shelf.RenameBox", "", () => ShelfCommands.RenameBox(box));
-        m.Item("S.Shelf.FitHeight", "", () => FitHeightToContent(persist: true), !IsLayoutLocked && !IsRolledUp);
+        m.Item("S.Shelf.RenameBox", "\uE8AC", () => ShelfCommands.RenameBox(box));
+        m.Item("S.Shelf.FitHeight", "\uE9A6", () => FitHeightToContent(persist: true), !IsLayoutLocked && !IsRolledUp);
         m.Check("S.Shelf.AutoCollapse", box.AutoCollapse, () => ShelfCommands.SetAutoCollapse(box, !box.AutoCollapse));
         m.Check("S.Shelf.LockLayout", box.IsLocked, () => ShelfCommands.SetLocked(box, !box.IsLocked));
         var material = AppHost.Current.Settings.Material;
-        m.Sub("S.Shelf.Material", "", s =>
+        m.Sub("S.Shelf.Material", "\uE790", s =>
         {
             s.Check("S.Material.Frost", material == BoxMaterial.Frost, () => ShelfCommands.SetMaterial(BoxMaterial.Frost));
             s.Check("S.Material.Dark", material == BoxMaterial.Dark, () => ShelfCommands.SetMaterial(BoxMaterial.Dark));
@@ -226,22 +226,22 @@ public partial class ShelfBoxWindow
         m.Separator();
         if (_vm.IsPortal)
         {
-            m.Item("S.Shelf.ChangePortalFolder", "", () => ShelfCommands.ConvertToPortal(box));
-            m.Item("S.Shelf.ConvertToVirtual", "", () => ShelfCommands.ConvertToVirtual(box));
-            if (box.PortalPath != null) m.Item("S.Shelf.OpenInExplorer", "", () => ShellActions.OpenFolder(box.PortalPath));
+            m.Item("S.Shelf.ChangePortalFolder", "\uE8B7", () => ShelfCommands.ConvertToPortal(box));
+            m.Item("S.Shelf.ConvertToVirtual", "\uE8F1", () => ShelfCommands.ConvertToVirtual(box));
+            if (box.PortalPath != null) m.Item("S.Shelf.OpenInExplorer", "\uE8A7", () => ShellActions.OpenFolder(box.PortalPath));
         }
         else
         {
-            m.Item("S.Shelf.ConvertToPortal", "", () => ShelfCommands.ConvertToPortal(box));
-            m.Item("S.Shelf.SmartCategorize", "", () => CategorizePreviewDialog.ShowFor(box));
+            m.Item("S.Shelf.ConvertToPortal", "\uE8B7", () => ShelfCommands.ConvertToPortal(box));
+            m.Item("S.Shelf.SmartCategorize", "\uE945", () => CategorizePreviewDialog.ShowFor(box));
         }
         m.Separator();
-        m.Item("S.Shelf.NewBox", "", () => ShelfCommands.CreateBoxInteractive());
-        m.Item("S.Shelf.NewPortalBox", "", () => ShelfCommands.CreatePortalBoxInteractive());
-        m.Item("S.Note.New", "", () => NoteCommands.CreateInteractive());
-        m.Item("S.Shelf.DeleteBox", "", () => ShelfCommands.DeleteBox(box));
+        m.Item("S.Shelf.NewBox", "\uE710", () => ShelfCommands.CreateBoxInteractive());
+        m.Item("S.Shelf.NewPortalBox", "\uE8B7", () => ShelfCommands.CreatePortalBoxInteractive());
+        m.Item("S.Note.New", "\uE70B", () => NoteCommands.CreateInteractive());
+        m.Item("S.Shelf.DeleteBox", "\uE74D", () => ShelfCommands.DeleteBox(box));
         m.Separator();
-        m.Item("S.Shelf.HideAll", "", () => AppHost.Current.ToggleDesktopWindows());
+        m.Item("S.Shelf.HideAll", "\uE7B3", () => AppHost.Current.ToggleDesktopWindows());
         AddDashboardMenuItem(m);
         return m;
     }
@@ -265,12 +265,12 @@ public partial class ShelfBoxWindow
         if (TabOf(sender) is not { } tab) return;
         var box = _vm.Box;
         var m = new MenuBuilder()
-            .Item("S.Shelf.RenameTab", "", () => ShelfCommands.RenameTab(tab.Tab))
-            .Item("S.Shelf.MoveTabLeft", "", () => ShelfCommands.MoveTab(box, tab.Tab, -1), _vm.Tabs.First() != tab)
-            .Item("S.Shelf.MoveTabRight", "", () => ShelfCommands.MoveTab(box, tab.Tab, 1), _vm.Tabs.Last() != tab)
+            .Item("S.Shelf.RenameTab", "\uE8AC", () => ShelfCommands.RenameTab(tab.Tab))
+            .Item("S.Shelf.MoveTabLeft", "\uE76B", () => ShelfCommands.MoveTab(box, tab.Tab, -1), _vm.Tabs.First() != tab)
+            .Item("S.Shelf.MoveTabRight", "\uE76C", () => ShelfCommands.MoveTab(box, tab.Tab, 1), _vm.Tabs.Last() != tab)
             .Separator()
-            .Item("S.Shelf.AddTab", "", () => ShelfCommands.AddTab(box))
-            .Item("S.Shelf.DeleteTab", "", () => ShelfCommands.DeleteTab(box, tab.Tab), _vm.Tabs.Count > 1);
+            .Item("S.Shelf.AddTab", "\uE710", () => ShelfCommands.AddTab(box))
+            .Item("S.Shelf.DeleteTab", "\uE74D", () => ShelfCommands.DeleteTab(box, tab.Tab), _vm.Tabs.Count > 1);
         OpenMenu(m, null);
         e.Handled = true;
     }
@@ -429,31 +429,31 @@ public partial class ShelfBoxWindow
         e.Handled = true;
         var item = entry.Item;
         var m = new MenuBuilder();
-        m.Item("S.Item.Open", "", () => Activate(entry), !entry.IsOffline);
+        m.Item("S.Item.Open", "\uE8E5", () => Activate(entry), !entry.IsOffline);
         if (!entry.IsDirectory)
-            m.Item("S.Item.RunAsAdmin", "", () => ShellActions.Launch(entry.Path, item, forceAdmin: true), !entry.IsOffline);
+            m.Item("S.Item.RunAsAdmin", "\uEA18", () => ShellActions.Launch(entry.Path, item, forceAdmin: true), !entry.IsOffline);
         if (entry.IsDirectory)
-            m.Item("S.Item.OpenInExplorer", "", () => ShellActions.OpenFolder(entry.Path), !entry.IsOffline);
+            m.Item("S.Item.OpenInExplorer", "\uE8A7", () => ShellActions.OpenFolder(entry.Path), !entry.IsOffline);
         if (item != null && !entry.IsDirectory)
         {
             m.Check("S.Item.AlwaysAdmin", item.RunAsAdmin, () => ShelfCommands.ToggleAlwaysAdmin(item));
-            m.Sub("S.Item.CustomOpener", "", s =>
+            m.Sub("S.Item.CustomOpener", "\uE7AC", s =>
             {
-                s.Item("S.Item.ChooseOpener", "", () => ShelfCommands.SetCustomOpener(item, false));
-                s.Item("S.Item.ChooseOpenerAdmin", "", () => ShelfCommands.SetCustomOpener(item, true));
+                s.Item("S.Item.ChooseOpener", "\uE8E5", () => ShelfCommands.SetCustomOpener(item, false));
+                s.Item("S.Item.ChooseOpenerAdmin", "\uEA18", () => ShelfCommands.SetCustomOpener(item, true));
                 if (entry.HasCustomOpener)
-                    s.Item("S.Item.ClearOpener", "", () => ShelfCommands.ClearCustomOpener(item),
+                    s.Item("S.Item.ClearOpener", "\uE711", () => ShelfCommands.ClearCustomOpener(item),
                         headerOverride: Loc.F("S.Item.ClearOpenerNamed", Path.GetFileName(item.CustomOpener!)));
             });
         }
         m.Separator();
-        m.Item("S.Item.Reveal", "", () => ShellActions.Reveal(entry.Path));
-        m.Item("S.Item.CopyPath", "", () => ShellActions.CopyPath(entry.Path));
+        m.Item("S.Item.Reveal", "\uE838", () => ShellActions.Reveal(entry.Path));
+        m.Item("S.Item.CopyPath", "\uE8C8", () => ShellActions.CopyPath(entry.Path));
         if (item != null)
         {
-            m.Item("S.Item.Rename", "", () => ShelfCommands.RenameItem(item));
+            m.Item("S.Item.Rename", "\uE8AC", () => ShelfCommands.RenameItem(item));
             if (!_vm.IsPortal && _vm.Tabs.Count > 1)
-                m.Sub("S.Item.MoveToTab", "", s =>
+                m.Sub("S.Item.MoveToTab", "\uE8DE", s =>
                 {
                     foreach (var t in _vm.Tabs.Where(t => t.Id != item.TabId))
                     {
@@ -465,9 +465,9 @@ public partial class ShelfBoxWindow
         m.Check("S.Item.PinExempt", ShelfCommands.IsPinnedExempt(entry.Path), () => ShelfCommands.TogglePinnedExempt(entry.Path));
         m.Separator();
         if (item != null)
-            m.Item("S.Item.RemoveFromBox", "", () => AppHost.Current.Repository.DeleteItem(item.Id));
+            m.Item("S.Item.RemoveFromBox", "\uE738", () => AppHost.Current.Repository.DeleteItem(item.Id));
         else
-            m.Item("S.Common.Recycle", "", () => ShelfCommands.RecycleEntries(new[] { entry.Path }), !entry.IsOffline);
+            m.Item("S.Common.Recycle", "\uE74D", () => ShelfCommands.RecycleEntries(new[] { entry.Path }), !entry.IsOffline);
         OpenMenu(m, null);
     }
 

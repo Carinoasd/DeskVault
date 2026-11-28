@@ -180,3 +180,14 @@
 
 - `ShelfDragAndFitTests`：排序移動（前移、後移、原位、外來項目、邊界）、插入位置（列首、列尾、空白處、最下方、捲動後）、中央／邊緣判斷、高度上下限與 DPI、欄位重新堆疊與超出時等比縮小、左側分頁單盒初始高度 ≤ 65%、`PlaceItems` 同分頁排序與重新開啟資料庫後順序不變、跨分頁移動與複製、同路徑合併、`AddPathsToTabAt` 插入與重複處理、舊版設定的遷移旗標。
 - `SourceAuditTests`：深色模式回歸檢查。
+
+---
+
+## 1.0.2：圖示、深色主按鈕與設定頁同步 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln -c Release` 0 警告 0 錯誤；`dotnet test -c Release` **178 / 178 通過**；`publish.ps1` 產出 `publish\win-x64\DeskVault.exe`（1.0.2）；發布版在沙盒以繁中淺色與英文深色走查並截圖，結束碼 0。
+
+- **圖示**：1.0.1 整檔改寫 `ShelfBoxWindow.xaml.cs` 時，私用區的圖示字元被寫成空字串。依 1.0.0 原始碼補回 37 個（折疊箭頭 2 個、選單 35 個），`TrayService`、`StickyNoteWindow`、`DashboardWindow` 與「貼合內容高度」的 20 個原始字元一併改成 ASCII 跳脫字元。新增 `SourceAuditTests.IconGlyphs_AreAsciiEscapes_AndNeverEmpty`。
+- **深色主按鈕**：`ThemeService.ApplyTheme` 覆寫 `AccentButtonBackground`／`PointerOver`／`Pressed`、`AccentButtonForeground*`、`AccentButtonBorderBrushPressed`、`AccentFillColorDefault/Secondary/TertiaryBrush`、`TextOnAccentFillColorPrimary/SecondaryBrush`。主題測試新增 WCAG 對比度計算，確認白字在每一種主按鈕底色上都至少 4.5:1。
+- **設定頁同步**：`SettingsPageViewModel` 監聽 `SettingsChanged` 與 `ThemeChanged` 同步主題、質感與語言；`ShelvesPageViewModel` 監聽 `SettingsChanged` 同步質感、版面與外觀數值。同步時只反映狀態，不會重複套用設定。
+- **截圖**：更新主控台 7 頁、引導精靈、收納盒（有折疊箭頭）、選單（有圖示）、即時切換深色後的設定頁（「深色」被選中）、收納盒頁與對話框（主按鈕白字）、英文深色。

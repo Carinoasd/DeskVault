@@ -1,22 +1,22 @@
 # DeskVault 交付報告
 
-> 7 個 Phase 已全部完成，每個 Phase 都實際通過 `dotnet build`（0 錯誤）與 `dotnet test`（全數通過）後才提交。1.0.1 依實機試用回饋修正了深色模式、收納盒拖曳排序、盒子高度與原生圖示開關（見第 8 節）。
+> 7 個 Phase 已全部完成，每個 Phase 都實際通過 `dotnet build`（0 錯誤）與 `dotnet test`（全數通過）後才提交。1.0.1 依實機試用回饋修正了深色模式、收納盒拖曳排序、盒子高度與原生圖示開關；1.0.2 補回遺失的選單與折疊圖示、深色主按鈕改為白字，並讓設定頁的選取狀態永遠與實際設定一致（見第 8、9 節）。
 
 ## 1. 成品位置
 
 | 項目 | 內容 |
 |---|---|
-| **免安裝執行檔** | `C:\AI\DeskVault\publish\win-x64\DeskVault.exe`（版本 1.0.1） |
+| **免安裝執行檔** | `C:\AI\DeskVault\publish\win-x64\DeskVault.exe`（版本 1.0.2，也附在 GitHub Release v1.0.2） |
 | 型式 | 單一檔案、self-contained（內含 .NET 8 執行階段，目標電腦不需安裝 .NET） |
-| 大小 | 70.9 MB（70,864,140 bytes） |
-| SHA-256 | `09042F5F10D445F4E9536CC4D40C0F173C486E3E434746CAB6C2668F2C0ACD40` |
+| 大小 | 70.9 MB（70,864,102 bytes） |
+| SHA-256 | `EC9D1D39E91C9BA791486F7B0E5CBD74BAEAD4CF2F7C9CAC273F4B5C315579DA` |
 | 產生指令 | `dotnet publish -c Release -r win-x64 --self-contained true`（或執行 `publish.ps1`） |
 | 原始碼 | `C:\AI\DeskVault`（`DeskVault.sln`，148 個 .cs / .xaml，約 1.9 萬行）；GitHub：https://github.com/Carinoasd/DeskVault |
 | 使用者資料 | 執行後存在 `%LocalAppData%\DeskVault\`（資料庫、圖示快取、日誌） |
 
 ## 2. 測試結果
 
-**177 / 177 全數通過**（Debug 與 Release 各跑一次），測試只在 `%TEMP%\DeskVault_TestSandbox` 內建立檔案並於結束時清除。
+**178 / 178 全數通過**（Debug 與 Release 各跑一次），測試只在 `%TEMP%\DeskVault_TestSandbox` 內建立檔案並於結束時清除。
 
 | 測試類別 | 數量 | 涵蓋重點 |
 |---|---:|---|
@@ -30,7 +30,7 @@
 | LayoutTests | 11 | 8px 網格、邊緣磁吸、八向縮放、拔除螢幕救回、五種版面幾何 |
 | CommandLineTests | 9 | 拖檔給 .bat/.cmd/.lnk 的參數安全（安全審查後新增） |
 | StorageTests | 8 | SQLite 結構、設定、盒子／分頁／項目、便箋、規則、歷史、快照、暫存架 |
-| SourceAuditTests | 8 | 三語資源鍵完整一致、動態鍵、無 TODO／NotImplementedException、無 Win11 專屬或禁用 API、深色模式筆刷必須不透明且所有 Fluent 視窗即時換主題 |
+| SourceAuditTests | 9 | 三語資源鍵完整一致、動態鍵、無 TODO／NotImplementedException、無 Win11 專屬或禁用 API、深色模式筆刷必須不透明且所有 Fluent 視窗即時換主題、主按鈕白字對比度 ≥ 4.5:1、圖示一律以 ASCII 跳脫字元撰寫且不可為空 |
 | CleanerTests | 6 | 重複檔三段比對（含「頭尾相同中段不同」反例）、大檔 Top-N |
 | CoordinatorAndArrangementTests | 6 | 建議／全自動／手動／暫停模式、公用桌面排除、版面合併拆分、套用分類 |
 | DropShelfTests | 2 | 參照佇列、ZIP 打包同名處理 |
@@ -49,6 +49,8 @@ feat: complete Phase 6 - Background daemon, quick search and tray
 feat: complete Phase 7 - Onboarding, packaging and delivery
 fix: …（交付後四輪安全審查修正）
 fix: 1.0.1 - dark mode, shelf drag reordering, fitted box height, desktop icon switch
+docs: record the repository's git identity
+fix: 1.0.2 - restore icon glyphs, readable dark primary buttons, synced settings cards
 ```
 
 所有 commit 的作者都是您的 GitHub 帳號：倉庫內的 git 身分設為 `Carinoasd <46304809+Carinoasd@users.noreply.github.com>`（GitHub 提供的隱私信箱，不會公開您的電子郵件，只影響這個倉庫）。每個 commit 另附 Claude 共同作者標記，所以 GitHub 的貢獻者會同時列出您與 Claude。
@@ -104,3 +106,9 @@ fix: 1.0.1 - dark mode, shelf drag reordering, fitted box height, desktop icon s
 2. **收納盒拖曳**：同一分頁內可以拖曳排序（藍色插入線，順序寫入 SQLite）；也能拖到其他分頁標籤或其他收納盒，Ctrl 為複製；外部檔案拖到資料夾圖示中央為搬入，拖到工具圖示中央為帶參數開啟，拖到圖示之間為加入參照；拖出到檔案總管或聊天軟體維持標準檔案。拖曳時有半透明圖示跟著游標，清單靠邊會自動捲動，停在分頁上會切過去，停在折疊的盒子上會展開。
 3. **盒子高度**：新盒子、智慧分類與切換版面後，高度依最滿分頁的實際行數計算（最低 140px、最高螢幕可用高度 65%），同一欄的盒子會緊密排好；1.0.0 留下的高盒子第一次開新版時會自動貼合一次，選單也能隨時〔貼合內容高度〕。
 4. **原生圖示開關**：「隱藏 Windows 原生桌面圖示（退出時自動恢復）」放在引導精靈最後一步、主控台「桌面收納盒」頁最上方、收納盒「…」選單最上方與系統列選單，都附一行小字「收納盒僅為參照，請勿手動刪除原桌面檔案」。開關會記住，下次啟動與 Explorer 重啟後自動重新套用，正常退出時恢復。
+
+## 9. 1.0.2 更新（截圖與原始碼審查）
+
+1. **圖示補回**：1.0.1 改寫 `ShelfBoxWindow.xaml.cs` 時，37 個 Segoe MDL2 圖示字元被寫成空字串，收納盒右上角的折疊箭頭與右鍵選單整排圖示都不見了。已依 1.0.0 的原始碼逐一補回，整個 App 專案的圖示也一律改成 ASCII 跳脫字元（C# 的反斜線 u 寫法、XAML 的 `&#x…;`）。`SourceAuditTests` 新增檢查：App 專案不得出現未跳脫的私用區字元，選單項目、圖示按鈕與 `MenuBuilder.Glyph` 不得收到空字串；這條規則套在 1.0.1 的檔案上會抓到 36 行。
+2. **深色主按鈕**：WPF-UI 在深色主題把主按鈕配成黑字。`ThemeService` 明確覆寫 `AccentButton*`、`AccentFillColor*` 與 `TextOnAccentFillColor*` 筆刷：深色為 `#1B75D0` 亮藍底配純白字（4.7:1），淺色為 `#005FB8` 配白字（6.3:1），滑過與按下的顏色也都至少 4.5:1，由測試自動計算對比度。
+3. **設定頁選取狀態**：設定頁會監聽 `SettingsChanged` 與 `ThemeService.ThemeChanged`，從其他地方（收納盒選單、系統列、匯入備份）改主題、質感或語言後，藍框選中的卡片會立即同步；收納盒頁的質感卡片也一樣。重新擷取的 `docs/screenshots/19-dark-live-settings.png` 顯示即時切換後「深色」卡片被選中。

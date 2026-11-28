@@ -24,6 +24,8 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
         AppHost.Current.Repository.ShelvesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(LoadBoxes);
         AppHost.Current.NativeIcons.Changed += (_, _) => SyncHideNativeIcons();
         AppHost.Current.DesktopVisibilityChanged += (_, _) => DesktopVisible = AppHost.Current.DesktopWindowsVisible;
+        // Material and the other appearance values can also be changed from a box menu or the settings page.
+        AppHost.Current.SettingsChanged += (_, _) => LoadSettingValues();
         Loc.LanguageChanged += (_, _) => { LoadBoxes(); LoadSnapshots(); };
     }
 
@@ -45,21 +47,34 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
 
     private void Load()
     {
-        _loading = true;
-        var s = AppHost.Current.Settings;
-        ShelvesEnabled = s.ShelvesEnabled;
-        LayoutStyle = s.LayoutStyle;
-        Material = s.Material;
-        OpacityPercent = Math.Round(s.BoxOpacity * 100);
-        IconSize = s.IconSize;
-        GridSnap = s.GridSnap;
-        LockLayout = s.LockLayout;
-        AutoApplySnapshots = s.AutoApplySnapshots;
-        HideNativeIcons = AppHost.Current.NativeIcons.HideWhileRunning;
-        DesktopVisible = AppHost.Current.DesktopWindowsVisible;
-        _loading = false;
+        LoadSettingValues();
         LoadBoxes();
         LoadSnapshots();
+    }
+
+    /// <summary>Reflects the stored settings without applying anything again.</summary>
+    private void LoadSettingValues()
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            var s = AppHost.Current.Settings;
+            ShelvesEnabled = s.ShelvesEnabled;
+            LayoutStyle = s.LayoutStyle;
+            Material = s.Material;
+            OpacityPercent = Math.Round(s.BoxOpacity * 100);
+            IconSize = s.IconSize;
+            GridSnap = s.GridSnap;
+            LockLayout = s.LockLayout;
+            AutoApplySnapshots = s.AutoApplySnapshots;
+            HideNativeIcons = AppHost.Current.NativeIcons.HideWhileRunning;
+            DesktopVisible = AppHost.Current.DesktopWindowsVisible;
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
     }
 
     private void LoadBoxes()

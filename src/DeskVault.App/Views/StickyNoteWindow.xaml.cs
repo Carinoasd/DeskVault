@@ -46,7 +46,7 @@ public partial class StickyNoteWindow
         TitleBar.CornerRadius = collapsed ? new CornerRadius(7) : new CornerRadius(7, 7, 0, 0);
         Body.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         Grips.Visibility = Body.Visibility;
-        CollapseButton.Content = collapsed ? "" : "";
+        CollapseButton.Content = collapsed ? "\uE70D" : "\uE70E";
     }
 
     protected override void OnClosed(EventArgs e)
@@ -100,22 +100,22 @@ public partial class StickyNoteWindow
         var note = _vm.Note;
         var material = AppHost.Current.Settings.Material;
         var m = new MenuBuilder()
-            .Item("S.Note.Rename", "", () => NoteCommands.Rename(note))
-            .Item("S.Count.Add", "", () => _vm.AddCountdownCommand.Execute(null))
+            .Item("S.Note.Rename", "\uE8AC", () => NoteCommands.Rename(note))
+            .Item("S.Count.Add", "\uE787", () => _vm.AddCountdownCommand.Execute(null))
             .Separator()
             .Check("S.Shelf.AutoCollapse", note.AutoCollapse, () => NoteCommands.SetAutoCollapse(note, !note.AutoCollapse))
             .Check("S.Shelf.LockLayout", note.IsLocked, () => NoteCommands.SetLocked(note, !note.IsLocked))
-            .Sub("S.Shelf.Material", "", s =>
+            .Sub("S.Shelf.Material", "\uE790", s =>
             {
                 s.Check("S.Material.Frost", material == BoxMaterial.Frost, () => ShelfCommands.SetMaterial(BoxMaterial.Frost));
                 s.Check("S.Material.Dark", material == BoxMaterial.Dark, () => ShelfCommands.SetMaterial(BoxMaterial.Dark));
                 s.Check("S.Material.Clear", material == BoxMaterial.Clear, () => ShelfCommands.SetMaterial(BoxMaterial.Clear));
             })
             .Separator()
-            .Item("S.Note.New", "", () => NoteCommands.CreateInteractive())
-            .Item("S.Note.Delete", "", () => NoteCommands.Delete(note))
+            .Item("S.Note.New", "\uE710", () => NoteCommands.CreateInteractive())
+            .Item("S.Note.Delete", "\uE74D", () => NoteCommands.Delete(note))
             .Separator()
-            .Item("S.Shelf.HideAll", "", () => AppHost.Current.ToggleDesktopWindows());
+            .Item("S.Shelf.HideAll", "\uE7B3", () => AppHost.Current.ToggleDesktopWindows());
         ShelfBoxWindow.DashboardMenuHook?.Invoke(m);
         OpenMenu(m, target);
     }
@@ -125,11 +125,11 @@ public partial class StickyNoteWindow
         if ((sender as FrameworkElement)?.Tag is not CountdownViewModel cd) return;
         e.Handled = true;
         var m = new MenuBuilder()
-            .Item("S.Count.Edit", "", () => _vm.EditCountdownCommand.Execute(cd))
-            .Item(cd.IsCompleted ? "S.Count.Reopen" : "S.Count.MarkDone", "", () => _vm.CompleteCountdownCommand.Execute(cd),
+            .Item("S.Count.Edit", "\uE70F", () => _vm.EditCountdownCommand.Execute(cd))
+            .Item(cd.IsCompleted ? "S.Count.Reopen" : "S.Count.MarkDone", "\uE73E", () => _vm.CompleteCountdownCommand.Execute(cd),
                 headerOverride: cd.IsCompleted ? null : cd.CompleteText)
             .Separator()
-            .Item("S.Common.Delete", "", () => _vm.DeleteCountdownCommand.Execute(cd));
+            .Item("S.Common.Delete", "\uE74D", () => _vm.DeleteCountdownCommand.Execute(cd));
         OpenMenu(m, null);
     }
 }

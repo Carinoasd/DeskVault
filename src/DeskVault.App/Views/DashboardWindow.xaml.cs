@@ -77,6 +77,6 @@ public static class DashboardLauncher
     /// <summary>Registers dashboard shortcuts in the desktop windows' menus.</summary>
     public static void RegisterMenuHooks()
     {
-        ShelfBoxWindow.DashboardMenuHook = m => m.Item("S.Tray.OpenDashboard", "", () => Show());
+        ShelfBoxWindow.DashboardMenuHook = m => m.Item("S.Tray.OpenDashboard", "\uE713", () => Show());
     }
 }

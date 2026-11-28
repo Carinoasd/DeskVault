@@ -68,24 +68,24 @@ public sealed class TrayService : IDisposable
         var s = host.Settings;
         var paused = s.IsTidyPaused(DateTime.Now);
         var m = new MenuBuilder()
-            .Item("S.Tray.OpenDashboard", "", () => DashboardLauncher.Show())
+            .Item("S.Tray.OpenDashboard", "\uE713", () => DashboardLauncher.Show())
             .Separator()
-            .Item("S.Tray.Search", "", () => host.Search?.Toggle(), gesture: s.HotkeySearch)
-            .Item("S.Tray.DropShelf", "", () => host.DropShelf?.ToggleAtCursor(), gesture: s.HotkeyDropShelf)
-            .Item("S.Tidy.Preview", "", DryRunPreviewDialog.ShowSuggested)
+            .Item("S.Tray.Search", "\uE721", () => host.Search?.Toggle(), gesture: s.HotkeySearch)
+            .Item("S.Tray.DropShelf", "\uE7B8", () => host.DropShelf?.ToggleAtCursor(), gesture: s.HotkeyDropShelf)
+            .Item("S.Tidy.Preview", "\uE8B3", DryRunPreviewDialog.ShowSuggested)
             .Separator()
-            .Item(host.DesktopWindowsVisible ? "S.Tray.HideDesktop" : "S.Tray.ShowDesktop", "", host.ToggleDesktopWindows, gesture: s.HotkeyToggleDesktop)
+            .Item(host.DesktopWindowsVisible ? "S.Tray.HideDesktop" : "S.Tray.ShowDesktop", "\uE7B3", host.ToggleDesktopWindows, gesture: s.HotkeyToggleDesktop)
             .Check("S.NativeIcons.Hide", host.NativeIcons.HideWhileRunning, () => ShelfCommands.SetHideNativeIcons(!host.NativeIcons.HideWhileRunning),
                 host.NativeIcons.IsAvailable)
             .Note("S.NativeIcons.Note")
-            .Sub("S.Tidy.Pause", "", sub =>
+            .Sub("S.Tidy.Pause", "\uE769", sub =>
             {
                 sub.Item("S.Tidy.Pause1h", null, () => SetPause(DateTime.Now.AddHours(1)));
                 sub.Item("S.Tidy.PauseToday", null, () => SetPause(DateTime.Today.AddDays(1)));
                 sub.Item("S.Tidy.Resume", null, () => SetPause(null), paused);
             })
             .Separator()
-            .Item("S.Tray.Exit", "", App.ExitApplication);
+            .Item("S.Tray.Exit", "\uE7E8", App.ExitApplication);
         var anchor = EnsureHost();
         anchor.Activate();
         m.Menu.PlacementTarget = anchor;
