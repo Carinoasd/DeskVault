@@ -191,3 +191,14 @@
 - **深色主按鈕**：`ThemeService.ApplyTheme` 覆寫 `AccentButtonBackground`／`PointerOver`／`Pressed`、`AccentButtonForeground*`、`AccentButtonBorderBrushPressed`、`AccentFillColorDefault/Secondary/TertiaryBrush`、`TextOnAccentFillColorPrimary/SecondaryBrush`。主題測試新增 WCAG 對比度計算，確認白字在每一種主按鈕底色上都至少 4.5:1。
 - **設定頁同步**：`SettingsPageViewModel` 監聽 `SettingsChanged` 與 `ThemeChanged` 同步主題、質感與語言；`ShelvesPageViewModel` 監聽 `SettingsChanged` 同步質感、版面與外觀數值。同步時只反映狀態，不會重複套用設定。
 - **截圖**：更新主控台 7 頁、引導精靈、收納盒（有折疊箭頭）、選單（有圖示）、即時切換深色後的設定頁（「深色」被選中）、收納盒頁與對話框（主按鈕白字）、英文深色。
+
+---
+
+## 1.0.3：〔退出〕保底 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln -c Release` 0 警告 0 錯誤；`dotnet test -c Release` **184 / 184 通過**（新增 6 項）；`publish.ps1 -Output publish\v1.0.3` 產出 1.0.3（發布時沒有動到正在執行的 1.0.2）。
+
+- 新增 `src/DeskVault.Core/Infrastructure/ExitGuard.cs`：正常關閉 → 失敗時完整清理並 `Environment.Exit` → 逾時 10 秒由看門狗做背景安全的清理（恢復原生圖示）並結束；重複要求與清理失敗都只結束一次。
+- `App.xaml.cs`：`ExitApplication` 改走 `ExitGuard`；`OnExit` 的內容抽成可重入一次的 `CleanUp()`；退出期間 Dispatcher 回報的例外交給 `ExitGuard.ShutdownFailed`，不再被吞掉而讓程式停在半關閉狀態。
+- 測試：`ExitGuardTests`（正常關閉、關閉丟例外、關閉卡住、清理失敗、重複要求與退出前的錯誤回報）；`SourceAuditTests.ExitApplication_IsGuarded`。
+- 端對端重現：沙盒中讓 1.0.3 執行時把 exe 改名並在原路徑放上 1.0.2，結束時 WPF 丟出與 1.0.0 事件相同的 `FileNotFoundException: System.Diagnostics.Tracing`，保底機制完成清理並結束（結束碼 0）。

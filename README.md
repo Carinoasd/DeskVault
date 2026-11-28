@@ -31,6 +31,7 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 
 - 絕不劫持或注入 Explorer／WorkerW：盒子是獨立的 `WS_EX_TOOLWINDOW` 視窗，以 `WM_WINDOWPOSCHANGING` 固定在 `HWND_BOTTOM`。
 - 原生桌面圖示只用 `ShowWindow` 切換，退出時自動恢復；Explorer 重啟後依開關重新套用。開關在引導精靈最後一步、主控台「桌面收納盒」頁最上方、收納盒「…」選單與系統列選單，皆附「收納盒僅為參照，請勿手動刪除原桌面檔案」提醒；沙盒執行（`DESKVAULT_DESKTOP`）只記錄開關，絕不動到真實桌面。
+- 系統列〔退出〕有保底：WPF 自己的關閉流程若丟出例外（例如執行中的 exe 被改名或覆蓋，關閉時要載入的元件讀不到），DeskVault 仍會恢復原生圖示、儲存並結束；10 秒內沒關完則由看門狗恢復原生圖示並結束。更新版本前請先退出，不要在執行中改名或覆蓋 exe。
 - 任何刪除都走 `SHFileOperation(FO_DELETE + FOF_ALLOWUNDO)` 送進資源回收桶。
 - 搬移永不覆蓋（`檔名 (2).ext`），跨磁碟採「複製 → 校驗大小 → 原子改名 → 移除來源」；復原遇到同名改為 `檔名 (復原).ext`。
 - 公用桌面永不自動修改；`.lnk/.url/.exe/.rdp/.ini/hosts/desktop.ini` 與釘選項目永不自動移動。

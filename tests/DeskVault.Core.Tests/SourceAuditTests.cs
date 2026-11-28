@@ -232,6 +232,17 @@ public class SourceAuditTests
             "The shelf box menus lost their icons again.");
     }
 
+    /// <summary>The tray "Exit" and the capture runs go through the guarded exit; failures while exiting end the process.</summary>
+    [Fact]
+    public void ExitApplication_IsGuarded()
+    {
+        var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs"));
+        Assert.Contains("new ExitGuard(", app);
+        Assert.Contains("_exitGuard?.ShutdownFailed(e.Exception)", app);
+        Assert.Contains("terminate: () => Environment.Exit(0)", app);
+        Assert.DoesNotContain("Current.Shutdown();\n    }", app.Replace("\r\n", "\n"));
+    }
+
     [Fact]
     public void NoWin11OnlyOrForbiddenApis()
     {

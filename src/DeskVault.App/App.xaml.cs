@@ -120,8 +120,10 @@ public partial class App
 
     private void OnDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        AppLogger.Error("UI exception", e.Exception);
         e.Handled = true;
+        // While exiting, an error means WPF could not finish its shutdown: end the process instead of staying open.
+        if (_exitGuard?.ShutdownFailed(e.Exception) == true) return;
+        AppLogger.Error("UI exception", e.Exception);
         try
         {
             ToastService.ShowInfo(Loc.T("S.Toast.ErrorTitle"), e.Exception.Message);
@@ -132,14 +134,40 @@ public partial class App
         }
     }
 
-    /// <summary>Graceful exit (tray "Exit"): restores native icons when DeskVault hid them.</summary>
+    private static ExitGuard? _exitGuard;
+    private bool _cleanedUp;
+
+    /// <summary>
+    /// Graceful exit (tray "Exit"): restores native icons when DeskVault hid them. Guarded: if WPF's own shutdown
+    /// throws or does not finish within 10 seconds, DeskVault still cleans up and ends the process.
+    /// </summary>
     public static void ExitApplication()
     {
-        Current.Shutdown();
+        _exitGuard ??= new ExitGuard(
+            shutdown: () => Current.Shutdown(),
+            cleanup: () => (Current as App)?.CleanUp(),
+            emergencyCleanup: RestoreNativeIconsDirectly,
+            terminate: () => Environment.Exit(0),
+            grace: TimeSpan.FromSeconds(10));
+        _exitGuard.Request();
     }
 
-    protected override void OnExit(ExitEventArgs e)
+    /// <summary>Watchdog path (any thread): shows the desktop icons again when DeskVault hid them.</summary>
+    private static void RestoreNativeIconsDirectly()
     {
+        if (AppHost.IsInitialized)
+        {
+            var s = AppHost.Current.Settings;
+            if (s.RestoreIconsOnExit && s.NativeIconsHiddenByApp && !DataPaths.IsSandboxed) Win32.NativeIconToggle.SetIconsVisible(true);
+        }
+        AppLogger.Info("DeskVault stopped (forced)");
+    }
+
+    /// <summary>Everything a normal exit does; also run directly when WPF cannot finish its own shutdown.</summary>
+    private void CleanUp()
+    {
+        if (_cleanedUp) return;
+        _cleanedUp = true;
         try
         {
             _host?.Dispose();
@@ -155,6 +183,11 @@ public partial class App
             try { _mutex.ReleaseMutex(); } catch (ApplicationException) { }
             _mutex.Dispose();
         }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        CleanUp();
         base.OnExit(e);
     }
 }
