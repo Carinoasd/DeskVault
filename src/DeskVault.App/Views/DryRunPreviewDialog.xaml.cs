@@ -89,6 +89,7 @@ public partial class DryRunPreviewDialog
 
     private void OnExecute(object sender, RoutedEventArgs e)
     {
+        if (!AppHost.Current.EnsureArchiveRoot()) return;
         var plan = _rows.Select(r => r.Item).ToList();
         var batch = AppHost.Current.Coordinator.ExecuteManual(plan);
         Close();

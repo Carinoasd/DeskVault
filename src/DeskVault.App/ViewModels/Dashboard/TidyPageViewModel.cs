@@ -140,6 +140,7 @@ public sealed partial class TidyPageViewModel : ObservableObject
     {
         var folder = InputDialog.PickFolder(ArchiveRoot);
         if (folder == null) return;
+        if (!AppHost.Current.TryEnsureArchiveRoot(folder, notify: true)) return;
         ArchiveRoot = folder;
         AppHost.Current.Settings.ArchiveRoot = folder;
         Save();
@@ -148,7 +149,7 @@ public sealed partial class TidyPageViewModel : ObservableObject
     [RelayCommand]
     private void OpenArchiveRoot()
     {
-        Directory.CreateDirectory(ArchiveRoot);
+        if (!AppHost.Current.TryEnsureArchiveRoot(ArchiveRoot, notify: true)) return;
         ShellActions.OpenFolder(ArchiveRoot);
     }
 

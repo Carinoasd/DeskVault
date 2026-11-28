@@ -98,7 +98,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
         foreach (var d in drives)
         {
             var isSystem = string.Equals(d.Name, systemRoot, StringComparison.OrdinalIgnoreCase);
-            var path = isSystem ? defaultRoot : Path.Combine(d.Name, "DeskVault_Archive", Environment.UserName);
+            var path = isSystem ? defaultRoot : Path.Combine(d.Name, "DeskVault_Archive_" + Core.Rules.FilenameTemplateResolver.SanitizeFileName(Environment.UserName));
             var label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name.TrimEnd('\\') : $"{d.VolumeLabel} ({d.Name.TrimEnd('\\')})";
             var used = d.TotalSize > 0 ? 1 - (double)d.AvailableFreeSpace / d.TotalSize : 0;
             var recommended = best == null ? isSystem : d == best;
@@ -148,13 +148,11 @@ public sealed partial class OnboardingViewModel : ObservableObject
         var host = AppHost.Current;
         var s = host.Settings;
         s.ArchiveRoot = string.IsNullOrWhiteSpace(ArchiveRoot) ? DataPaths.DefaultArchiveRoot : ArchiveRoot;
-        try
+        // Fail closed: an archive root that cannot be created privately falls back to Documents.
+        if (!host.TryEnsureArchiveRoot(s.ArchiveRoot, notify: true))
         {
-            Win32.PrivateFolder.Ensure(s.ArchiveRoot);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            AppLogger.Warn("Could not create the archive root with a private ACL: " + s.ArchiveRoot, ex);
+            s.ArchiveRoot = DataPaths.DefaultArchiveRoot;
+            host.TryEnsureArchiveRoot(s.ArchiveRoot, notify: false);
         }
         s.TidyMode = Mode;
         s.TidyEnabled = true;

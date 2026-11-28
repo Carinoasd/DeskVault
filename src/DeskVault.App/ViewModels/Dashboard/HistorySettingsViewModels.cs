@@ -190,6 +190,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     {
         var folder = InputDialog.PickFolder(ArchiveRoot);
         if (folder == null) return;
+        if (!AppHost.Current.TryEnsureArchiveRoot(folder, notify: true)) return;
         ArchiveRoot = folder;
         AppHost.Current.Settings.ArchiveRoot = folder;
         Save();

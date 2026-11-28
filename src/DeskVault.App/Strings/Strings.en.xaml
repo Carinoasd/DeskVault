@@ -83,6 +83,7 @@
     <sys:String x:Key="S.Toast.UndoDone">Undone</sys:String>
     <sys:String x:Key="S.Toast.UndoSummary">{0} restored, {1} could not be restored</sys:String>
     <sys:String x:Key="S.Toast.ErrorTitle">Something went wrong</sys:String>
+    <sys:String x:Key="S.Toast.ArchiveRootUnsafe">The archive folder is unsafe or could not be created; it will not be used</sys:String>
 
     <!-- Dialogs -->
     <sys:String x:Key="S.Dialog.PickFolder">Choose a folder</sys:String>

@@ -83,6 +83,7 @@
     <sys:String x:Key="S.Toast.UndoDone">已復原</sys:String>
     <sys:String x:Key="S.Toast.UndoSummary">已復原 {0} 項，未能復原 {1} 項</sys:String>
     <sys:String x:Key="S.Toast.ErrorTitle">發生錯誤</sys:String>
+    <sys:String x:Key="S.Toast.ArchiveRootUnsafe">歸檔資料夾不安全或無法建立，已停止使用此位置</sys:String>
 
     <!-- 對話框 -->
     <sys:String x:Key="S.Dialog.PickFolder">選擇資料夾</sys:String>

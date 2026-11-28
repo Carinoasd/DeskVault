@@ -239,6 +239,7 @@ public sealed partial class RadarPageViewModel : ScanScopeViewModel
     private void MoveToArchive(RadarRow? row)
     {
         if (row == null) return;
+        if (!AppHost.Current.EnsureArchiveRoot()) return;
         var target = Path.Combine(AppHost.Current.Settings.ArchiveRoot, CoreText.Get("Folder.Large"));
         var batch = AppHost.Current.Executor.MovePathsToFolder(new[] { row.Info.Path }, target, HistorySource.LargeFileRadar, CoreText.Get("Batch.RadarArchive"));
         UndoToasts.ShowBatch(batch, Loc.F("S.Toast.MovedInto", CoreText.Get("Folder.Large")));

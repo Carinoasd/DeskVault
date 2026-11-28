@@ -72,6 +72,28 @@ public sealed class AppHost : IDisposable
         SaveSettings();
     }
 
+    /// <summary>
+    /// Single gate for every archive-root creation: creates it (private ACL outside the profile) or
+    /// refuses folders that are reparse points or owned by another account.
+    /// </summary>
+    public bool TryEnsureArchiveRoot(string path, bool notify)
+    {
+        try
+        {
+            PrivateFolder.Ensure(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+        {
+            AppLogger.Warn("Archive root rejected: " + path, ex);
+            if (notify) ToastService.ShowInfo(Loc.T("S.Toast.ArchiveRootUnsafe"), path);
+            return false;
+        }
+    }
+
+    /// <summary>Checks the configured archive root before anything is moved into it.</summary>
+    public bool EnsureArchiveRoot() => TryEnsureArchiveRoot(Settings.ArchiveRoot, notify: true);
+
     /// <summary>Folder-portal targets plus the archive root: never moved by rules.</summary>
     public IReadOnlyCollection<string> ProtectedPaths()
     {

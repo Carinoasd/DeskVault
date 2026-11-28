@@ -83,6 +83,7 @@
     <sys:String x:Key="S.Toast.UndoDone">已撤销</sys:String>
     <sys:String x:Key="S.Toast.UndoSummary">已撤销 {0} 项，未能撤销 {1} 项</sys:String>
     <sys:String x:Key="S.Toast.ErrorTitle">发生错误</sys:String>
+    <sys:String x:Key="S.Toast.ArchiveRootUnsafe">归档文件夹不安全或无法创建，已停止使用此位置</sys:String>
 
     <!-- 对话框 -->
     <sys:String x:Key="S.Dialog.PickFolder">选择文件夹</sys:String>

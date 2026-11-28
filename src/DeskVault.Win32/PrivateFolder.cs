@@ -4,8 +4,9 @@ using System.Security.Principal;
 namespace DeskVault.Win32;
 
 /// <summary>
-/// Creates folders outside the user profile (e.g. an archive on D:\) with a private ACL:
-/// current user, SYSTEM and Administrators only, inheritance from the drive root disabled.
+/// Archive folders outside the user profile (e.g. on D:\) are created with a private ACL — current user,
+/// SYSTEM and Administrators only, no inheritance from the drive root. Existing folders are refused when
+/// they are reparse points or owned by someone else (pre-created by another user to read archived files).
 /// </summary>
 public static class PrivateFolder
 {
@@ -22,20 +23,53 @@ public static class PrivateFolder
         }
     }
 
-    /// <summary>Creates <paramref name="path"/> if missing. Existing folders are left untouched.</summary>
+    /// <summary>
+    /// Makes sure <paramref name="path"/> exists and is safe to archive into.
+    /// Throws <see cref="UnauthorizedAccessException"/> when an existing folder is not trustworthy.
+    /// </summary>
     public static void Ensure(string path)
     {
-        if (Directory.Exists(path)) return;
-        if (IsInsideUserProfile(path))
+        var full = Path.GetFullPath(path).TrimEnd('\\');
+        if (IsInsideUserProfile(full))
         {
             // The profile already restricts access to this user.
-            Directory.CreateDirectory(path);
+            Directory.CreateDirectory(full);
             return;
         }
-        var parent = Path.GetDirectoryName(path.TrimEnd('\\'));
-        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-        new DirectoryInfo(path).Create(BuildSecurity());
+
+        if (Directory.Exists(full))
+        {
+            Verify(full);
+            return;
+        }
+
+        // Every ancestor must exist and be trustworthy; the archive folder itself is created atomically
+        // with its private ACL, so there is no window in which it exists with inherited permissions.
+        var parent = Path.GetDirectoryName(full);
+        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
+            throw new DirectoryNotFoundException(parent ?? full);
+        if (new DirectoryInfo(parent).Parent != null) Verify(parent);
+        new DirectoryInfo(full).Create(BuildSecurity());
+        Verify(full);
     }
+
+    /// <summary>Rejects reparse points and folders whose owner is not the current user, SYSTEM or Administrators.</summary>
+    public static void Verify(string path)
+    {
+        var info = new DirectoryInfo(path);
+        if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new UnauthorizedAccessException("Archive folder is a reparse point: " + path);
+        var owner = info.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (owner == null || !TrustedOwners().Contains(owner))
+            throw new UnauthorizedAccessException("Archive folder is owned by another account: " + path);
+    }
+
+    private static HashSet<SecurityIdentifier> TrustedOwners() => new()
+    {
+        WindowsIdentity.GetCurrent().User!,
+        new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+        new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+    };
 
     public static DirectorySecurity BuildSecurity()
     {

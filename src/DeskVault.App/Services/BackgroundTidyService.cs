@@ -53,6 +53,9 @@ public sealed class BackgroundTidyService : IDisposable
         {
             try
             {
+                var s = AppHost.Current.Settings;
+                // Auto mode moves files: never into an archive root that fails the safety check.
+                if (s.TidyMode == Core.Models.TidyMode.Auto && !AppHost.Current.EnsureArchiveRoot()) return;
                 var result = AppHost.Current.Coordinator.RunCycle();
                 LastRun = DateTime.Now;
                 Application.Current?.Dispatcher.BeginInvoke(() => Present(result));

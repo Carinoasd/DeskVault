@@ -142,3 +142,4 @@
 ### 交付後安全修正
 
 - 自動安全審查指出非系統磁碟根目錄的歸檔資料夾會繼承寬鬆權限。新增 `src/DeskVault.Win32/PrivateFolder.cs`：使用者設定檔以外的新歸檔根目錄以私人 ACL 建立（目前使用者、SYSTEM、Administrators 完全控制，停用繼承）；引導精靈預設推薦個人「文件」資料夾，其他磁碟路徑改為 `X:\DeskVault_Archive\<使用者名稱>`。Release build 0 警告 0 錯誤，151 / 151 測試通過，已重新發布 exe。
+- 第二輪審查（預先建立資料夾搶占、失敗時放行）：`PrivateFolder.Ensure` 不再建立共用上層資料夾，改為 `X:\DeskVault_Archive_<使用者名稱>`，以私人 ACL 一次建立；既有資料夾若為 reparse point 或擁有者不是本人／SYSTEM／Administrators 即拒絕。新增 `AppHost.TryEnsureArchiveRoot` 作為唯一入口，引導精靈失敗時改回「文件」預設位置；設定／歸檔頁選擇資料夾、開啟歸檔資料夾、Dry Run 確認整理、全自動歸檔與大檔雷達移至歸檔皆先通過檢查，失敗即停止並通知。Release build 0 警告 0 錯誤，151 / 151 通過，發布版沙盒啟動正常。
