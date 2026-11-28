@@ -60,6 +60,13 @@ public static class UpdatePolicy
         return RedirectHosts.Contains(host);
     }
 
+    /// <summary>
+    /// Where a download starts: DeskVault's own release link on github.com only. GitHub's download hosts are accepted
+    /// solely as targets of github.com's redirects, never as the address taken from the release data.
+    /// </summary>
+    public static bool IsAllowedInitialDownloadUri(Uri? uri) =>
+        IsAllowedDownloadUri(uri) && uri!.IdnHost.Equals("github.com", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The release page opened in the browser: only DeskVault's own releases on github.com.</summary>
     public static bool IsAllowedPageUri(Uri? uri) =>
         IsPlainHttps(uri) && uri!.IdnHost.Equals("github.com", StringComparison.OrdinalIgnoreCase)

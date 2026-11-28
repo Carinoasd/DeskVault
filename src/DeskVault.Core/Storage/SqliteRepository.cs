@@ -34,6 +34,38 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         // A safety copy of an older database before it is upgraded (the upgrade itself only adds tables and columns).
         if (version >= 1 && version < SchemaMigrations.CurrentVersion) SaveCopyBeforeUpgrade(c, version);
         SchemaMigrations.Migrate(c);
+        // 1.0.x never recorded the clipboard: for someone upgrading, clipboard history stays off until they turn it on.
+        if (version == 1 && HasStoredSettings(c)) ChangeStoredSettings(c, s => s.ClipboardHistoryEnabled = false);
+    }
+
+    private static bool HasStoredSettings(SqliteConnection c)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM settings WHERE key='app'";
+        return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+    }
+
+    /// <summary>Loads the stored settings of <paramref name="c"/> (defaults when missing or unreadable), changes and saves them.</summary>
+    private static void ChangeStoredSettings(SqliteConnection c, Action<AppSettings> change)
+    {
+        string? json;
+        using (var read = c.CreateCommand())
+        {
+            read.CommandText = "SELECT value FROM settings WHERE key='app'";
+            json = read.ExecuteScalar() as string;
+        }
+        AppSettings? s = null;
+        if (json != null)
+        {
+            try { s = JsonSerializer.Deserialize<AppSettings>(json, JsonDefaults.Options); }
+            catch (JsonException ex) { AppLogger.Warn("Stored settings could not be parsed; defaults used.", ex); }
+        }
+        s ??= CreateDefaultSettings();
+        change(s);
+        using var save = c.CreateCommand();
+        save.CommandText = "INSERT INTO settings(key,value) VALUES('app',$v) ON CONFLICT(key) DO UPDATE SET value=excluded.value";
+        save.Parameters.AddWithValue("$v", JsonSerializer.Serialize(s, JsonDefaults.Options));
+        save.ExecuteNonQuery();
     }
 
     private void SaveCopyBeforeUpgrade(SqliteConnection source, int version)
@@ -63,7 +95,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         var c = new SqliteConnection(_connectionString);
         c.Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;";
+        // secure_delete: deleted clipboard snippets, notes and paths are overwritten instead of lingering in free space.
+        cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; PRAGMA secure_delete=ON;";
         cmd.ExecuteNonQuery();
         return c;
     }
@@ -1079,8 +1112,12 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         }
     }
 
-    /// <summary>Consistent copy of the live database (SQLite online backup), safe while DeskVault keeps running.</summary>
-    public void BackupTo(string targetFile)
+    /// <summary>
+    /// Consistent copy of the live database (SQLite online backup), safe while DeskVault keeps running. Unless
+    /// <paramref name="includeUnpinnedClips"/> is set, the unpinned clipboard history is left out and the copy is
+    /// vacuumed, so neither it nor anything deleted earlier survives in the file's free pages.
+    /// </summary>
+    public void BackupTo(string targetFile, bool includeUnpinnedClips = false)
     {
         if (File.Exists(targetFile)) File.Delete(targetFile);
         lock (_writeGate)
@@ -1091,30 +1128,122 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
             source.BackupDatabase(target);
             using var cmd = target.CreateCommand();
             // The copy is a single self-contained file (no -wal / -shm next to it).
-            cmd.CommandText = "PRAGMA journal_mode=DELETE;";
+            cmd.CommandText = includeUnpinnedClips
+                ? "PRAGMA journal_mode=DELETE;"
+                : "PRAGMA journal_mode=DELETE; DELETE FROM clipboard_history WHERE pinned=0; VACUUM;";
             cmd.ExecuteNonQuery();
         }
     }
 
     /// <summary>
-    /// Replaces the whole live database with <paramref name="sourceFile"/> (validated beforehand: integrity check and a
-    /// schema no newer than this version), then upgrades it to the current schema. Every listener is told to reload.
+    /// Replaces the whole live database with the data of <paramref name="sourceFile"/> (validated first: integrity,
+    /// DeskVault tables, a schema no newer than this version). The file is never trusted as a schema: a fresh database
+    /// gets DeskVault's own tables and only the rows of known tables and columns are copied over, so triggers, views or
+    /// altered definitions inside the file never reach the live database. Every restored workspace starts unreviewed.
+    /// Every listener is told to reload.
     /// </summary>
     public void RestoreFrom(string sourceFile)
     {
         var check = InspectDatabaseFile(sourceFile);
         if (!check.IsValid) throw new InvalidDataException(check.Error);
-        lock (_writeGate)
+        var fresh = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sourceFile)) ?? ".", "import-" + Guid.NewGuid().ToString("N") + ".db");
+        try
         {
-            using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sourceFile, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
-            source.Open();
-            using var target = Open();
-            source.BackupDatabase(target);
-            SchemaMigrations.Migrate(target);
+            using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = fresh, Pooling = false }.ToString()))
+            {
+                c.Open();
+                SchemaMigrations.Migrate(c);
+                ImportRows(c, sourceFile);
+                var workspaces = new List<long>();
+                using (var ids = c.CreateCommand())
+                {
+                    ids.CommandText = "SELECT id FROM workspaces ORDER BY id";
+                    using var r = ids.ExecuteReader();
+                    while (r.Read()) workspaces.Add(r.GetInt64(0));
+                }
+                ChangeStoredSettings(c, s =>
+                {
+                    s.UnreviewedWorkspaces = workspaces;
+                    if (check.SchemaVersion == 1) s.ClipboardHistoryEnabled = false;
+                });
+            }
+            lock (_writeGate)
+            {
+                using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = fresh, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+                source.Open();
+                using var target = Open();
+                source.BackupDatabase(target);
+            }
+        }
+        finally
+        {
+            foreach (var f in new[] { fresh, fresh + "-journal" })
+            {
+                try { if (File.Exists(f)) File.Delete(f); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLogger.Warn("Restore scratch file left behind: " + f, ex); }
+            }
         }
         RaiseShelvesChanged();
         ClipboardChanged?.Invoke(this, EventArgs.Empty);
         WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Copies the rows of every DeskVault table from <paramref name="sourceFile"/> into the freshly created schema of
+    /// <paramref name="fresh"/>: only columns both sides know, with trusted_schema off. A known table that is not an
+    /// ordinary table in the source (a virtual table, say) makes the restore fail.
+    /// </summary>
+    private static void ImportRows(SqliteConnection fresh, string sourceFile)
+    {
+        void Run(string sql, SqliteTransaction? tx = null)
+        {
+            using var cmd = fresh.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+        List<string> Column(string sql, SqliteTransaction? tx, params (string, object)[] args)
+        {
+            using var cmd = fresh.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = sql;
+            foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, v);
+            using var r = cmd.ExecuteReader();
+            var list = new List<string>();
+            while (r.Read()) list.Add(r.IsDBNull(0) ? "" : r.GetString(0));
+            return list;
+        }
+
+        Run("PRAGMA trusted_schema=OFF; PRAGMA cell_size_check=ON;");
+        using (var attach = fresh.CreateCommand())
+        {
+            attach.CommandText = "ATTACH DATABASE $file AS src";
+            attach.Parameters.AddWithValue("$file", sourceFile);
+            attach.ExecuteNonQuery();
+        }
+        try
+        {
+            using var tx = fresh.BeginTransaction();
+            foreach (var table in Column("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite%' ORDER BY name", tx))
+            {
+                var definition = Column("SELECT type || ' ' || coalesce(sql,'') FROM src.sqlite_master WHERE name=$t COLLATE NOCASE", tx, ("$t", table));
+                if (definition.Count == 0) continue;
+                if (definition.Count != 1 || !definition[0].StartsWith("table CREATE TABLE", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Not a DeskVault database.");
+                var theirs = Column($"SELECT name FROM pragma_table_info('{table}', 'src')", tx).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var shared = Column($"SELECT name FROM pragma_table_info('{table}', 'main')", tx).Where(theirs.Contains).ToList();
+                if (shared.Count == 0) continue;
+                var cols = string.Join(",", shared.Select(n => "\"" + n + "\""));
+                Run($"INSERT INTO main.\"{table}\" ({cols}) SELECT {cols} FROM src.\"{table}\"", tx);
+            }
+            // Derived from the path, never taken from the file.
+            Run("UPDATE items SET kind = CASE lower(path) WHEN 'virtual://recycle-bin' THEN 1 WHEN 'virtual://this-pc' THEN 2 ELSE 0 END", tx);
+            tx.Commit();
+        }
+        finally
+        {
+            Run("DETACH DATABASE src");
+        }
     }
 
     public readonly record struct DatabaseCheck(bool IsValid, int SchemaVersion, string? Error);

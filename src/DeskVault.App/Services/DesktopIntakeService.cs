@@ -113,12 +113,11 @@ public sealed class DesktopIntakeService : IDisposable
         var s = AppHost.Current.Settings;
         var repo = AppHost.Current.Repository;
 
-        // A renamed desktop entry keeps its place in the box.
+        // A renamed desktop entry keeps its place in the box; an editor's safe-save rename chain changes nothing.
         if (renamed.Count > 0)
         {
-            var known = repo.GetAllItemPaths();
-            foreach (var (oldPath, newPath) in renamed)
-                if (known.Contains(oldPath)) repo.Relink(oldPath, newPath);
+            foreach (var (oldPath, newPath) in DesktopIntake.ResolveRenames(renamed, repo.GetAllItemPaths(), p => File.Exists(p) || Directory.Exists(p)))
+                repo.Relink(oldPath, newPath);
         }
 
         if (s.AutoIntakeEnabled && created.Count > 0)

@@ -15,16 +15,29 @@ public static class VirtualShellItems
     public const string RecycleBinClsid = "{645FF040-5081-101B-9F08-00AA002F954E}";
     public const string ThisPcClsid = "{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
 
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    private struct SHQUERYRBINFO
+    // shellapi.h packs its structures to 1 byte on 32-bit Windows and leaves them naturally aligned on 64-bit: the
+    // counters start at offset 4 there (20 bytes) and at offset 8 here (24 bytes). Any other cbSize is E_INVALIDARG.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SHQUERYRBINFO64
     {
         public int cbSize;
         public long i64Size;
         public long i64NumItems;
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern int SHQueryRecycleBin(string? rootPath, ref SHQUERYRBINFO info);
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct SHQUERYRBINFO32
+    {
+        public int cbSize;
+        public long i64Size;
+        public long i64NumItems;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHQueryRecycleBinW")]
+    private static extern int SHQueryRecycleBin64(string? rootPath, ref SHQUERYRBINFO64 info);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHQueryRecycleBinW")]
+    private static extern int SHQueryRecycleBin32(string? rootPath, ref SHQUERYRBINFO32 info);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? rootPath, uint flags);
@@ -60,9 +73,13 @@ public static class VirtualShellItems
     /// <summary>Items and size in every drive's Recycle Bin (may take a moment: call off the UI thread).</summary>
     public static RecycleBinState QueryRecycleBin()
     {
-        var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
-        var hr = SHQueryRecycleBin(null, ref info);
-        return hr == 0 ? new RecycleBinState(true, info.i64NumItems, info.i64Size) : new RecycleBinState(false, 0, 0);
+        if (Environment.Is64BitProcess)
+        {
+            var info = new SHQUERYRBINFO64 { cbSize = Marshal.SizeOf<SHQUERYRBINFO64>() };
+            return SHQueryRecycleBin64(null, ref info) == 0 ? new RecycleBinState(true, info.i64NumItems, info.i64Size) : default;
+        }
+        var info32 = new SHQUERYRBINFO32 { cbSize = Marshal.SizeOf<SHQUERYRBINFO32>() };
+        return SHQueryRecycleBin32(null, ref info32) == 0 ? new RecycleBinState(true, info32.i64NumItems, info32.i64Size) : default;
     }
 
     /// <summary>

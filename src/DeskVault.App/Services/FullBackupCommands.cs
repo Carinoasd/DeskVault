@@ -19,7 +19,7 @@ public static class FullBackupCommands
         var pinned = repo.GetPinnedClipImageFiles();
         try
         {
-            await Task.Run(() => FullBackup.Create(repo, dlg.FileName, UpdateService.CurrentVersion.ToString(), DataPaths.ClipCacheDir, pinned));
+            await Task.Run(() => FullBackup.Create(repo, dlg.FileName, UpdateService.CurrentVersion.ToString(), DataPaths.ClipCacheDir, pinned, includeUnpinnedClips: false));
             ToastService.ShowInfo(Loc.T("S.Backup.Created"), dlg.FileName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)
@@ -56,15 +56,14 @@ public static class FullBackupCommands
             var repo = AppHost.Current.Repository;
             var emergency = Path.Combine(DataPaths.BackupsDir, $"pre-restore-{DateTime.Now:yyyyMMdd-HHmmss}{FullBackup.Extension}");
             var allImages = repo.GetClipImageFiles();
-            await Task.Run(() => FullBackup.Create(repo, emergency, UpdateService.CurrentVersion.ToString(), DataPaths.ClipCacheDir, allImages));
+            // The emergency copy stays on this PC, so it keeps the whole clipboard history.
+            await Task.Run(() => FullBackup.Create(repo, emergency, UpdateService.CurrentVersion.ToString(), DataPaths.ClipCacheDir, allImages, includeUnpinnedClips: true));
             var previous = AppHost.Current.Settings;
             repo.RestoreFrom(package.DatabaseFile);
-            foreach (var clip in package.ClipFiles)
-            {
-                var name = Path.GetFileName(clip);
-                if (FullBackup.IsSafeClipName(name)) File.Copy(clip, Path.Combine(DataPaths.ClipCacheDir, name), overwrite: true);
-            }
+            // Straight after the swap, before anything else can fail: settings (with every restored workspace still
+            // unreviewed) follow the restored data.
             AppHost.Current.ReloadAfterRestore(previous);
+            CopyClipImages(package.ClipFiles);
             ToastService.ShowInfo(Loc.T("S.Backup.Restored"), Loc.F("S.Backup.EmergencySaved", emergency));
             DashboardLauncher.Reopen(DashboardPage.Settings);
         }
@@ -76,6 +75,24 @@ public static class FullBackupCommands
         finally
         {
             FullBackup.TryDeleteDir(package.StagingDir);
+        }
+    }
+
+    /// <summary>A pinned snippet image that cannot be copied only loses its picture; the restore itself stands.</summary>
+    private static void CopyClipImages(IReadOnlyList<string> clips)
+    {
+        foreach (var clip in clips)
+        {
+            var name = Path.GetFileName(clip);
+            if (!FullBackup.IsSafeClipName(name)) continue;
+            try
+            {
+                File.Copy(clip, Path.Combine(DataPaths.ClipCacheDir, name), overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLogger.Warn("Restored clipboard image could not be copied: " + name, ex);
+            }
         }
     }
 }

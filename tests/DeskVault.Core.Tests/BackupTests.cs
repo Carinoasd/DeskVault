@@ -77,6 +77,133 @@ public class BackupTests : IDisposable
         Assert.Equal(SchemaMigrations.CurrentVersion, live.SchemaVersion);
         Assert.Equal(2, live.GetBoxes().Count);
         Assert.Empty(live.GetClips());
+        var s = live.LoadSettings();
+        Assert.Equal(ThemeMode.Dark, s.Theme);
+        Assert.False(s.ClipboardHistoryEnabled);
+    }
+
+    private static int IndexOf(byte[] data, string text) => data.AsSpan().IndexOf(Encoding.UTF8.GetBytes(text));
+
+    private static byte[] DatabaseBytes(string backup)
+    {
+        using var zip = ZipFile.OpenRead(backup);
+        using var s = zip.GetEntry(FullBackup.DatabaseName)!.Open();
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
+    }
+
+    /// <summary>
+    /// The file is never trusted as a schema: triggers, views, extra tables and extra columns stay behind, only the
+    /// rows of DeskVault's own tables and columns arrive.
+    /// </summary>
+    [Fact]
+    public void Restore_TakesOnlyTheRows_NeverTheSourceSchema()
+    {
+        var source = Path.Combine(_sb.Root, "hostile.db");
+        SeededRepository("hostile-src").BackupTo(source);
+        using (var c = MigrationTests.Connect(source))
+            MigrationTests.Exec(c, "CREATE TRIGGER wipe AFTER INSERT ON boxes BEGIN DELETE FROM items; END; CREATE VIEW leak AS SELECT * FROM notes; " +
+                                   "CREATE TABLE extra(x TEXT); INSERT INTO extra VALUES('x'); ALTER TABLE boxes ADD COLUMN payload TEXT; UPDATE boxes SET payload='p';");
+
+        var live = new SqliteRepository(Path.Combine(_sb.Dir("live4"), "deskvault.db"));
+        live.RestoreFrom(source);
+
+        Assert.Equal("Tools", live.GetBoxes().Single().Name);
+        Assert.Equal("PuTTY", live.GetAllItems().Single().Alias);
+        using (var c = MigrationTests.Connect(live.DatabasePath))
+        {
+            Assert.Equal(0, MigrationTests.Scalar(c, "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view') OR name='extra'"));
+            Assert.Equal(0, MigrationTests.Scalar(c, "SELECT COUNT(*) FROM pragma_table_info('boxes') WHERE name='payload'"));
+        }
+        // The trigger would have emptied every box.
+        live.InsertBox(new ShelfBox { Name = "New" });
+        Assert.Single(live.GetAllItems());
+        Assert.Empty(Directory.GetFiles(_sb.Root, "import-*"));
+    }
+
+    [Fact]
+    public void Restore_RefusesAVirtualTable_AndKeepsTheLiveData()
+    {
+        var source = Path.Combine(_sb.Root, "virtual.db");
+        SeededRepository("virtual-src").BackupTo(source);
+        using (var c = MigrationTests.Connect(source))
+            MigrationTests.Exec(c, "DROP TABLE drop_shelf; CREATE VIRTUAL TABLE drop_shelf USING fts5(path, added_at);");
+
+        var live = SeededRepository("live5");
+        live.InsertBox(new ShelfBox { Name = "Mine" });
+        Assert.Throws<InvalidDataException>(() => live.RestoreFrom(source));
+        Assert.Equal(new[] { "Tools", "Mine" }, live.GetBoxes().Select(b => b.Name));
+        Assert.Empty(Directory.GetFiles(_sb.Root, "import-*"));
+    }
+
+    /// <summary>A backup may come from someone else: every workspace it brings is confirmed before its first launch.</summary>
+    [Fact]
+    public void Restore_LeavesEveryWorkspaceUnreviewed()
+    {
+        var src = SeededRepository("ws-src");
+        src.SaveWorkspace(new WorkspaceProfile { Name = "Dev", Entries = { new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = "https://example.com" } } });
+        src.SaveWorkspace(new WorkspaceProfile { Name = "Ops" });
+        var file = Path.Combine(_sb.Root, "ws.db");
+        src.BackupTo(file);
+
+        var live = new SqliteRepository(Path.Combine(_sb.Dir("live6"), "deskvault.db"));
+        live.RestoreFrom(file);
+        var ids = live.GetWorkspaces().Select(w => w.Id).ToList();
+        Assert.Equal(2, ids.Count);
+        Assert.Equal(ids, live.LoadSettings().UnreviewedWorkspaces.OrderBy(i => i));
+    }
+
+    /// <summary>
+    /// A backup made to be carried elsewhere holds the pinned snippets only, and nothing deleted earlier survives in
+    /// its free pages; the emergency copy kept on this PC keeps the whole history.
+    /// </summary>
+    [Fact]
+    public void PortableBackup_LeavesOutUnpinnedClipboardHistory_AndDeletedTraces()
+    {
+        var repo = SeededRepository("clips");
+        repo.AddClip(new ClipEntry { Kind = ClipKind.Text, Text = "UNPINNED-SECRET-4711", Hash = "t:2" }, 50);
+        var note = new StickyNote { Title = "Gone", BodyText = "DELETED-NOTE-0815" };
+        repo.InsertNote(note);
+        repo.DeleteNote(note.Id);
+        var portable = Path.Combine(_sb.Root, "portable" + FullBackup.Extension);
+        var local = Path.Combine(_sb.Root, "local" + FullBackup.Extension);
+        FullBackup.Create(repo, portable, "1.1.0", _sb.Dir("cc"), Array.Empty<string>());
+        FullBackup.Create(repo, local, "1.1.0", _sb.Dir("cc"), Array.Empty<string>(), includeUnpinnedClips: true);
+
+        var portableDb = DatabaseBytes(portable);
+        Assert.Equal(-1, IndexOf(portableDb, "UNPINNED-SECRET-4711"));
+        Assert.Equal(-1, IndexOf(portableDb, "DELETED-NOTE-0815"));
+        Assert.True(IndexOf(portableDb, "ssh root@10.0.0.5") >= 0);
+        Assert.True(IndexOf(DatabaseBytes(local), "UNPINNED-SECRET-4711") >= 0);
+        Assert.Equal(2, repo.GetClips().Count);
+    }
+
+    /// <summary>secure_delete: a cleared clipboard snippet does not linger in the live database file.</summary>
+    [Fact]
+    public void LiveDatabase_OverwritesDeletedClipboardText()
+    {
+        var repo = new SqliteRepository(Path.Combine(_sb.Dir("secure"), "deskvault.db"));
+        repo.AddClip(new ClipEntry { Kind = ClipKind.Text, Text = "WIPE-ME-31337", Hash = "t:9" }, 50);
+        repo.ClearUnpinnedClips();
+        var bytes = File.ReadAllBytes(repo.DatabasePath);
+        var wal = repo.DatabasePath + "-wal";
+        if (File.Exists(wal)) bytes = bytes.Concat(File.ReadAllBytes(wal)).ToArray();
+        Assert.Equal(-1, IndexOf(bytes, "WIPE-ME-31337"));
+    }
+
+    [Fact]
+    public void DeclaredTotal_AboveTheLimit_IsRejected_BeforeAnythingIsUnpacked()
+    {
+        var entries = new Dictionary<string, byte[]> { ["deskvault.db"] = ValidDatabase() };
+        for (var i = 0; i < 70; i++) entries[$"clip_cache/C{i:D3}.png"] = new byte[] { 1 };
+        var backup = BuildBackup(entries, tamper: m =>
+        {
+            foreach (var f in m.Files.Where(f => f.Path.StartsWith(FullBackup.ClipFolder, StringComparison.Ordinal))) f.Size = FullBackup.MaxClipSize;
+        });
+        var ex = Assert.Throws<InvalidDataException>(() => FullBackup.OpenForRestore(backup, StagingRoot));
+        Assert.Contains("more than allowed", ex.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(StagingRoot));
     }
 
     // ------------------------------------------------------------------ hostile archives
@@ -132,6 +259,22 @@ public class BackupTests : IDisposable
     {
         var backup = BuildBackup(new Dictionary<string, byte[]> { ["deskvault.db"] = ValidDatabase(), [hostile] = Encoding.UTF8.GetBytes("pwned") });
         AssertRejected(backup);
+    }
+
+    [Fact]
+    public void OversizedManifest_IsRejected()
+    {
+        var db = ValidDatabase();
+        var file = Path.Combine(_sb.Root, "bomb" + FullBackup.Extension);
+        using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
+        {
+            using (var s = zip.CreateEntry(FullBackup.DatabaseName).Open()) s.Write(db);
+            using var m = zip.CreateEntry(FullBackup.ManifestName).Open();
+            // Whitespace compresses to almost nothing but would make the JSON reader chew through megabytes.
+            m.Write(Encoding.UTF8.GetBytes(new string(' ', (int)FullBackup.MaxManifestSize + 10)));
+            m.Write(Encoding.UTF8.GetBytes("{}"));
+        }
+        AssertRejected(file);
     }
 
     [Fact]

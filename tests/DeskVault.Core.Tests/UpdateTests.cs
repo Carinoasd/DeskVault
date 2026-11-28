@@ -84,6 +84,15 @@ public class UpdateTests : IDisposable
     [InlineData("file:///C:/DeskVault.exe", false)]
     public void DownloadAllowList(string url, bool allowed) => Assert.Equal(allowed, UpdatePolicy.IsAllowedDownloadUri(new Uri(url)));
 
+    /// <summary>The address taken from the release data must be github.com itself; GitHub's download hosts only as its redirect targets.</summary>
+    [Theory]
+    [InlineData("https://github.com/Carinoasd/DeskVault/releases/download/v1.1.0/DeskVault.exe", true)]
+    [InlineData("https://objects.githubusercontent.com/github-production-release-asset/1/2?x=y", false)]
+    [InlineData("https://release-assets.githubusercontent.com/github-production-release-asset/1/2", false)]
+    [InlineData("https://github.com/Someone/DeskVault/releases/download/v1.1.0/DeskVault.exe", false)]
+    public void InitialDownloadAddress_IsGitHubItself(string url, bool allowed) =>
+        Assert.Equal(allowed, UpdatePolicy.IsAllowedInitialDownloadUri(new Uri(url)));
+
     [Fact]
     public void ReleasePage_IsOnlyOurs()
     {
@@ -271,6 +280,17 @@ public class UpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task Download_StartingOnACdnHost_IsRefusedBeforeAnyRequest()
+    {
+        var exe = FakePe();
+        using var handler = new FakeGitHub(_ => Ok(exe));
+        using var client = new UpdateClient("1.1.0", handler);
+        var cdn = Exe() with { DownloadUrl = "https://objects.githubusercontent.com/github-production-release-asset/1/2" };
+        await Assert.ThrowsAsync<UpdateSecurityException>(() => client.DownloadVerifiedAsync(cdn, Convert.ToHexString(SHA256.HashData(exe)), _sb.Dir("updates4")));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
     public void UpdateScript_IsAscii_AndTakesEveryPathFromTheEnvironment()
     {
         var script = UpdateScript.Content;
@@ -278,12 +298,17 @@ public class UpdateTests : IDisposable
         Assert.Contains("\r\n", script);
         foreach (var v in UpdateScript.Variables) Assert.Contains("%" + v + "%", script);
         Assert.DoesNotMatch(@"[A-Za-z]:\\", script);
-        // The old exe is restored on every failure after the backup was made.
-        Assert.Contains("copy /Y \"%DV_BACKUP%\" \"%DV_TARGET%\"", script);
+        // The old exe is restored on every failure after the backup was made, and checked again: if even that fails
+        // nothing is started.
+        Assert.Contains("copy /Y \"%DV_BACKUP%\" \"%DV_TARGET%\" >nul\r\n\"%DV_SYS%\\fc.exe\" /B \"%DV_BACKUP%\" \"%DV_TARGET%\" >nul || goto norollback", script);
+        Assert.Contains(":norollback\r\n> \"%DV_RESULT%\" echo " + UpdateScript.RollbackFailed + "\r\nexit /b 3", script);
+        // Every external tool comes from the system folder, never through PATH or the current folder.
+        Assert.DoesNotMatch(@"(?im)(^|[\s|(""'])(tasklist|find|ping|certutil|fc|cmd)(\.exe)?[\s""]", script);
+        foreach (var tool in new[] { "tasklist.exe", "find.exe", "PING.EXE", "certutil.exe", "fc.exe" }) Assert.Contains("\"%DV_SYS%\\" + tool + "\"", script);
 
         var env = UpdateScript.Environment(42, @"C:\Apps\DeskVault.exe", @"C:\Users\使用者\AppData\Local\DeskVault\updates\new.exe",
-            @"C:\Apps\DeskVault.bak.exe", "abc", @"C:\x\last-update.txt");
-        Assert.Equal(("42", "ABC"), (env["DV_PID"], env["DV_SHA256"]));
+            @"C:\Apps\DeskVault.bak.exe", "abc", @"C:\x\last-update.txt", @"C:\Windows\System32\");
+        Assert.Equal(("42", "ABC", @"C:\Windows\System32"), (env["DV_PID"], env["DV_SHA256"], env["DV_SYS"]));
         Assert.Equal(UpdateScript.Variables.OrderBy(v => v), env.Keys.OrderBy(k => k));
 
         var result = Path.Combine(_sb.Root, UpdateScript.ResultFileName);

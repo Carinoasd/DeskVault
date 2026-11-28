@@ -11,21 +11,21 @@ public class MigrationTests : IDisposable
 
     public void Dispose() => _sb.Dispose();
 
-    private static SqliteConnection Connect(string file)
+    internal static SqliteConnection Connect(string file)
     {
         var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
         c.Open();
         return c;
     }
 
-    private static void Exec(SqliteConnection c, string sql)
+    internal static void Exec(SqliteConnection c, string sql)
     {
         using var cmd = c.CreateCommand();
         cmd.CommandText = sql;
         cmd.ExecuteNonQuery();
     }
 
-    private static long Scalar(SqliteConnection c, string sql)
+    internal static long Scalar(SqliteConnection c, string sql)
     {
         using var cmd = c.CreateCommand();
         cmd.CommandText = sql;
@@ -105,11 +105,14 @@ public class MigrationTests : IDisposable
         Assert.Equal(7, repo.GetAllUsage()["C:\\Tools\\putty.exe"].Count);
         Assert.Equal(new[] { "C:\\Desk\\b.zip" }, repo.GetDropShelfPaths());
 
-        // 1.0.x settings keep their values; the new 1.1 switches start at their defaults.
+        // 1.0.x settings keep their values; the new 1.1 switches start at their defaults, except the clipboard
+        // history: 1.0.x never recorded the clipboard, so it stays off until the user turns it on.
         var s = repo.LoadSettings();
         Assert.Equal((ThemeMode.Dark, 48, true, true), (s.Theme, s.IconSize, s.HideNativeIcons, s.OnboardingCompleted));
         Assert.Equal(new[] { "C:\\Desk\\keep.txt" }, s.PinnedPaths);
-        Assert.True(s.AutoIntakeEnabled && s.KeepVisibleOnShowDesktop && s.DoubleClickDesktopToggle && s.ClipboardHistoryEnabled && s.AutoCheckUpdates);
+        Assert.True(s.AutoIntakeEnabled && s.KeepVisibleOnShowDesktop && s.DoubleClickDesktopToggle && s.AutoCheckUpdates);
+        Assert.False(s.ClipboardHistoryEnabled);
+        Assert.True(new SqliteRepository(Path.Combine(_sb.Dir("fresh"), "deskvault.db")).LoadSettings().ClipboardHistoryEnabled);
         Assert.Equal((IntakeStrategy.Smart, 50), (s.AutoIntakeStrategy, s.ClipboardMaxItems));
 
         // The new tables exist and are empty.

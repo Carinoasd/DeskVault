@@ -576,7 +576,7 @@
     <sys:String x:Key="S.Backup.Failed">备份或还原失败</sys:String>
     <sys:String x:Key="S.Backup.Rejected">这个备份文件未通过验证，没有做任何更改</sys:String>
     <sys:String x:Key="S.Backup.RestoreConfirm">要从这份备份还原吗？</sys:String>
-    <sys:String x:Key="S.Backup.RestoreDetail">备份创建于 {0}（DeskVault {1}）。当前所有收纳盒、便笺、规则、历史与设置都会被替换；还原前会自动另存一份紧急备份。</sys:String>
+    <sys:String x:Key="S.Backup.RestoreDetail">备份创建于 {0}（DeskVault {1}）。当前所有收纳盒、便笺、规则、历史与设置都会被替换；还原前会自动另存一份紧急备份。只还原你信任来源的备份：其中的项目与工作场景可以启动程序。</sys:String>
     <sys:String x:Key="S.Backup.Restored">已从备份还原</sys:String>
     <sys:String x:Key="S.Backup.EmergencySaved">还原前的数据已另存于 {0}</sys:String>
     <sys:String x:Key="S.Update.Check">检查更新</sys:String>
@@ -603,4 +603,9 @@
     <sys:String x:Key="S.About.Licenses">开源许可与第三方声明</sys:String>
     <sys:String x:Key="S.About.View">查看</sys:String>
     <sys:String x:Key="S.About.ThirdParty">第三方声明</sys:String>
+
+    <!-- 1.1 還原後的工作場景確認 -->
+    <sys:String x:Key="S.Ws.ReviewConfirm">“{0}”来自还原的备份，第一次启动前请确认下列项目</sys:String>
+    <sys:String x:Key="S.Ws.AdminMark">（管理员）</sys:String>
+    <sys:String x:Key="S.Update.RollbackFailed">无法自动还原旧版程序，备份位于 {0}</sys:String>
 </ResourceDictionary>

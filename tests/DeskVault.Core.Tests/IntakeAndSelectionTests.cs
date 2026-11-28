@@ -165,6 +165,38 @@ public class IntakeTests : IDisposable
     }
 
     [Fact]
+    public void OfficeSafeSave_RenameChain_KeepsTheReference()
+    {
+        var d = @"C:\Users\me\Desktop\";
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { d + "Report.docx" };
+        // Word: Report.docx -> ~WRL0001.tmp, ~WRD0000.tmp -> Report.docx, then ~WRL0001.tmp is deleted.
+        var word = new[] { (d + "Report.docx", d + "~WRL0001.tmp"), (d + "~WRD0000.tmp", d + "Report.docx") };
+        var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { d + "Report.docx" };
+        Assert.Empty(DesktopIntake.ResolveRenames(word, known, exists.Contains));
+
+        // A flush in the middle of the save: the original is not back yet, but a temporary name never takes over.
+        Assert.Empty(DesktopIntake.ResolveRenames(new[] { word[0] }, known, new HashSet<string> { d + "~WRL0001.tmp" }.Contains));
+    }
+
+    [Fact]
+    public void RenameChains_Collapse_AndOnlyRealMovesRelink()
+    {
+        var d = @"C:\Users\me\Desktop\";
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { d + "A.txt", d + @"Folder\inner.txt", d + "Same.txt", d + "case.txt", d + "Moved.txt" };
+        var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { d + "C.txt", d + "Renamed", d + "Same.txt", d + "CASE.txt" };
+        var relinks = DesktopIntake.ResolveRenames(new[]
+        {
+            (d + "A.txt", d + "B.txt"), (d + "B.txt", d + "C.txt"),
+            (d + "Folder", d + "Renamed"),
+            (d + "Same.txt", d + "x.txt"), (d + "x.txt", d + "Same.txt"),
+            (d + "case.txt", d + "CASE.txt"),
+            (d + "Moved.txt", d + "Vanished.txt"),
+            (d + "Unknown.txt", d + "Other.txt"),
+        }, known, exists.Contains);
+        Assert.Equal(new[] { (d + "A.txt", d + "C.txt"), (d + "Folder", d + "Renamed"), (d + "case.txt", d + "CASE.txt") }, relinks);
+    }
+
+    [Fact]
     public void RecycleDrop_RefusesRootsSystemFoldersAndTheirAncestors()
     {
         var protectedFolders = new[] { @"C:\Users\me", @"C:\Users\me\Desktop", @"D:\Archive" };

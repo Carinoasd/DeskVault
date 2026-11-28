@@ -25,7 +25,23 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 | 清理雙寶 | 重複檔三段雜湊（大小 → 前後 4KB → 完整 SHA256）、大檔雷達 Top 50；刪除一律進資源回收桶 |
 | 極速搜尋 | `Alt+Q`；收納盒工具＋桌面＋已歸檔檔案；拼音首字母（`yc` → 远程桌面连接）、模糊比對、Frecency 排序 |
 | 系統列 | 主控台、搜尋、暫存架、立即預覽大掃除、顯示／隱藏盒子（`Alt+H`）、「隱藏 Windows 原生桌面圖示」開關、暫停歸檔、退出（自動恢復原生圖示） |
-| 主控台 | Start11 風格 7 頁；淺色／深色即時切換，WPF-UI 表面一律改用不透明高對比色，所有 Fluent 視窗（含精靈與對話框）與 DWM 標題列同步換色；主按鈕在兩種主題都是亮藍底白字（對比度 ≥ 4.5:1）；設定頁的選中卡片永遠跟著實際設定 |
+| 主控台 | Start11 風格 8 頁；淺色／深色即時切換，WPF-UI 表面一律改用不透明高對比色，所有 Fluent 視窗（含精靈與對話框）與 DWM 標題列同步換色；主按鈕與開關在兩種主題都是亮藍底白字／白色圓點（對比度 ≥ 4.5:1）；設定頁的選中卡片永遠跟著實際設定 |
+
+### 1.1 新功能
+
+| 功能 | 重點 |
+|---|---|
+| 桌面新檔自動入盒 | 監看個人與公用桌面，新檔案／捷徑依智慧分類或統一進「暫存收件匣」；分頁標籤顯示未讀數字，點開即歸零；桌面上改名會保留原位；個人本機桌面的檔案刪除後一併移除參照（外接、網路與其他路徑維持斷鏈灰顯） |
+| `Win + D` 保持可見 | 顯示桌面時，盒子與便箋回到桌面正上方（不搶焦點、不蓋過之後開啟的程式） |
+| 系統項目 | 「資源回收筒」（依空／滿切換圖示、拖檔丟入、清空前一定先確認）與「此電腦」 |
+| 多選與緊湊列表 | `Ctrl`／`Shift`／`Ctrl+A`／`Esc` 多選、整批拖曳（拖曳殘影顯示數量）、批次右鍵選單；每個盒子可切換格狀圖示／緊湊列表 |
+| 盒內即時篩選 | 盒子有焦點時直接打字、`Ctrl+F` 或標題列放大鏡，支援拼音首字母 |
+| 雙擊桌布 | 雙擊桌面空白處隱藏／顯示全部盒子與便箋（點在桌面圖示上不會觸發） |
+| 空白鍵快速預覽 | 收納盒、暫存架、`Alt+Q` 皆可按 `Space`；圖片限縮解碼、文字與程式碼前 256 KB、其他檔案顯示資訊與 SHA-256 |
+| 剪貼簿歷史 | 暫存架新增「剪貼簿歷史」分頁：搜尋、釘選常用片段、純文字寫回、暫停記錄；密碼管理器等私密內容一律不記錄；從 1.0.x 升級時預設關閉，需自行開啟 |
+| 工作場景 | 一鍵開啟多個程式、資料夾與網址，可「擷取目前視窗」記錄位置並自動歸位；主控台、系統列、`Alt+Q`、收納盒選單皆可啟動 |
+| 完整備份 | 單檔 `.deskvault`（SQLite 線上備份＋釘選剪貼簿＋SHA-256 清單，未釘選的剪貼簿不會帶出），還原前完整驗證並自動另存緊急備份 |
+| 檢查更新 | 只連 GitHub 官方 Release，SHA-256 與執行檔驗證通過才會自動更新，失敗自動保留舊版 |
 
 ## 安全設計
 
@@ -37,12 +53,18 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 - 公用桌面永不自動修改；`.lnk/.url/.exe/.rdp/.ini/hosts/desktop.ini` 與釘選項目永不自動移動。
 - 收納盒中的工具參照拖出時只允許「複製／連結」，避免檔案總管誤搬免安裝工具原檔。
 - 把檔案拖給 `.bat/.cmd/.lnk` 時，所有參數加引號並拒絕 `% ! ^ "` 等 cmd 特殊字元。
+- 1.1 的系統 Hook 只有兩種且都不載入任何 DLL 到其他程式：`SetWinEventHook`（程序外、略過自身）與 `WH_MOUSE_LL`（獨立執行緒）；剪貼簿用 `AddClipboardFormatListener`。三者都登記在退出保底機制中，正常退出與保底退出都會解除。
+- 剪貼簿歷史在讀取內容前先檢查格式：`ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore`，以及 `CanIncludeInClipboardHistory`／`CanUploadToCloudClipboard` 為 0 的內容一律跳過。
+- `.deskvault` 還原只接受清單內的固定檔名，拒絕路徑穿越（Zip-Slip）、未宣告或雜湊不符的項目、超過總量上限或磁碟空間不足的備份與較新的格式。資料庫先建立全新 Schema，再只匯入已知資料表與欄位的資料列（`trusted_schema=OFF`），備份裡的 trigger、view 與多餘欄位都不會帶入；還原來的工作場景第一次啟動前一律要確認。
+- 帶出用的備份不含未釘選的剪貼簿，並以 `VACUUM` 清掉已刪除資料的殘留；資料庫開啟 `secure_delete`。
+- 工作場景網址只接受 `http(s)`，程式路徑必須是完整路徑，批次檔參數拒絕 cmd 特殊字元；網址、路徑與參數一律拒絕方向控制與不可見字元，網址主機名稱不符字面時另外顯示 punycode。
+- 更新下載的起點只接受 `github.com/Carinoasd/DeskVault/releases/download/`，GitHub 官方下載網域只能是它的重新導向目標（每次都檢查）；必須與 Release 公布的 SHA-256 一致且為 64 位元 Windows 執行檔。換檔腳本以系統目錄的完整路徑呼叫 `cmd`、`certutil`、`fc` 等工具，回滾後再逐位元比對，比對失敗就不啟動並提示備份位置。
 
 ## 專案結構
 
 ```
 DeskVault.sln
-├─ src/DeskVault.Core     純業務邏輯（net8.0，無 WPF 相依）：模型、規則、歸檔引擎、清理、搜尋、SQLite
+├─ src/DeskVault.Core     純業務邏輯（net8.0，無 WPF 相依）：模型、規則、歸檔引擎、清理、搜尋、SQLite、備份、更新、預覽
 ├─ src/DeskVault.Win32    P/Invoke 隔離層：貼底、多螢幕、原生圖示、Shell 圖示、回收桶、快捷鍵、托盤…
 ├─ src/DeskVault.App      WPF + WPF-UI 介面（MVVM）、三語 ResourceDictionary
 ├─ tests/DeskVault.Core.Tests   xUnit（全部在 %TEMP%\DeskVault_TestSandbox 執行並自動清除）
@@ -70,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File .\publish.ps1
 powershell -ExecutionPolicy Bypass -File .\tools\smoke.ps1 -Fresh -ExtraArgs --demo
 ```
 
-要拍公開用的截圖時，可用 `-Sandbox C:\DVSandbox` 之類不含使用者名稱的路徑。走查會依序截下引導精靈、智慧分類後的盒子、拖曳插入線與排序結果、盒子選單、主控台 7 頁，最後在主控台開著時即時切到深色再截設定頁與收納盒頁。
+要拍公開用的截圖時，可用 `-Sandbox C:\DVSandbox` 之類不含使用者名稱的路徑。走查會依序截下引導精靈、智慧分類後的盒子、拖曳插入線與排序結果、盒子選單、1.1 的自動入盒徽章／系統項目／多選／緊湊列表／篩選／快速預覽／剪貼簿歷史／工作場景／關於頁，主控台 8 頁，最後在主控台開著時即時切到深色再截設定頁、收納盒頁與工作場景頁。沙盒執行絕不讀取真實剪貼簿，也不會自動更新。
 
 > 本機若只有較新的 Windows Desktop 執行階段，直接執行 Debug 版前請設定 `DOTNET_ROLL_FORWARD=LatestMajor`；發布版為 self-contained，不受影響。
 
@@ -87,3 +109,18 @@ Segoe MDL2 圖示請一律寫成 ASCII 跳脫字元（C# 用反斜線 u 加四�
 | `--demo` | 只在沙盒（設定 `DESKVAULT_DESKTOP`）時有效，搭配 `--capture` 自動走過各畫面 |
 
 環境變數 `DESKVAULT_HOME`、`DESKVAULT_DESKTOP`、`DESKVAULT_PUBLIC_DESKTOP`、`DESKVAULT_DOWNLOADS` 可把所有路徑導向沙盒。
+
+## 授權條款
+
+DeskVault 以 [GNU General Public License v3.0](LICENSE) 開源，Copyright (c) 2026 Carinoasd。
+
+- 你可以自由使用、研究、修改與再散布本程式；散布原版或修改版時，必須同樣以 GPL-3.0 公開完整原始碼並保留著作權與授權聲明。
+- 未經授權，不得將本專案或其修改版改為閉源後重製、販售。
+- 若需要閉源整合或閉源商業授權，請透過 GitHub 聯繫作者 [Carinoasd](https://github.com/Carinoasd)。
+- 內含的第三方元件與其授權列於 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)，程式內也可在「設定與備份 → 關於 → 開源授權與第三方聲明」檢視。
+
+## 支持與贊助
+
+如果 DeskVault 對你有幫助，歡迎掃描下方支付寶 QR Code 支持開發，謝謝！
+
+<img src="docs/sponsor-qr.jpg" alt="支付寶贊助 QR Code" width="220">

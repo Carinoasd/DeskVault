@@ -341,3 +341,57 @@
 - 贊助 QR Code 依指示從 `Carinoasd/tsdm_client` 原封不動下載（JPEG，1213 × 1169，SHA-256 `8AE858CF…`），存為 `src/DeskVault.App/Assets/SponsorQr.jpg`（WPF Resource）與 `docs/sponsor-qr.jpg`，兩份位元組相同。
 - 「設定與備份 → 關於」新增兩張卡片：「支持作者／贊助開發」（CardExpander，展開後置中顯示白色圓角底框中的 QR Code 與一行感謝文字，深色模式也能直接掃描；不會在日常使用中彈出）、「開源授權與第三方聲明」（顯示 GNU GPL-3.0，點「檢視」開啟視窗讀取內嵌的第三方聲明與授權全文）。
 - `SourceAuditTests.Licenses_AndThirdPartyNotices_AreComplete`：LICENSE 內容、每一個 `PackageReference` 都必須出現在第三方聲明、兩個檔案確實內嵌、QR 圖為 JPEG 且兩份相同、Copyright 正確。
+
+## Phase F：安全自審、截圖、版本 1.1.0 與 Release 建置 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **364 / 364 通過**；`publish.ps1`（Release 建置 → 全部測試 → 自封裝單一 exe）成功。
+
+### 安全自審
+
+先自行逐項檢查 1.1 新增的攻擊面，再請一個獨立的審查代理只看程式碼（不給結論）從頭審一次。所有發現都已處理並補上測試：
+
+| # | 發現 | 處理 |
+|---|---|---|
+| 1 | 圖片快速預覽只限制寬度，極窄極高的圖仍可解碼成巨量像素 | 依最長邊限縮解碼，像素總量超過上限直接拒絕（`8eeef2f`） |
+| 2 | 還原別人給的備份後，工作場景可一鍵啟動任意程式 | 還原的資料庫本身就把每個工作場景標成「未確認」，第一次啟動前列出實際會執行的項目（路徑、參數、系統管理員）請使用者確認；確認框只列出會執行的項目；還原確認框加上「只還原信任來源的備份」 |
+| 3 | 還原直接採用備份檔的 Schema，可夾帶 trigger／view | 先建立全新 Schema，再以 `trusted_schema=OFF` 逐表逐欄只匯入已知欄位的資料列；已知資料表在備份中若是虛擬表就整個拒絕；`items.kind` 由路徑重新推導 |
+| 4 | 帶出用的備份含未釘選剪貼簿，且刪除過的資料殘留在空頁 | 帶出用的備份刪除未釘選剪貼簿並 `VACUUM`（緊急備份留在本機，保留完整）；即時資料庫開啟 `secure_delete`；從 1.0.x 升級（含還原 1.0.x 備份）時剪貼簿歷史預設關閉 |
+| 5 | Word 存檔的改名鏈（`Report.docx → ~WRL0001.tmp`、`~WRD0000.tmp → Report.docx`）會把參照改到暫存檔後再被刪除 | `DesktopIntake.ResolveRenames`：合併改名鏈、原路徑又出現就不改、最終名稱是暫存檔或已不存在就不改；大小寫改名照常更新 |
+| 6 | 工作場景的網址、路徑、參數可含方向控制或不可見字元，確認框看到的與實際執行的不同 | 一律拒絕 Unicode Format／Control／行段分隔字元與破損的代理字元（含 `U+202E`、`U+2066–2069`、零寬字元、BMP 以外的標籤字元）；百分比編碼的主機名稱拒絕；主機名稱不符字面時另外顯示 punycode |
+| 7 | 更新以裸名稱啟動 `cmd.exe`，腳本裡的 `tasklist`／`certutil`／`fc` 也靠 PATH 尋找 | `cmd.exe` 以 `Environment.SystemDirectory` 完整路徑啟動；腳本所有外部工具改用 `DV_SYS`（`GetSystemDirectory`）完整路徑 |
+| 8 | 更新失敗回滾後沒有驗證 | 回滾後再以 `fc /B` 逐位元比對，失敗就不啟動、結果記為 `failed: rollback`，下次啟動提示備份位置 |
+| 9 | `.deskvault` 解壓總量沒有上限 | 宣告總量上限 2 GB，並檢查暫存磁碟的可用空間；`manifest.json` 以有上限的方式讀取；備份檔本身上限 2 GB |
+| 10 | `SHQUERYRBINFO` 在 x64 用 `Pack = 4`（20 bytes），`SHQueryRecycleBin` 一律回傳 `E_INVALIDARG`，資源回收筒永遠顯示空的圖示 | 先以唯讀呼叫實測確認，再改成 64 位元自然對齊（24 bytes）、32 位元 1 byte 對齊兩種版本；`SourceAuditTests` 固定此配置 |
+| 11 | 更新下載的起點也允許 GitHub 的 CDN 網域 | 起點只接受 `github.com/Carinoasd/DeskVault/releases/download/`，CDN 網域只能是它的重新導向目標 |
+
+殘餘風險（PR 中一併說明）：
+
+- Release 沒有 Authenticode 簽章：SHA-256 只能證明檔案與 Release 公布的資料一致，若 GitHub 帳號被盜，攻擊者可同時替換檔案與雜湊。
+- 還原來的收納盒項目若設定了自訂開啟方式或指向網路路徑，點開時仍會執行（還原確認框已提醒只還原信任來源）。
+- 看門狗執行緒上呼叫 `UnhookWinEvent` 會失敗（Hook 必須在安裝它的執行緒解除）；此時程序隨即結束，系統會一併回收，無實際影響。
+- `RecycleDropGuard` 只比對路徑文字，不解析 junction／symlink。
+- `SHQUERYRBINFO` 的 32 位元配置依 `shellapi.h` 撰寫，本機只驗證了 64 位元（Release 為 win-x64）。
+
+### 更新腳本演練（修改後重跑）
+
+在 `%TEMP%`（使用者資料夾名稱含中文）另建 `DeskVault_UpdRehearsal_*\<案例>\程式\DeskVault.exe`，以系統內建的 GUI 程式副本代替新舊版本，以 `%SystemRoot%\System32\cmd.exe` 與真實環境變數執行：
+
+| 案例 | 結束碼 | 結果檔 | 目標檔 |
+|---|---|---|---|
+| 成功 | 0 | `ok` | 換成新版，備份為舊版 |
+| 雜湊不符 | 1 | `failed: hash` | 保持舊版 |
+| 目標唯讀（回滾並比對） | 1 | `failed: copy` | 保持舊版，備份為舊版 |
+| 缺少全部參數 | 2 | （無） | 保持舊版 |
+| 缺少 `DV_SYS` | 2 | （無） | 保持舊版 |
+| `DV_SYS` 指向沒有系統工具的資料夾 | 2 | （無） | 保持舊版 |
+
+演練結束後沒有殘留程序，沙盒資料夾已刪除。
+
+### 截圖
+
+全部在 `%TEMP%` 沙盒以 `subst` 掛成不含使用者名稱的磁碟代號後拍攝，完成後解除並刪除；真實的 `%LocalAppData%\DeskVault` 未被讀寫。更新 01–11、17–21 與 `dashboard-shelves-en-dark.png`，新增 22–44：自動入盒徽章、多選、拖曳數量、緊湊列表與系統項目、盒內拼音篩選、快速預覽（文字／圖片／資訊）、剪貼簿歷史與搜尋、主控台桌面行為與剪貼簿設定、工作場景與編輯器、關於頁贊助與授權、第三方聲明視窗、更新對話框、深色開關、深色關於頁、深色工作場景，以及英文深色的快速預覽、剪貼簿與列表盒子。
+
+### 版本與發布
+
+- `Directory.Build.props` 版本改為 `1.1.0`；`publish.ps1` 另外輸出 `SHA256SUMS.txt`（附到 GitHub Release，更新器會與資產摘要、Release 說明交叉比對）。
+- 因 `publish\win-x64\DeskVault.exe` 正是目前執行中的 1.0.3，本次輸出到 `publish\v1.1.0\`，絕不覆蓋執行中的程式。產物：`DeskVault.exe`（約 67.9 MB，FileVersion `1.1.0.0`）與 `SHA256SUMS.txt`，SHA-256 見 PR 說明。

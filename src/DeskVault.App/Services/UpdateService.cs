@@ -111,14 +111,16 @@ public sealed class UpdateService : IDisposable
         var target = Environment.ProcessPath!;
         var backup = Path.Combine(dir, $"DeskVault-{CurrentVersion}.bak.exe");
         var result = Path.Combine(dir, UpdateScript.ResultFileName);
-        var psi = new ProcessStartInfo("cmd.exe")
+        // cmd.exe by its full path in the system folder: never one found through the working folder or PATH.
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = dir,
             Arguments = "/d /s /c \"\"" + script + "\"\"",
         };
-        foreach (var (key, value) in UpdateScript.Environment(Environment.ProcessId, target, newExe, backup, sha256, result)) psi.Environment[key] = value;
+        foreach (var (key, value) in UpdateScript.Environment(Environment.ProcessId, target, newExe, backup, sha256, result, Environment.SystemDirectory))
+            psi.Environment[key] = value;
         using (Process.Start(psi))
         {
         }
@@ -140,7 +142,21 @@ public sealed class UpdateService : IDisposable
             AppLogger.Warn("Update result cleanup failed", ex);
         }
         if (result.Succeeded) ToastService.ShowInfo(Loc.F("S.Update.Done", CurrentVersion), "");
+        else if (result.Detail.Equals(UpdateScript.RollbackFailed, StringComparison.OrdinalIgnoreCase))
+            ToastService.ShowInfo(Loc.T("S.Update.Failed"), Loc.F("S.Update.RollbackFailed", NewestBackup() ?? DataPaths.UpdatesDir));
         else ToastService.ShowInfo(Loc.T("S.Update.Failed"), result.Detail);
+    }
+
+    private static string? NewestBackup()
+    {
+        try
+        {
+            return new DirectoryInfo(DataPaths.UpdatesDir).GetFiles("DeskVault-*.bak.exe").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Removes finished downloads; keeps the newest backup of the previous version.</summary>

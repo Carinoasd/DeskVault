@@ -210,6 +210,8 @@ public partial class WorkspaceEditDialog
         _profile.Color = _swatches.FirstOrDefault(s => s.IsSelected)?.Color ?? Colors[0];
         _profile.Entries = entries;
         AppHost.Current.Repository.SaveWorkspace(_profile);
+        // Saved after looking at every entry: no extra confirmation for an imported workspace.
+        WorkspaceLauncher.MarkReviewed(_profile.Id);
         DialogResult = true;
     }
 

@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
 using DeskVault.Core.Infrastructure;
 using DeskVault.Core.Layout;
 using DeskVault.Core.Models;
@@ -16,16 +19,35 @@ public static class WorkspaceSafety
     /// </summary>
     private static readonly char[] CmdUnsafe = { '%', '!', '^', '"', '&', '|', '<', '>', '(', ')', '\r', '\n', '\0' };
 
+    /// <summary>
+    /// Invisible and direction-changing characters (bidi overrides and isolates, zero-width characters, line and
+    /// paragraph separators, control characters, broken surrogates) have no place in anything DeskVault starts: they
+    /// can make the confirmation read differently from what actually runs.
+    /// </summary>
+    public static bool HasDeceptiveCharacters(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        for (var i = 0; i < text.Length;)
+        {
+            if (Rune.DecodeFromUtf16(text.AsSpan(i), out var rune, out var used) != OperationStatus.Done) return true;
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator) return true;
+            i += used;
+        }
+        return false;
+    }
+
     /// <summary>Only absolute http:// and https:// addresses with a host and no embedded credentials.</summary>
     public static bool IsAllowedUrl(string? text, out Uri? uri)
     {
         uri = null;
         if (string.IsNullOrWhiteSpace(text)) return false;
         var t = text.Trim();
-        if (t.Length > MaxUrlLength || t.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '"')) return false;
+        if (t.Length > MaxUrlLength || HasDeceptiveCharacters(t) || t.Any(c => char.IsWhiteSpace(c) || c == '"')) return false;
         if (!Uri.TryCreate(t, UriKind.Absolute, out var u)) return false;
         if (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps) return false;
-        if (string.IsNullOrEmpty(u.Host) || !string.IsNullOrEmpty(u.UserInfo)) return false;
+        // A percent-escaped host reads as something other than where a browser goes.
+        if (string.IsNullOrEmpty(u.Host) || u.Host.Contains('%') || !string.IsNullOrEmpty(u.UserInfo)) return false;
         uri = u;
         return true;
     }
@@ -37,15 +59,15 @@ public static class WorkspaceSafety
     public static bool AreArgumentsSafe(string target, string? arguments)
     {
         if (string.IsNullOrEmpty(arguments)) return true;
-        if (arguments.Length > MaxArgumentsLength) return false;
+        if (arguments.Length > MaxArgumentsLength || HasDeceptiveCharacters(arguments)) return false;
         if (CommandLine.IsCmdInterpreted(target)) return arguments.IndexOfAny(CmdUnsafe) < 0;
-        return arguments.IndexOfAny(new[] { '\r', '\n', '\0' }) < 0;
+        return true;
     }
 
     /// <summary>A fully qualified local or UNC path (never a URL, a shell: or ms-settings: moniker, or a relative path).</summary>
     public static bool IsPlainPath(string? target)
     {
-        if (string.IsNullOrWhiteSpace(target) || target.Length > 32767) return false;
+        if (string.IsNullOrWhiteSpace(target) || target.Length > 32767 || HasDeceptiveCharacters(target)) return false;
         if (target.Contains("://", StringComparison.Ordinal) || VirtualItems.IsVirtual(target)) return false;
         if (target.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || target.Contains('"')) return false;
         // Device namespaces (\\?\, \\.\) are not something a workspace opens.
@@ -70,6 +92,25 @@ public static class WorkspaceSafety
         WorkspaceEntryKind.Program => null,
         _ => "S.Ws.Invalid.Path",
     };
+
+    /// <summary>
+    /// One line per entry for the confirmation shown before an imported workspace starts. A web address whose real
+    /// host does not appear as such in the text (a look-alike Unicode host, an escaped one) also shows that host in
+    /// its ASCII (punycode) form.
+    /// </summary>
+    public static string Describe(WorkspaceEntry entry, string adminMark)
+    {
+        if (entry.Kind == WorkspaceEntryKind.Url)
+        {
+            if (!IsAllowedUrl(entry.Target, out var uri) || uri == null) return entry.Target;
+            var ascii = uri.IdnHost;
+            return entry.Target.Contains(ascii, StringComparison.OrdinalIgnoreCase) ? entry.Target : $"{entry.Target} ({ascii})";
+        }
+        var line = entry.Kind == WorkspaceEntryKind.Program && !string.IsNullOrWhiteSpace(entry.Arguments)
+            ? $"{entry.Target} {entry.Arguments}"
+            : entry.Target;
+        return entry.Kind == WorkspaceEntryKind.Program && entry.RunAsAdmin ? line + " " + adminMark : line;
+    }
 
     /// <summary>
     /// Where a captured window goes back to: the monitor it was captured on when that monitor is still connected,

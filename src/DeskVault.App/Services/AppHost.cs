@@ -172,6 +172,8 @@ public sealed class AppHost : IDisposable
         restored.NativeIconsHiddenByApp = previous.NativeIconsHiddenByApp;
         var hideIcons = restored.HideNativeIcons;
         restored.HideNativeIcons = previous.HideNativeIcons;
+        // A backup may come from someone else: every restored workspace is confirmed before its first launch.
+        restored.UnreviewedWorkspaces = Repository.GetWorkspaces().Select(w => w.Id).ToList();
         Settings = restored;
         Loc.Apply(restored.Language);
         ThemeService.ApplyTheme(restored.Theme);

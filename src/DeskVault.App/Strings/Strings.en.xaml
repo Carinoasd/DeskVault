@@ -576,7 +576,7 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Backup.Failed">Backup or restore failed</sys:String>
     <sys:String x:Key="S.Backup.Rejected">The backup did not pass verification; nothing was changed</sys:String>
     <sys:String x:Key="S.Backup.RestoreConfirm">Restore from this backup?</sys:String>
-    <sys:String x:Key="S.Backup.RestoreDetail">Created {0} (DeskVault {1}). All current boxes, notes, rules, history and settings are replaced; an emergency backup of the current data is saved first.</sys:String>
+    <sys:String x:Key="S.Backup.RestoreDetail">Created {0} (DeskVault {1}). All current boxes, notes, rules, history and settings are replaced; an emergency backup of the current data is saved first. Only restore backups from a source you trust: their items and workspaces can start programs.</sys:String>
     <sys:String x:Key="S.Backup.Restored">Restored from the backup</sys:String>
     <sys:String x:Key="S.Backup.EmergencySaved">The previous data was saved to {0}</sys:String>
     <sys:String x:Key="S.Update.Check">Check for updates</sys:String>
@@ -603,4 +603,9 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.About.Licenses">Open-source licenses and third-party notices</sys:String>
     <sys:String x:Key="S.About.View">View</sys:String>
     <sys:String x:Key="S.About.ThirdParty">Third-party notices</sys:String>
+
+    <!-- 1.1 還原後的工作場景確認 -->
+    <sys:String x:Key="S.Ws.ReviewConfirm">“{0}” comes from a restored backup. Check these entries before it starts for the first time</sys:String>
+    <sys:String x:Key="S.Ws.AdminMark">(administrator)</sys:String>
+    <sys:String x:Key="S.Update.RollbackFailed">The previous version could not be put back automatically; its backup is {0}</sys:String>
 </ResourceDictionary>

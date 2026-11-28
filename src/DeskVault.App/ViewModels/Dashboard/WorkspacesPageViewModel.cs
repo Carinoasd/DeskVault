@@ -64,6 +64,7 @@ public sealed partial class WorkspacesPageViewModel : ObservableObject
         if (row == null) return;
         if (!InputDialog.Confirm(Loc.F("S.Ws.DeleteConfirm", row.Name), null, Loc.T("S.Common.Delete"), danger: true)) return;
         AppHost.Current.Repository.DeleteWorkspace(row.Profile.Id);
+        WorkspaceLauncher.MarkReviewed(row.Profile.Id);
     }
 
     [RelayCommand]

@@ -42,17 +42,42 @@ public static class FullBackup
     public const long MaxManifestSize = 1024 * 1024;
     public const long MaxDatabaseSize = 1024L * 1024 * 1024;
     public const long MaxClipSize = 32L * 1024 * 1024;
+    public const long MaxBackupFileSize = 2L * 1024 * 1024 * 1024;
+    /// <summary>Everything the manifest declares, unpacked.</summary>
+    public const long MaxUnpackedSize = 2L * 1024 * 1024 * 1024;
+    /// <summary>Kept free on the staging drive on top of the unpacked size.</summary>
+    public const long FreeSpaceReserve = 256L * 1024 * 1024;
+
+    /// <summary>The entry's bytes, refusing more than <paramref name="max"/> whatever its header claims.</summary>
+    private static byte[] ReadAtMost(ZipArchiveEntry entry, long max)
+    {
+        using var input = entry.Open();
+        using var ms = new MemoryStream();
+        var buffer = new byte[16384];
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (ms.Length + read > max) throw new InvalidDataException("Entry is larger than allowed: " + entry.FullName);
+            ms.Write(buffer, 0, read);
+        }
+        return ms.ToArray();
+    }
 
     /// <summary>Writes <paramref name="outputFile"/> (replaced atomically when it already exists).</summary>
     /// <param name="clipFiles">File names inside <paramref name="clipCacheDir"/> to include (pinned snippets).</param>
-    public static BackupManifest Create(SqliteRepository repository, string outputFile, string appVersion, string clipCacheDir, IEnumerable<string> clipFiles)
+    /// <param name="includeUnpinnedClips">
+    /// Only for the emergency copy kept on this PC before a restore: a backup made to be carried elsewhere holds the
+    /// pinned snippets only.
+    /// </param>
+    public static BackupManifest Create(SqliteRepository repository, string outputFile, string appVersion, string clipCacheDir, IEnumerable<string> clipFiles,
+        bool includeUnpinnedClips = false)
     {
         var staging = NewStagingDir();
         var temp = outputFile + ".tmp";
         try
         {
             var db = Path.Combine(staging, DatabaseName);
-            repository.BackupTo(db);
+            repository.BackupTo(db, includeUnpinnedClips);
             var check = SqliteRepository.InspectDatabaseFile(db);
             if (!check.IsValid) throw new InvalidDataException(check.Error);
             var manifest = new BackupManifest { CreatedAt = DateTime.Now, AppVersion = appVersion, SchemaVersion = check.SchemaVersion };
@@ -106,6 +131,7 @@ public static class FullBackup
     public static RestorePackage OpenForRestore(string backupFile, string stagingRoot)
     {
         if (!File.Exists(backupFile)) throw new InvalidDataException("Backup file not found.");
+        if (new FileInfo(backupFile).Length > MaxBackupFileSize) throw new InvalidDataException("The backup file is larger than allowed.");
         var staging = Path.Combine(stagingRoot, "restore-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         try
@@ -125,8 +151,9 @@ public static class FullBackup
             BackupManifest manifest;
             try
             {
-                using var ms = manifestEntry.Open();
-                manifest = JsonSerializer.Deserialize<BackupManifest>(ms, JsonDefaults.Options) ?? throw new InvalidDataException("manifest.json is empty.");
+                // Read at most the limit (+1 byte): a header that understates the size cannot inflate past it.
+                var bytes = ReadAtMost(manifestEntry, MaxManifestSize);
+                manifest = JsonSerializer.Deserialize<BackupManifest>(bytes, JsonDefaults.Options) ?? throw new InvalidDataException("manifest.json is empty.");
             }
             catch (JsonException ex)
             {
@@ -150,6 +177,10 @@ public static class FullBackup
                 if (name != ManifestName && !declared.ContainsKey(name)) throw new InvalidDataException("Undeclared entry: " + name);
             foreach (var name in declared.Keys)
                 if (!names.Contains(name)) throw new InvalidDataException("Missing entry: " + name);
+            var unpacked = declared.Values.Sum(f => f.Size);
+            if (unpacked > MaxUnpackedSize) throw new InvalidDataException("The backup unpacks to more than allowed.");
+            if (FreeSpace(staging) is { } free && free < unpacked + FreeSpaceReserve)
+                throw new InvalidDataException("Not enough free disk space to unpack the backup.");
 
             var stagingFull = Path.GetFullPath(staging).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var clips = new List<string>();
@@ -177,6 +208,21 @@ public static class FullBackup
         {
             TryDeleteDir(staging);
             throw;
+        }
+    }
+
+    /// <summary>Free bytes on the drive holding <paramref name="dir"/>; null when that cannot be told (a network share).</summary>
+    private static long? FreeSpace(string dir)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(dir));
+            if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\", StringComparison.Ordinal)) return null;
+            return new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

@@ -19,6 +19,7 @@ public static class WorkspaceLauncher
 
     public static async Task LaunchAsync(WorkspaceProfile profile)
     {
+        if (!ConfirmIfImported(profile)) return;
         if (!Running.Add(profile.Id)) return;
         try
         {
@@ -52,6 +53,28 @@ public static class WorkspaceLauncher
         {
             Running.Remove(profile.Id);
         }
+    }
+
+    /// <summary>
+    /// A workspace restored from a backup lists every program (with its arguments and admin flag), folder and site
+    /// once before it may start; confirming (or saving it in the editor) marks it as reviewed.
+    /// </summary>
+    private static bool ConfirmIfImported(WorkspaceProfile profile)
+    {
+        var s = AppHost.Current.Settings;
+        if (!s.UnreviewedWorkspaces.Contains(profile.Id)) return true;
+        // Only what would actually start is listed; anything refused by the safety check never runs anyway.
+        var lines = profile.Entries.Where(e => WorkspaceSafety.Validate(e) == null).OrderBy(e => e.SortOrder)
+            .Select(e => "- " + WorkspaceSafety.Describe(e, Loc.T("S.Ws.AdminMark")));
+        if (!Views.InputDialog.Confirm(Loc.F("S.Ws.ReviewConfirm", profile.Name), string.Join("\n", lines), Loc.T("S.Ws.Launch"), danger: true)) return false;
+        MarkReviewed(profile.Id);
+        return true;
+    }
+
+    public static void MarkReviewed(long workspaceId)
+    {
+        var s = AppHost.Current.Settings;
+        if (s.UnreviewedWorkspaces.Remove(workspaceId)) AppHost.Current.SaveSettings();
     }
 
     private static string? OpenUrl(string target)

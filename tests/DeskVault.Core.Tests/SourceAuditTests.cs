@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -410,6 +411,19 @@ public class SourceAuditTests
         Assert.True(check < text.IndexOf("ReadBytes(CF_UNICODETEXT", StringComparison.Ordinal));
         Assert.True(check < text.IndexOf("ReadBytes(format, MaxDibBytes", StringComparison.Ordinal));
         Assert.Contains("if (skip != ClipSkipReason.None) return", text);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NaturalRecycleBinInfo { public int CbSize; public long Size; public long Items; }
+
+    /// <summary>SHQueryRecycleBin rejects a wrongly sized SHQUERYRBINFO; on 64-bit it is naturally aligned (24 bytes).</summary>
+    [Fact]
+    public void RecycleBinQuery_UsesTheNaturallyAlignedLayoutOn64Bit()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot(), "src", "DeskVault.Win32", "VirtualShellItems.cs")).Replace("\r\n", "\n");
+        Assert.Contains("[StructLayout(LayoutKind.Sequential)]\n    private struct SHQUERYRBINFO64", text);
+        Assert.Contains("if (Environment.Is64BitProcess)", text);
+        if (Environment.Is64BitProcess) Assert.Equal(24, Marshal.SizeOf<NaturalRecycleBinInfo>());
     }
 
     [Fact]

@@ -107,7 +107,7 @@ public sealed class UpdateClient : IDisposable
     /// <summary>GET with redirects followed by hand: every hop must pass the download allow-list.</summary>
     private async Task<HttpResponseMessage> SendCheckedAsync(string url, CancellationToken cancel)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !UpdatePolicy.IsAllowedDownloadUri(uri))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !UpdatePolicy.IsAllowedInitialDownloadUri(uri))
             throw new UpdateSecurityException("Download address is not an official GitHub release link: " + url);
         for (var hop = 0; hop <= MaxRedirects; hop++)
         {

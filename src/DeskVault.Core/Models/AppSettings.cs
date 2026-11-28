@@ -65,6 +65,12 @@ public sealed class AppSettings
     /// <summary>Unpinned entries kept; pinned snippets are never pruned.</summary>
     public int ClipboardMaxItems { get; set; } = 50;
 
+    /// <summary>
+    /// Workspaces that came from a restored backup: each one lists every program, argument and folder for a
+    /// confirmation before it starts for the first time (or until it is saved in the editor).
+    /// </summary>
+    public List<long> UnreviewedWorkspaces { get; set; } = new();
+
     // ---- 1.1: updates
     public bool AutoCheckUpdates { get; set; } = true;
     public DateTime? LastUpdateCheck { get; set; }
@@ -78,6 +84,7 @@ public sealed class AppSettings
         c.WhitelistExtensions = new List<string>(WhitelistExtensions);
         c.WhitelistNames = new List<string>(WhitelistNames);
         c.PinnedPaths = new List<string>(PinnedPaths);
+        c.UnreviewedWorkspaces = new List<long>(UnreviewedWorkspaces);
         return c;
     }
 }

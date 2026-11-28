@@ -22,6 +22,7 @@ public class WorkspaceTests : IDisposable
     [InlineData("ftp://example.com/", false)]
     [InlineData("ms-settings:display", false)]
     [InlineData("https://user:pass@example.com/", false)]
+    [InlineData("https://%65xample.com/", false)]
     [InlineData("https://exa mple.com/", false)]
     [InlineData("https://example.com/\" & calc", false)]
     [InlineData("https://example.com/\r\nx", false)]
@@ -62,6 +63,28 @@ public class WorkspaceTests : IDisposable
     [InlineData("virtual://recycle-bin", false)]
     public void Paths(string path, bool ok) => Assert.Equal(ok, WorkspaceSafety.IsPlainPath(path));
 
+    /// <summary>Direction overrides, zero-width and other invisible characters never reach anything that starts.</summary>
+    [Fact]
+    public void DeceptiveCharacters_AreRefused_InPathsUrlsAndArguments()
+    {
+        foreach (var code in new[] { 0x202E, 0x202A, 0x2066, 0x2069, 0x200B, 0x200E, 0x2028, 0x2029, 0xFEFF, 0x00AD, 0x0009 })
+        {
+            var c = ((char)code).ToString();
+            Assert.True(WorkspaceSafety.HasDeceptiveCharacters("a" + c + "b"), code.ToString("X4"));
+            Assert.False(WorkspaceSafety.IsPlainPath(@"C:\Tools\a" + c + "gpj.exe"), code.ToString("X4"));
+            Assert.False(WorkspaceSafety.IsAllowedUrl("https://example.com/" + c + "x", out _), code.ToString("X4"));
+            Assert.False(WorkspaceSafety.AreArgumentsSafe(@"C:\Tools\app.exe", "--file a" + c + "b"), code.ToString("X4"));
+        }
+        // An invisible tag character outside the BMP and a broken surrogate.
+        Assert.True(WorkspaceSafety.HasDeceptiveCharacters("a" + char.ConvertFromUtf32(0xE0041) + "b"));
+        Assert.True(WorkspaceSafety.HasDeceptiveCharacters("a" + (char)0xD800 + "b"));
+        // Ordinary text in any script stays allowed.
+        Assert.False(WorkspaceSafety.HasDeceptiveCharacters(@"D:\專案資料\報告 2026.docx"));
+        Assert.False(WorkspaceSafety.HasDeceptiveCharacters("https://例子.测试/路径"));
+        Assert.False(WorkspaceSafety.HasDeceptiveCharacters(null));
+        Assert.Equal("S.Ws.Invalid.Path", WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\Tools\a" + (char)0x202E + "txt.exe" }));
+    }
+
     [Fact]
     public void Validate_PerKind()
     {
@@ -72,6 +95,33 @@ public class WorkspaceTests : IDisposable
         Assert.Equal("S.Ws.Invalid.Args", WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\a.bat", Arguments = "&calc" }));
         Assert.Null(WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\a.exe", Arguments = "-x" }));
         Assert.Equal("S.Ws.Invalid.Path", WorkspaceSafety.Validate(new WorkspaceEntry { Kind = (WorkspaceEntryKind)99, Target = @"C:\a.exe" }));
+    }
+
+    /// <summary>Restored workspaces are listed in full (path, arguments, admin) and confirmed before their first launch.</summary>
+    [Fact]
+    public void ImportedWorkspaces_AreDescribed_AndTrackedUntilReviewed()
+    {
+        Assert.Equal(@"C:\Tools\a.exe -x 1 (admin)", WorkspaceSafety.Describe(
+            new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\Tools\a.exe", Arguments = "-x 1", RunAsAdmin = true }, "(admin)"));
+        Assert.Equal("https://example.com/", WorkspaceSafety.Describe(new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = "https://example.com/", RunAsAdmin = true }, "(admin)"));
+        // A look-alike host (Cyrillic a) also shows the ASCII host it really reaches.
+        var lookAlike = "https://" + (char)0x0430 + "pple.com/";
+        var shown = WorkspaceSafety.Describe(new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = lookAlike }, "(admin)");
+        Assert.StartsWith(lookAlike + " (xn--", shown);
+        Assert.EndsWith(".com)", shown);
+
+        var s = new AppSettings { UnreviewedWorkspaces = { 3, 4 } };
+        var copy = s.Clone();
+        copy.UnreviewedWorkspaces.Remove(3);
+        Assert.Equal(new long[] { 3, 4 }, s.UnreviewedWorkspaces);
+        Assert.Empty(new AppSettings().UnreviewedWorkspaces);
+
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var app = Path.Combine(root, "src", "DeskVault.App");
+        Assert.Contains("restored.UnreviewedWorkspaces = Repository.GetWorkspaces()", File.ReadAllText(Path.Combine(app, "Services", "AppHost.cs")));
+        var launcher = File.ReadAllText(Path.Combine(app, "Services", "WorkspaceLauncher.cs"));
+        Assert.True(launcher.IndexOf("if (!ConfirmIfImported(profile)) return;", StringComparison.Ordinal)
+                    < launcher.IndexOf("foreach (var entry in profile.Entries", StringComparison.Ordinal));
     }
 
     [Fact]
