@@ -15,7 +15,8 @@ public sealed class DragGhostWindow : Window
 {
     private IntPtr _hwnd;
 
-    public DragGhostWindow(ImageSource? icon, string name, double iconSize)
+    /// <param name="count">Number of dragged entries; more than one shows a count badge in the top-right corner.</param>
+    public DragGhostWindow(ImageSource? icon, string name, double iconSize, int count = 1)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -59,7 +60,37 @@ public sealed class DragGhostWindow : Window
         };
         card.SetResourceReference(Border.BackgroundProperty, "Glass.Background");
         card.SetResourceReference(Border.BorderBrushProperty, "Glass.Accent");
-        Content = card;
+        if (count <= 1)
+        {
+            Content = card;
+            return;
+        }
+        var badgeText = new TextBlock
+        {
+            Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture),
+            Foreground = Brushes.White,
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var badge = new Border
+        {
+            MinWidth = 20,
+            Height = 20,
+            Padding = new Thickness(6, 0, 6, 0),
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = badgeText,
+        };
+        badge.SetResourceReference(Border.BackgroundProperty, "Glass.Accent");
+        var grid = new Grid();
+        grid.Children.Add(card);
+        grid.Children.Add(badge);
+        Content = grid;
     }
 
     protected override void OnSourceInitialized(EventArgs e)

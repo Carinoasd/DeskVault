@@ -38,6 +38,7 @@ public abstract class DesktopGlassWindow : Window
     private PixelRect _startBounds;
     private readonly DispatcherTimer _enterTimer;
     private readonly DispatcherTimer _leaveTimer;
+    private bool _aboveDesktop;
 
     protected DesktopGlassWindow()
     {
@@ -63,6 +64,33 @@ public abstract class DesktopGlassWindow : Window
             _leaveTimer.Stop();
             if (_hoverExpanded && !IsMouseOver && !_dragHover && !_dragging && _resizeEdges == ResizeEdges.None && !IsBusy) CollapseAfterHover();
         };
+        // Hidden (Alt+H, double click on the wallpaper): the next show starts on the desktop layer again.
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is false) _aboveDesktop = false;
+        };
+    }
+
+    /// <summary>True while "show desktop" is active and this window sits right above the desktop.</summary>
+    public bool IsAboveDesktop => _aboveDesktop;
+
+    /// <summary>
+    /// "Show desktop" (Win+D) brought the desktop in front of this window: show it again right above the desktop,
+    /// without activating it, until another program comes forward.
+    /// </summary>
+    public void ShowAboveDesktop()
+    {
+        if (_hwnd == IntPtr.Zero || !IsVisible) return;
+        _aboveDesktop = true;
+        DesktopLayerHelper.ShowAboveDesktop(_hwnd);
+    }
+
+    /// <summary>Another program came forward: back to the bottom of the z-order.</summary>
+    public void ReturnToDesktopLayer()
+    {
+        if (!_aboveDesktop) return;
+        _aboveDesktop = false;
+        if (_hwnd != IntPtr.Zero) DesktopLayerHelper.SendToBottom(_hwnd);
     }
 
     public IntPtr Handle => _hwnd;
@@ -108,7 +136,8 @@ public abstract class DesktopGlassWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        DesktopLayerHelper.HandleMessage(msg, lParam);
+        // While "show desktop" is active the window stays above the desktop instead of being forced to the bottom.
+        if (!_aboveDesktop) DesktopLayerHelper.HandleMessage(msg, lParam);
         return IntPtr.Zero;
     }
 
@@ -131,7 +160,7 @@ public abstract class DesktopGlassWindow : Window
     {
         if (_hwnd == IntPtr.Zero) return;
         DesktopLayerHelper.SetWindowBounds(_hwnd, VisibleBounds());
-        DesktopLayerHelper.SendToBottom(_hwnd);
+        if (!_aboveDesktop) DesktopLayerHelper.SendToBottom(_hwnd);
     }
 
     /// <summary>Moves/resizes from outside (layout styles, snapshots, monitor changes).</summary>
@@ -303,7 +332,7 @@ public abstract class DesktopGlassWindow : Window
         var actual = DesktopLayerHelper.GetWindowBounds(_hwnd);
         _expandedBounds = _expandedBounds with { X = actual.X, Y = actual.Y, Width = actual.Width };
         if (!_collapsed || _hoverExpanded) _expandedBounds = _expandedBounds with { Height = actual.Height };
-        DesktopLayerHelper.SendToBottom(_hwnd);
+        if (!_aboveDesktop) DesktopLayerHelper.SendToBottom(_hwnd);
         OnGeometryCommitted(_expandedBounds, _collapsed);
     }
 

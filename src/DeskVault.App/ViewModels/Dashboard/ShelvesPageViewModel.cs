@@ -9,7 +9,10 @@ using DeskVault.Core.Models;
 
 namespace DeskVault.App.ViewModels.Dashboard;
 
-public sealed record BoxRow(ShelfBox Box, string Name, string Detail, bool IsPortal);
+public sealed record BoxRow(ShelfBox Box, string Name, string Detail, bool IsPortal)
+{
+    public bool IsListView => Box.ViewMode == BoxViewMode.List;
+}
 
 public sealed record SnapshotRow(LayoutSnapshot Snapshot, string Name, string Detail, bool MatchesCurrent);
 
@@ -42,6 +45,13 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     [ObservableProperty] private bool _autoApplySnapshots;
     [ObservableProperty] private bool _hideNativeIcons;
     [ObservableProperty] private bool _desktopVisible;
+    [ObservableProperty] private bool _autoIntakeEnabled;
+    [ObservableProperty] private int _autoIntakeStrategyIndex;
+    [ObservableProperty] private bool _autoIntakeRemoveDeleted;
+    [ObservableProperty] private bool _keepVisibleOnShowDesktop;
+    [ObservableProperty] private bool _doubleClickDesktopToggle;
+    [ObservableProperty] private bool _showRecycleBin;
+    [ObservableProperty] private bool _showThisPc;
 
     public bool NativeIconsAvailable => AppHost.Current.NativeIcons.IsAvailable;
 
@@ -70,6 +80,11 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
             AutoApplySnapshots = s.AutoApplySnapshots;
             HideNativeIcons = AppHost.Current.NativeIcons.HideWhileRunning;
             DesktopVisible = AppHost.Current.DesktopWindowsVisible;
+            AutoIntakeEnabled = s.AutoIntakeEnabled;
+            AutoIntakeStrategyIndex = (int)s.AutoIntakeStrategy;
+            AutoIntakeRemoveDeleted = s.AutoIntakeRemoveDeleted;
+            KeepVisibleOnShowDesktop = s.KeepVisibleOnShowDesktop;
+            DoubleClickDesktopToggle = s.DoubleClickDesktopToggle;
         }
         finally
         {
@@ -80,6 +95,11 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     private void LoadBoxes()
     {
         var repo = AppHost.Current.Repository;
+        var wasLoading = _loading;
+        _loading = true;
+        ShowRecycleBin = ShelfCommands.IsVirtualItemShown(ShelfItemKind.RecycleBin);
+        ShowThisPc = ShelfCommands.IsVirtualItemShown(ShelfItemKind.ThisPc);
+        _loading = wasLoading;
         var items = repo.GetAllItems().GroupBy(i => i.TabId).ToDictionary(g => g.Key, g => g.Count());
         Boxes.Clear();
         foreach (var b in repo.GetBoxes())
@@ -170,6 +190,60 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
         if (_loading) return;
         AppHost.Current.Settings.AutoApplySnapshots = value;
         Save();
+    }
+
+    partial void OnAutoIntakeEnabledChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.AutoIntakeEnabled = value;
+        Save();
+    }
+
+    partial void OnAutoIntakeStrategyIndexChanged(int value)
+    {
+        if (_loading || value < 0) return;
+        AppHost.Current.Settings.AutoIntakeStrategy = (IntakeStrategy)value;
+        Save();
+    }
+
+    partial void OnAutoIntakeRemoveDeletedChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.AutoIntakeRemoveDeleted = value;
+        Save();
+    }
+
+    partial void OnKeepVisibleOnShowDesktopChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.KeepVisibleOnShowDesktop = value;
+        Save();
+    }
+
+    partial void OnDoubleClickDesktopToggleChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.DoubleClickDesktopToggle = value;
+        Save();
+    }
+
+    partial void OnShowRecycleBinChanged(bool value)
+    {
+        if (_loading) return;
+        ShelfCommands.SetVirtualItem(ShelfItemKind.RecycleBin, value);
+    }
+
+    partial void OnShowThisPcChanged(bool value)
+    {
+        if (_loading) return;
+        ShelfCommands.SetVirtualItem(ShelfItemKind.ThisPc, value);
+    }
+
+    [RelayCommand]
+    private void ToggleViewMode(BoxRow? row)
+    {
+        if (row == null || row.IsPortal) return;
+        ShelfCommands.SetViewMode(row.Box, row.IsListView ? BoxViewMode.Grid : BoxViewMode.List);
     }
 
     [RelayCommand] private void NewBox() => ShelfCommands.CreateBoxInteractive();

@@ -18,7 +18,9 @@ public sealed class ShelfWindowManager : IDisposable
     private readonly Dictionary<long, (ShelfBoxWindow Window, ShelfBoxViewModel Vm)> _open = new();
     private readonly DispatcherTimer _syncDebounce;
     private readonly DispatcherTimer _offlineTimer;
+    private readonly DispatcherTimer _recycleTimer;
     private bool _visible = true;
+    private bool _recycleQueryRunning;
 
     public ShelfWindowManager()
     {
@@ -33,6 +35,9 @@ public sealed class ShelfWindowManager : IDisposable
         {
             foreach (var (_, vm) in _open.Values) vm.RecheckOffline();
         };
+        // The Recycle Bin tile follows the bin's state (empty / full); only queried while such a tile is shown.
+        _recycleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        _recycleTimer.Tick += (_, _) => RefreshRecycleBinState();
         AppHost.Current.Repository.ShelvesChanged += OnShelvesChanged;
         AppHost.Current.SettingsChanged += (_, _) => ApplySettings();
         Loc.LanguageChanged += (_, _) => RequestSync();
@@ -57,6 +62,26 @@ public sealed class ShelfWindowManager : IDisposable
         FitTallBoxesFromVersion1();
         Sync();
         _offlineTimer.Start();
+        _recycleTimer.Start();
+        RefreshRecycleBinState();
+    }
+
+    private bool ShowsRecycleBin => _open.Values.Any(o => o.Vm.Entries.Any(e => e.Kind == ShelfItemKind.RecycleBin));
+
+    /// <summary>Queries SHQueryRecycleBin off the UI thread and swaps the tile icon when the state changed.</summary>
+    public void RefreshRecycleBinState()
+    {
+        if (_recycleQueryRunning || !ShowsRecycleBin) return;
+        _recycleQueryRunning = true;
+        Task.Run(VirtualShellItems.QueryRecycleBin).ContinueWith(t =>
+        {
+            _recycleQueryRunning = false;
+            if (!t.IsCompletedSuccessfully || !t.Result.Known) return;
+            var full = t.Result.Items > 0;
+            if (full == IconService.RecycleBinFull) return;
+            IconService.RecycleBinFull = full;
+            foreach (var (_, vm) in _open.Values) vm.RefreshVirtualIcons();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     /// <summary>
@@ -193,6 +218,7 @@ public sealed class ShelfWindowManager : IDisposable
     public void Dispose()
     {
         _offlineTimer.Stop();
+        _recycleTimer.Stop();
         AppHost.Current.Repository.ShelvesChanged -= OnShelvesChanged;
         foreach (var (w, vm) in _open.Values)
         {

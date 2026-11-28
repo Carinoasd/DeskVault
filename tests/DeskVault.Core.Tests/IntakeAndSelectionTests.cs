@@ -165,6 +165,25 @@ public class IntakeTests : IDisposable
     }
 
     [Fact]
+    public void RecycleDrop_RefusesRootsSystemFoldersAndTheirAncestors()
+    {
+        var protectedFolders = new[] { @"C:\Users\me", @"C:\Users\me\Desktop", @"D:\Archive" };
+        Assert.True(RecycleDropGuard.IsProtected(@"C:\", protectedFolders));
+        Assert.True(RecycleDropGuard.IsProtected(@"D:\", protectedFolders));
+        Assert.True(RecycleDropGuard.IsProtected(@"C:\Users\me\Desktop", protectedFolders));
+        Assert.True(RecycleDropGuard.IsProtected(@"C:\Users\me\Desktop\", protectedFolders));
+        Assert.True(RecycleDropGuard.IsProtected(@"C:\Users", protectedFolders));
+        Assert.True(RecycleDropGuard.IsProtected(@"D:\Archive", protectedFolders));
+        Assert.True(RecycleDropGuard.IsProtected(VirtualItems.RecycleBin, protectedFolders));
+        Assert.True(RecycleDropGuard.IsProtected("", protectedFolders));
+        Assert.False(RecycleDropGuard.IsProtected(@"C:\Users\me\Desktop\old.txt", protectedFolders));
+        Assert.False(RecycleDropGuard.IsProtected(@"D:\Archive\2026\a.pdf", protectedFolders));
+        Assert.False(RecycleDropGuard.IsProtected(@"C:\Users\me\Desktop\Folder", protectedFolders));
+        Assert.Contains(RecycleDropGuard.SystemFolders(), p => DataPaths.PathEquals(p, DataPaths.UserDesktop));
+        Assert.True(RecycleDropGuard.IsProtected(DataPaths.UserDesktop, RecycleDropGuard.SystemFolders()));
+    }
+
+    [Fact]
     public void RealDriveCheck_RejectsNetworkRoots()
     {
         Assert.False(DesktopIntake.IsLocalFixedDrive(@"\\server\share\"));

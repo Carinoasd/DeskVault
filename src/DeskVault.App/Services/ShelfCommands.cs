@@ -185,6 +185,113 @@ public static class ShelfCommands
         AppHost.Current.SaveSettings();
     }
 
+    // ------------------------------------------------------------------ 1.1: system items, view mode, batches
+
+    public static bool IsVirtualItemShown(ShelfItemKind kind)
+    {
+        var path = VirtualItems.PathOf(kind);
+        return Repo.GetAllItems().Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Adds the Recycle Bin / This PC to <paramref name="preferred"/> (its active tab) or the first visible virtual box,
+    /// or removes it from every box.
+    /// </summary>
+    public static void SetVirtualItem(ShelfItemKind kind, bool show, ShelfBox? preferred = null)
+    {
+        var path = VirtualItems.PathOf(kind);
+        if (!show)
+        {
+            Repo.RemoveReferencesEverywhere(path);
+            return;
+        }
+        if (IsVirtualItemShown(kind)) return;
+        var box = preferred is { Mode: BoxMode.Virtual } ? preferred : Repo.GetBoxes().FirstOrDefault(b => b.IsVisible && b.Mode == BoxMode.Virtual);
+        box ??= CreateBox(CoreText.Get("Box.Default"));
+        var tabs = Repo.GetTabs(box.Id);
+        var tab = tabs.FirstOrDefault(t => t.Id == box.ActiveTabId) ?? tabs.FirstOrDefault();
+        if (tab == null)
+        {
+            tab = new ShelfTab { BoxId = box.Id, Name = CoreText.Get("Cat.Common") };
+            Repo.InsertTab(tab);
+        }
+        Repo.AddPathsToTab(tab.Id, new[] { path });
+        AppHost.Current.Shelves?.RefreshRecycleBinState();
+    }
+
+    public static void SetViewMode(ShelfBox box, BoxViewMode mode)
+    {
+        if (box.ViewMode == mode) return;
+        box.ViewMode = mode;
+        ShelfWindowManager.RequestHeightFit(new[] { box.Id }, restack: false);
+        Repo.SetBoxViewMode(box.Id, mode);
+    }
+
+    /// <summary>"Remove from box" for a selection: only the references go, the files stay where they are.</summary>
+    public static void RemoveItems(IReadOnlyCollection<long> itemIds)
+    {
+        if (itemIds.Count == 0) return;
+        Repo.DeleteItems(itemIds);
+    }
+
+    /// <summary>Pin exemption for a selection: pins all when any is unpinned, otherwise unpins all.</summary>
+    public static void TogglePinnedExempt(IReadOnlyCollection<string> paths)
+    {
+        var s = AppHost.Current.Settings;
+        var pin = paths.Any(p => !IsPinnedExempt(p));
+        foreach (var path in paths)
+        {
+            s.PinnedPaths.RemoveAll(p => DataPaths.PathEquals(p, path));
+            if (pin) s.PinnedPaths.Add(path);
+        }
+        AppHost.Current.SaveSettings();
+    }
+
+    /// <summary>
+    /// Files dropped onto the Recycle Bin tile. Files from outside DeskVault (or listed from a folder) go to the system
+    /// Recycle Bin at once with an undo toast, as Explorer does; the originals behind stored shelf references are only
+    /// recycled after a confirmation, and those references are removed too. Protected folders are never recycled.
+    /// </summary>
+    public static void RecycleDropped(IReadOnlyList<string> paths, IReadOnlyCollection<long> storedItemIds)
+    {
+        var guarded = Core.Shelves.RecycleDropGuard.SystemFolders().Concat(AppHost.Current.ProtectedPaths()).ToList();
+        var allowed = paths.Where(p => (File.Exists(p) || Directory.Exists(p)) && !Core.Shelves.RecycleDropGuard.IsProtected(p, guarded)).ToList();
+        if (allowed.Count < paths.Count) ToastService.ShowInfo(Loc.T("S.Shelf.RecycleRefused"), string.Join("\n", paths.Except(allowed).Take(3)));
+        if (allowed.Count == 0) return;
+        var name = allowed.Count == 1 ? Path.GetFileName(allowed[0].TrimEnd('\\')) : Loc.F("S.Common.ItemsCount", allowed.Count);
+        if (storedItemIds.Count > 0 &&
+            !InputDialog.Confirm(Loc.F("S.Shelf.RecycleOriginalsConfirm", name), Loc.T("S.Shelf.RecycleOriginalsDetail"), Loc.T("S.Common.Recycle"), danger: true))
+            return;
+        var batch = AppHost.Current.Executor.RecyclePaths(allowed, HistorySource.Shelf, CoreText.Get("Batch.ShelfRecycle"));
+        if (storedItemIds.Count > 0)
+        {
+            var recycled = batch.Entries.Where(e => e.Status == HistoryEntryStatus.Done).Select(e => e.SourcePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var ids = storedItemIds.Select(id => Repo.GetItem(id)).Where(i => i != null && recycled.Contains(i.Path)).Select(i => i!.Id).ToList();
+            Repo.DeleteItems(ids);
+        }
+        UndoToasts.ShowBatch(batch, Loc.T("S.Toast.Recycled"));
+        AppHost.Current.Shelves?.RefreshRecycleBinState();
+    }
+
+    /// <summary>Empties the Recycle Bin, always after DeskVault's own confirmation (never silently).</summary>
+    public static void EmptyRecycleBin(System.Windows.Window? owner)
+    {
+        var state = Win32.VirtualShellItems.QueryRecycleBin();
+        if (state.IsEmpty)
+        {
+            ToastService.ShowInfo(Loc.T("S.Virtual.AlreadyEmpty"), "");
+            return;
+        }
+        var detail = state.Known
+            ? Loc.F("S.Virtual.EmptyDetail", state.Items, Core.Cleaners.LargeFileScanner.FormatSize(state.Bytes))
+            : Loc.T("S.Virtual.EmptyDetailUnknown");
+        if (!InputDialog.Confirm(Loc.T("S.Virtual.EmptyConfirm"), detail, Loc.T("S.Virtual.EmptyRecycleBin"), danger: true)) return;
+        var hwnd = owner == null ? IntPtr.Zero : new System.Windows.Interop.WindowInteropHelper(owner).Handle;
+        var ok = Win32.VirtualShellItems.EmptyRecycleBinAfterConfirmation(hwnd);
+        ToastService.ShowInfo(Loc.T(ok ? "S.Virtual.Emptied" : "S.Virtual.EmptyFailed"), "");
+        AppHost.Current.Shelves?.RefreshRecycleBinState();
+    }
+
     /// <summary>Sends real files to the Recycle Bin with history (only for folder entries, never stored tool references).</summary>
     public static void RecycleEntries(IReadOnlyList<string> paths)
     {

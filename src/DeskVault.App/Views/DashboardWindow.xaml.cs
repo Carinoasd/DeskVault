@@ -36,6 +36,27 @@ public partial class DashboardWindow
 
     public void Navigate(DashboardPage page) => Nav.Navigate(PageType(page));
 
+    /// <summary>Sandbox walkthrough (--demo): scrolls a page so the cards further down are captured.</summary>
+    internal void DemoScroll(DashboardPage page, double offset)
+    {
+        if (_pages.GetService(PageType(page)) is not System.Windows.Controls.Page p) return;
+        p.UpdateLayout();
+        // The page's own scroll viewer, or the one the navigation view wraps the page in.
+        if (p.Content is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 0 } inner)
+        {
+            inner.ScrollToVerticalOffset(offset);
+            return;
+        }
+        for (DependencyObject? d = p; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+        {
+            if (d is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 0 } outer)
+            {
+                outer.ScrollToVerticalOffset(offset);
+                return;
+            }
+        }
+    }
+
     /// <summary>Creates each page once and keeps it (state survives navigation).</summary>
     private sealed class PageProvider : IServiceProvider
     {
@@ -72,6 +93,19 @@ public static class DashboardLauncher
         _window.Topmost = true;
         _window.Topmost = false;
         _window.Navigate(page);
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): shows a page scrolled down by <paramref name="offset"/>.</summary>
+    internal static void DemoShowScrolled(DashboardPage page, double offset)
+    {
+        Show(page);
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            _window?.DemoScroll(page, offset);
+        };
+        timer.Start();
     }
 
     /// <summary>Registers dashboard shortcuts in the desktop windows' menus.</summary>

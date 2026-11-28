@@ -1,8 +1,10 @@
+using System.Collections.Specialized;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using DeskVault.App.Controls;
 using DeskVault.App.Services;
@@ -19,6 +21,9 @@ public partial class ShelfBoxWindow
 {
     public const string InternalFormat = "DeskVault.ShelfItem";
 
+    /// <summary>Smallest width of a compact-list cell (the cells share the row evenly).</summary>
+    private const double MinListTileWidth = 132;
+
     /// <summary>
     /// Set by the DeskVault box under the pointer when the drop re-arranges references inside DeskVault. Stored
     /// references never offer "move" to other programs, so such drops are reported as "link"; the source then
@@ -27,15 +32,19 @@ public partial class ShelfBoxWindow
     private static bool _plainDragCursor;
 
     private readonly ShelfBoxViewModel _vm;
+    private readonly ShelfSelection _selection = new();
     private readonly DispatcherTimer _tabHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private ShelfTabViewModel? _hoverTab;
     private ShelfTabViewModel? _highlightedTab;
     private ShelfEntryViewModel? _highlightedEntry;
     private ShelfEntryViewModel? _pressedEntry;
+    private ShelfEntryViewModel? _hoveredEntry;
+    private ModifierKeys _pressModifiers;
     private Point _pressPoint;
     private bool _dragActive;
     private DragGhostWindow? _ghost;
     private bool _menuOpen;
+    private bool _selectionSyncPending;
 
     public ShelfBoxWindow(ShelfBoxViewModel vm)
     {
@@ -47,11 +56,18 @@ public partial class ShelfBoxWindow
             _tabHoverTimer.Stop();
             if (_hoverTab != null) _vm.SelectTab(_hoverTab);
         };
+        _selection.Changed += (_, _) => ApplySelectionFlags();
+        _vm.Entries.CollectionChanged += OnEntriesChanged;
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShelfBoxViewModel.IsListView)) ApplyViewMode();
+        };
+        ApplyViewMode();
     }
 
     public ShelfBoxViewModel ViewModel => _vm;
 
-    protected override bool IsBusy => _menuOpen || _dragActive;
+    protected override bool IsBusy => _menuOpen || _dragActive || _vm.IsFilterOpen;
 
     public void ApplyOptions(AppSettings settings, ShelfBox box)
     {
@@ -78,6 +94,29 @@ public partial class ShelfBoxWindow
         CollapseButton.Content = collapsed ? "\uE70D" : "\uE70E";
     }
 
+    // ------------------------------------------------------------------ grid / compact list
+
+    private void ApplyViewMode()
+    {
+        EntriesList.ItemTemplate = (DataTemplate)Resources[_vm.IsListView ? "ListEntryTemplate" : "GridEntryTemplate"];
+        UpdateListTileWidth(ListAreaWidth());
+    }
+
+    private double ListAreaWidth() => ContentScroll.ViewportWidth > 0 ? ContentScroll.ViewportWidth : ContentScroll.ActualWidth;
+
+    private void OnContentSizeChanged(object sender, SizeChangedEventArgs e) => UpdateListTileWidth(ListAreaWidth());
+
+    /// <summary>Compact list cells share each row evenly (at least <see cref="MinListTileWidth"/> wide).</summary>
+    private void UpdateListTileWidth(double available)
+    {
+        if (available <= 0) return;
+        var columns = ListColumns(available);
+        var width = Math.Max(60, Math.Floor(available / columns) - 4);
+        if (Math.Abs(width - _vm.ListTileWidth) > 0.5) _vm.ListTileWidth = width;
+    }
+
+    private static int ListColumns(double available) => Math.Max(1, (int)(available / (MinListTileWidth + 4)));
+
     // ------------------------------------------------------------------ height that fits the content
 
     /// <summary>
@@ -88,6 +127,7 @@ public partial class ShelfBoxWindow
     {
         var scale = ScaleAt(bounds);
         var widthDip = Math.Max(1, bounds.Width / scale);
+        if (_vm.IsListView) UpdateListTileWidth(widthDip - 10);
         var bodyVisibility = Body.Visibility;
         Body.Visibility = Visibility.Visible;
         Frame.Measure(new Size(widthDip, double.PositiveInfinity));
@@ -109,6 +149,16 @@ public partial class ShelfBoxWindow
     private double FullestTabListHeight(double widthDip)
     {
         if (_vm.IsPortal || _vm.IsDrilled || _vm.Tabs.Count < 2) return 0;
+        var repo = AppHost.Current.Repository;
+        if (_vm.IsListView)
+        {
+            // One line per cell: every row has the same height.
+            var listColumns = ListColumns(widthDip - 10);
+            var rowHeight = 31.0;
+            if (_vm.Entries.Count > 0 && EntriesList.ItemContainerGenerator.ContainerFromIndex(0) is FrameworkElement cell && cell.DesiredSize.Height > 0)
+                rowHeight = cell.DesiredSize.Height;
+            return _vm.Tabs.Max(t => Math.Ceiling(repo.GetItems(t.Id).Count / (double)listColumns)) * rowHeight;
+        }
         // Frame border (2) and list margin (8); each tile has a 2 px margin on every side.
         var columns = Math.Max(1, (int)((widthDip - 10) / (_vm.TileWidth + 4)));
         var probe = new System.Windows.Controls.TextBlock
@@ -126,7 +176,6 @@ public partial class ShelfBoxWindow
         var tileBase = _vm.IconSize + 21;
         if (_vm.Entries.Count > 0 && EntriesList.ItemContainerGenerator.ContainerFromIndex(0) is FrameworkElement first && first.DesiredSize.Height > 0)
             tileBase = first.DesiredSize.Height - NameHeight(_vm.Entries[0].Name);
-        var repo = AppHost.Current.Repository;
         double fullest = 0;
         foreach (var tab in _vm.Tabs)
         {
@@ -212,6 +261,10 @@ public partial class ShelfBoxWindow
             }
             m.Separator();
         }
+        m.Check("S.Shelf.ViewGrid", !_vm.IsListView, () => ShelfCommands.SetViewMode(box, BoxViewMode.Grid));
+        m.Check("S.Shelf.ViewList", _vm.IsListView, () => ShelfCommands.SetViewMode(box, BoxViewMode.List));
+        m.Item("S.Shelf.Filter", "\uE721", () => OpenFilter(null), !IsRolledUp, gesture: "Ctrl+F");
+        m.Separator();
         m.Item("S.Shelf.RenameBox", "\uE8AC", () => ShelfCommands.RenameBox(box));
         m.Item("S.Shelf.FitHeight", "\uE9A6", () => FitHeightToContent(persist: true), !IsLayoutLocked && !IsRolledUp);
         m.Check("S.Shelf.AutoCollapse", box.AutoCollapse, () => ShelfCommands.SetAutoCollapse(box, !box.AutoCollapse));
@@ -234,6 +287,10 @@ public partial class ShelfBoxWindow
         {
             m.Item("S.Shelf.ConvertToPortal", "\uE8B7", () => ShelfCommands.ConvertToPortal(box));
             m.Item("S.Shelf.SmartCategorize", "\uE945", () => CategorizePreviewDialog.ShowFor(box));
+            var bin = ShelfCommands.IsVirtualItemShown(ShelfItemKind.RecycleBin);
+            var pc = ShelfCommands.IsVirtualItemShown(ShelfItemKind.ThisPc);
+            m.Check("S.Shelf.ShowRecycleBin", bin, () => ShelfCommands.SetVirtualItem(ShelfItemKind.RecycleBin, !bin, box));
+            m.Check("S.Shelf.ShowThisPc", pc, () => ShelfCommands.SetVirtualItem(ShelfItemKind.ThisPc, !pc, box));
         }
         m.Separator();
         m.Item("S.Shelf.NewBox", "\uE710", () => ShelfCommands.CreateBoxInteractive());
@@ -257,7 +314,10 @@ public partial class ShelfBoxWindow
 
     private void OnTabClick(object sender, MouseButtonEventArgs e)
     {
-        if (TabOf(sender) is { } tab) _vm.SelectTab(tab);
+        if (TabOf(sender) is not { } tab) return;
+        if (_vm.ActiveTab != tab) _selection.Clear();
+        _vm.SelectTab(tab);
+        _vm.ClearUnread(tab);
     }
 
     private void OnTabRightClick(object sender, MouseButtonEventArgs e)
@@ -277,16 +337,56 @@ public partial class ShelfBoxWindow
 
     // ------------------------------------------------------------------ breadcrumb
 
-    private void OnDrillUp(object sender, RoutedEventArgs e) => _vm.DrillUp();
+    private void OnDrillUp(object sender, RoutedEventArgs e)
+    {
+        _selection.Clear();
+        _vm.DrillUp();
+    }
 
     private void OnBreadcrumbClick(object sender, MouseButtonEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is BreadcrumbSegment seg) _vm.DrillTo(seg);
+        if ((sender as FrameworkElement)?.DataContext is not BreadcrumbSegment seg) return;
+        _selection.Clear();
+        _vm.DrillTo(seg);
     }
 
     private void OnOpenDrillInExplorer(object sender, RoutedEventArgs e)
     {
         if (_vm.CurrentFolder is { } f) ShellActions.OpenFolder(f);
+    }
+
+    // ------------------------------------------------------------------ selection (Ctrl / Shift / Ctrl+A / Esc)
+
+    private List<string> VisibleOrder() => _vm.VisibleEntries.Select(e => e.Path).ToList();
+
+    private List<ShelfEntryViewModel> SelectedEntries()
+    {
+        var order = _selection.InOrder(VisibleOrder()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _vm.VisibleEntries.Where(e => order.Contains(e.Path)).ToList();
+    }
+
+    private void ApplySelectionFlags()
+    {
+        foreach (var e in _vm.Entries) e.IsSelected = _selection.Contains(e.Path);
+    }
+
+    /// <summary>After a refresh the selection keeps the entries that are still listed.</summary>
+    private void OnEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_selectionSyncPending) return;
+        _selectionSyncPending = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            _selectionSyncPending = false;
+            _selection.Retain(_vm.Entries.Select(x => x.Path).ToList());
+            ApplySelectionFlags();
+        }, DispatcherPriority.Background);
+    }
+
+    private void SelectAllVisible()
+    {
+        if (Body.Visibility != Visibility.Visible) return;
+        _selection.SelectAll(VisibleOrder());
     }
 
     // ------------------------------------------------------------------ entries: click / start dragging
@@ -305,7 +405,13 @@ public partial class ShelfBoxWindow
     private void OnEntriesMouseDown(object sender, MouseButtonEventArgs e)
     {
         _pressedEntry = DataFrom<ShelfEntryViewModel>(e.OriginalSource);
-        if (_pressedEntry == null) return;
+        if (_pressedEntry == null)
+        {
+            // A click on the empty part of the list clears the selection.
+            if (Keyboard.Modifiers == ModifierKeys.None) _selection.Clear();
+            return;
+        }
+        _pressModifiers = Keyboard.Modifiers;
         _pressPoint = e.GetPosition(EntriesList);
         // Capture so the drag still starts when the pointer leaves the box before the threshold is reached.
         EntriesList.CaptureMouse();
@@ -324,19 +430,35 @@ public partial class ShelfBoxWindow
             Math.Abs(p.Y - _pressPoint.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         var entry = _pressedEntry;
         ResetPress();
-        StartDrag(entry);
+        // Dragging a selected entry drags the whole selection; any other entry is dragged on its own.
+        var entries = _selection.Contains(entry.Path) && _selection.Count > 1 ? SelectedEntries() : new List<ShelfEntryViewModel> { entry };
+        StartDrag(entries, entry);
         e.Handled = true;
     }
 
     private void OnEntriesMouseUp(object sender, MouseButtonEventArgs e)
     {
         var pressed = _pressedEntry;
+        var modifiers = _pressModifiers;
         ResetPress();
         if (pressed == null || _dragActive) return;
         // A click: released on the tile it was pressed on.
         var hit = EntriesList.InputHitTest(e.GetPosition(EntriesList)) as DependencyObject;
-        if (DataFrom<ShelfEntryViewModel>(hit) == pressed) Activate(pressed);
+        if (DataFrom<ShelfEntryViewModel>(hit) != pressed) return;
         e.Handled = true;
+        var ctrl = modifiers.HasFlag(ModifierKeys.Control);
+        if (modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            _selection.SelectRange(VisibleOrder(), pressed.Path, additive: ctrl);
+            return;
+        }
+        if (ctrl)
+        {
+            _selection.Toggle(pressed.Path);
+            return;
+        }
+        _selection.Clear();
+        Activate(pressed);
     }
 
     private void OnEntriesLostCapture(object sender, MouseEventArgs e)
@@ -350,41 +472,55 @@ public partial class ShelfBoxWindow
         if (EntriesList.IsMouseCaptured) EntriesList.ReleaseMouseCapture();
     }
 
+    private void OnEntryMouseEnter(object sender, MouseEventArgs e) => _hoveredEntry = (sender as FrameworkElement)?.DataContext as ShelfEntryViewModel;
+
+    private void OnEntryMouseLeave(object sender, MouseEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext == _hoveredEntry) _hoveredEntry = null;
+    }
+
     private void OnEntryMiddleDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Middle || (sender as FrameworkElement)?.DataContext is not ShelfEntryViewModel entry) return;
-        if (entry.IsDirectory) ShellActions.OpenFolder(entry.Path);
+        if (entry.IsVirtual) ShellActions.Launch(entry.Path);
+        else if (entry.IsDirectory) ShellActions.OpenFolder(entry.Path);
         else ShellActions.Reveal(entry.Path);
         e.Handled = true;
     }
 
     private void Activate(ShelfEntryViewModel entry)
     {
+        _vm.ClearUnread(_vm.CurrentFolder == null ? _vm.ActiveTab : null);
         if (entry.IsDirectory && !entry.IsOffline)
         {
+            _selection.Clear();
             _vm.BeginDrillFromItem(entry.Path);
             return;
         }
         ShellActions.Launch(entry.Path, entry.Item);
     }
 
+    private static string DragPayload(long boxId, long tabId, IReadOnlyList<ShelfEntryViewModel> entries) =>
+        $"{boxId}|{tabId}|{string.Join(",", entries.Select(e => e.Item?.Id ?? 0))}|{string.Join("\n", entries.Select(e => e.Path))}";
+
     /// <summary>
-    /// One drag for every destination: another place in this tab, another tab or box, a folder or tool tile, or
-    /// another program (Explorer, chat apps) via the file list.
+    /// One drag for every destination: another place in this tab, another tab or box, a folder or tool tile, the
+    /// Recycle Bin tile, or another program (Explorer, chat apps, the drop shelf) via the file list.
     /// </summary>
-    private void StartDrag(ShelfEntryViewModel entry)
+    private void StartDrag(IReadOnlyList<ShelfEntryViewModel> entries, ShelfEntryViewModel lead)
     {
         var data = new DataObject();
-        if (!entry.IsOffline) data.SetData(DataFormats.FileDrop, new[] { entry.Path });
-        data.SetData(InternalFormat, $"{_vm.Id}|{entry.Item?.Id ?? 0}|{_vm.ActiveTab?.Id ?? 0}|{entry.Path}");
+        var files = entries.Where(e => e.IsRealPath).Select(e => e.Path).ToArray();
+        if (files.Length > 0) data.SetData(DataFormats.FileDrop, files);
+        data.SetData(InternalFormat, DragPayload(_vm.Id, _vm.ActiveTab?.Id ?? 0, entries));
         // Other programs may copy or link a stored reference or a portable tool, but never move the original.
-        var allowed = entry.IsStored || entry.IsTool
+        var allowed = entries.Any(e => e.IsStored || e.IsTool)
             ? DragDropEffects.Copy | DragDropEffects.Link
             : DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
 
         _dragActive = true;
-        entry.IsDragSource = true;
-        _ghost = new DragGhostWindow(entry.Icon, entry.Name, _vm.IconSize);
+        foreach (var e in entries) e.IsDragSource = true;
+        _ghost = new DragGhostWindow(lead.Icon, lead.Name, _vm.IconSize, entries.Count);
         _ghost.ShowNearCursor();
         GiveFeedback += OnDragGiveFeedback;
         QueryContinueDrag += OnDragQueryContinue;
@@ -402,7 +538,7 @@ public partial class ShelfBoxWindow
             QueryContinueDrag -= OnDragQueryContinue;
             _ghost?.Close();
             _ghost = null;
-            entry.IsDragSource = false;
+            foreach (var e in entries) e.IsDragSource = false;
             _dragActive = false;
             _plainDragCursor = false;
             ClearDropFeedback();
@@ -421,12 +557,22 @@ public partial class ShelfBoxWindow
 
     private void OnDragQueryContinue(object sender, QueryContinueDragEventArgs e) => _ghost?.FollowCursor();
 
-    // ------------------------------------------------------------------ entries: context menu
+    // ------------------------------------------------------------------ entries: context menus
 
     private void OnEntryRightClick(object sender, MouseButtonEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not ShelfEntryViewModel entry) return;
         e.Handled = true;
+        if (_selection.Count > 1 && _selection.Contains(entry.Path))
+        {
+            OpenMenu(BuildBatchMenu(SelectedEntries()), null);
+            return;
+        }
+        if (entry.IsVirtual)
+        {
+            OpenMenu(BuildVirtualMenu(entry), null);
+            return;
+        }
         var item = entry.Item;
         var m = new MenuBuilder();
         m.Item("S.Item.Open", "\uE8E5", () => Activate(entry), !entry.IsOffline);
@@ -471,6 +617,159 @@ public partial class ShelfBoxWindow
         OpenMenu(m, null);
     }
 
+    /// <summary>Recycle Bin / This PC: open, empty (Recycle Bin, always confirmed) and remove the tile.</summary>
+    private MenuBuilder BuildVirtualMenu(ShelfEntryViewModel entry)
+    {
+        var m = new MenuBuilder();
+        if (entry.Kind == ShelfItemKind.RecycleBin)
+        {
+            m.Item("S.Virtual.OpenRecycleBin", "\uE8E5", () => ShellActions.Launch(entry.Path));
+            m.Item("S.Virtual.EmptyRecycleBin", "\uE74D", () => ShelfCommands.EmptyRecycleBin(this), IconService.RecycleBinFull);
+        }
+        else
+        {
+            m.Item("S.Item.Open", "\uE8E5", () => ShellActions.Launch(entry.Path));
+        }
+        if (entry.Item is { } item)
+        {
+            m.Separator();
+            m.Item("S.Item.Rename", "\uE8AC", () => ShelfCommands.RenameItem(item));
+            m.Item("S.Item.RemoveFromBox", "\uE738", () => AppHost.Current.Repository.DeleteItem(item.Id));
+        }
+        return m;
+    }
+
+    /// <summary>Several selected entries: move to a tab, pin exemption, copy paths, remove from the box (never the files).</summary>
+    private MenuBuilder BuildBatchMenu(IReadOnlyList<ShelfEntryViewModel> entries)
+    {
+        var m = new MenuBuilder();
+        var stored = entries.Where(e => e.Item != null).Select(e => e.Item!).ToList();
+        var paths = entries.Where(e => !e.IsVirtual).Select(e => e.Path).ToList();
+        if (stored.Count > 0 && !_vm.IsPortal && _vm.Tabs.Count > 1)
+            m.Sub("S.Item.MoveToTab", "\uE8DE", s =>
+            {
+                foreach (var t in _vm.Tabs.Where(t => t.Id != _vm.ActiveTab?.Id))
+                {
+                    var target = t;
+                    s.Item("S.Item.MoveToTab", null, () =>
+                    {
+                        _selection.Clear();
+                        AppHost.Current.Repository.PlaceItems(target.Id, stored.Select(i => i.Id).ToList(), int.MaxValue);
+                    }, headerOverride: target.Name);
+                }
+            });
+        if (paths.Count > 0)
+        {
+            m.Check("S.Item.PinExempt", paths.All(ShelfCommands.IsPinnedExempt), () => ShelfCommands.TogglePinnedExempt(paths));
+            m.Item("S.Item.CopyPath", "\uE8C8", () => ShellActions.CopyPath(string.Join(Environment.NewLine, paths)));
+        }
+        m.Separator();
+        if (stored.Count > 0)
+            m.Item("S.Item.RemoveFromBox", "\uE738", () =>
+            {
+                _selection.Clear();
+                ShelfCommands.RemoveItems(stored.Select(i => i.Id).ToList());
+            });
+        else if (paths.Count > 0)
+            m.Item("S.Common.Recycle", "\uE74D", () => ShelfCommands.RecycleEntries(paths), entries.All(e => e.IsRealPath));
+        return m;
+    }
+
+    // ------------------------------------------------------------------ keyboard and the in-box filter
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled) return;
+        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        var inFilter = FilterBox.IsKeyboardFocusWithin;
+        switch (e.Key)
+        {
+            case Key.F when ctrl:
+                OpenFilter(null);
+                e.Handled = true;
+                break;
+            case Key.A when ctrl && !inFilter:
+                SelectAllVisible();
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                if (!_selection.IsEmpty) _selection.Clear();
+                else if (_vm.IsFilterOpen) CloseFilter();
+                e.Handled = true;
+                break;
+            case Key.Enter when !inFilter:
+                var selected = SelectedEntries();
+                if (selected.Count == 1) Activate(selected[0]);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    /// <summary>Typing on a focused box opens the filter with what was typed.</summary>
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        base.OnPreviewTextInput(e);
+        if (e.Handled || FilterBox.IsKeyboardFocusWithin || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]) || char.IsWhiteSpace(e.Text[0])) return;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
+        OpenFilter(e.Text);
+        e.Handled = true;
+    }
+
+    private void OnFilterButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.IsFilterOpen) CloseFilter();
+        else OpenFilter(null);
+    }
+
+    private void OnFilterClear(object sender, RoutedEventArgs e) => CloseFilter();
+
+    private void OnFilterKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Escape:
+                CloseFilter();
+                e.Handled = true;
+                break;
+            case Key.Enter:
+                if (_vm.VisibleEntries.FirstOrDefault() is { } first) Activate(first);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    /// <summary>Slides the filter bar open (pinyin initials, full pinyin and substrings of the names in this view).</summary>
+    public void OpenFilter(string? initialText)
+    {
+        if (Body.Visibility != Visibility.Visible) return;
+        if (!_vm.IsFilterOpen)
+        {
+            _vm.IsFilterOpen = true;
+            FilterBar.Visibility = Visibility.Visible;
+            FilterBar.BeginAnimation(HeightProperty,
+                new DoubleAnimation(0, 28, TimeSpan.FromMilliseconds(150)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        }
+        if (initialText != null) _vm.FilterText = initialText;
+        Activate();
+        FilterBox.Focus();
+        FilterBox.CaretIndex = FilterBox.Text.Length;
+    }
+
+    public void CloseFilter()
+    {
+        if (!_vm.IsFilterOpen) return;
+        _vm.IsFilterOpen = false;
+        var anim = new DoubleAnimation(FilterBar.ActualHeight, 0, TimeSpan.FromMilliseconds(120));
+        anim.Completed += (_, _) =>
+        {
+            if (!_vm.IsFilterOpen) FilterBar.Visibility = Visibility.Collapsed;
+        };
+        FilterBar.BeginAnimation(HeightProperty, anim);
+        Keyboard.Focus(this);
+        RearmAutoCollapse();
+    }
+
     // ------------------------------------------------------------------ drop target (whole box)
 
     private enum DropKind
@@ -488,12 +787,19 @@ public partial class ShelfBoxWindow
         OpenWithTool,
         /// <summary>Move / copy real files into the folder this view lists (portal or drill-down).</summary>
         IntoCurrentFolder,
+        /// <summary>Send real files to the system Recycle Bin (the Recycle Bin tile).</summary>
+        IntoRecycleBin,
     }
 
     private readonly record struct DropPlan(DropKind Kind, DragDropEffects Effects, string? Hint = null, ShelfEntryViewModel? Entry = null,
         ShelfTabViewModel? Tab = null, InsertionPoint Insertion = default, bool InternalMove = false);
 
-    private readonly record struct InternalDrag(long BoxId, long ItemId, long TabId, string Path);
+    /// <summary>A drag that started in a DeskVault box: its entries' item ids (0 for folder listings) and paths.</summary>
+    private readonly record struct InternalDrag(long BoxId, long TabId, long[] ItemIds, string[] Paths)
+    {
+        /// <summary>Stored shelf references (they are re-arranged, never turned into file moves).</summary>
+        public bool IsStored => ItemIds.Length > 0 && ItemIds.All(id => id > 0);
+    }
 
     private static bool TryGetInternal(DragEventArgs e, out InternalDrag info)
     {
@@ -509,8 +815,11 @@ public partial class ShelfBoxWindow
         }
         if (raw == null) return false;
         var parts = raw.Split('|', 4);
-        if (parts.Length < 4 || !long.TryParse(parts[0], out var box) || !long.TryParse(parts[1], out var item) || !long.TryParse(parts[2], out var tab)) return false;
-        info = new InternalDrag(box, item, tab, parts[3]);
+        if (parts.Length < 4 || !long.TryParse(parts[0], out var box) || !long.TryParse(parts[1], out var tab)) return false;
+        var ids = parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => long.TryParse(s, out var v) ? v : 0).ToArray();
+        var paths = parts[3].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (ids.Length == 0 || ids.Length != paths.Length) return false;
+        info = new InternalDrag(box, tab, ids, paths);
         return true;
     }
 
@@ -531,7 +840,7 @@ public partial class ShelfBoxWindow
 
     private static string FolderName(string folder) => Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } n ? n : folder;
 
-    /// <summary>Tile bounds relative to <see cref="DropLayer"/> in reading order (empty while containers are being rebuilt).</summary>
+    /// <summary>Tile bounds relative to <see cref="DropLayer"/> in reading order (empty while containers are being rebuilt or filtered).</summary>
     private PixelRect[] TileRects()
     {
         var rects = new PixelRect[_vm.Entries.Count];
@@ -551,6 +860,8 @@ public partial class ShelfBoxWindow
         return -1;
     }
 
+    private List<long> CurrentItemIds() => _vm.Entries.Select(e => e.Item?.Id ?? 0).ToList();
+
     /// <summary>Decides what a drop at the current pointer position would do.</summary>
     private DropPlan Evaluate(DragEventArgs e)
     {
@@ -558,7 +869,7 @@ public partial class ShelfBoxWindow
         var files = DroppedFiles(e);
         if (!isInternal && files == null) return default;
         var copy = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey);
-        var storedRef = isInternal && info.ItemId > 0;
+        var storedRef = isInternal && info.IsStored;
 
         // 1. A tab header.
         if (DataFrom<ShelfTabViewModel>(e.OriginalSource) is { } tab)
@@ -573,7 +884,7 @@ public partial class ShelfBoxWindow
             return files == null ? default : new DropPlan(DropKind.IntoTab, DragDropEffects.Link, Loc.F("S.Shelf.DropIntoTab", tab.Name), Tab: tab);
         }
 
-        // 2. A folder or tool tile (its middle part; the edges mean "insert next to it").
+        // 2. A folder, tool or Recycle Bin tile (its middle part; the edges mean "insert next to it").
         var point = e.GetPosition(DropLayer);
         var overEntries = Body.IsVisible && point.X >= 0 && point.Y >= 0 && point.X < DropLayer.ActualWidth && point.Y < DropLayer.ActualHeight;
         var tiles = overEntries ? TileRects() : Array.Empty<PixelRect>();
@@ -581,14 +892,16 @@ public partial class ShelfBoxWindow
         if (tileIndex >= 0 && files != null && InsertionMath.IsOnCenter(tiles[tileIndex], point.X, point.Y))
         {
             var entry = _vm.Entries[tileIndex];
-            if (!entry.IsOffline && !files.Any(f => DataPaths.PathEquals(f, entry.Path)))
+            if (entry.Kind == ShelfItemKind.RecycleBin)
+                return new DropPlan(DropKind.IntoRecycleBin, DragDropEffects.Move, Loc.T("S.Common.Recycle"), Entry: entry);
+            if (!entry.IsOffline && !entry.IsVirtual && !files.Any(f => DataPaths.PathEquals(f, entry.Path)))
             {
                 // Stored shelf references are never turned into real file moves.
                 if (entry.IsDirectory && !storedRef && !files.Any(f => IsSameOrInside(f, entry.Path)))
                     return new DropPlan(DropKind.IntoEntryFolder, copy ? DragDropEffects.Copy : DragDropEffects.Move,
                         Loc.F(copy ? "S.Shelf.DropCopyInto" : "S.Shelf.DropMoveInto", entry.Name), Entry: entry);
-                // Dragging one tool onto another re-arranges them; documents (or anything from outside) open with the tool.
-                if (entry.IsTool && !(isInternal && AutoCategorizer.IsToolPath(info.Path)))
+                // Dragging tools onto another tool re-arranges them; documents (or anything from outside) open with the tool.
+                if (entry.IsTool && !(isInternal && info.Paths.All(AutoCategorizer.IsToolPath)))
                     return new DropPlan(DropKind.OpenWithTool, DragDropEffects.Link, Loc.F("S.Shelf.DropOpenWith", entry.Name), Entry: entry);
             }
         }
@@ -611,8 +924,8 @@ public partial class ShelfBoxWindow
         {
             if (info.TabId == active.Id)
             {
-                var from = IndexOfItem(info.ItemId);
-                if (from >= 0 && (insertion.Gap == from || insertion.Gap == from + 1))
+                var current = CurrentItemIds();
+                if (ItemOrdering.MoveBlock(current, info.ItemIds, insertion.Gap).SequenceEqual(current))
                     return new DropPlan(DropKind.Noop, DragDropEffects.Link, InternalMove: true);
                 return new DropPlan(DropKind.Insert, DragDropEffects.Link, Loc.T("S.Shelf.DropHere"), Insertion: insertion, InternalMove: true);
             }
@@ -652,16 +965,18 @@ public partial class ShelfBoxWindow
         var files = DroppedFiles(e) ?? Array.Empty<string>();
         var copy = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey);
         var repo = AppHost.Current.Repository;
+        var stored = isInternal && info.IsStored;
         switch (plan.Kind)
         {
             case DropKind.IntoTab when plan.Tab != null:
-                if (isInternal && info.ItemId > 0) repo.PlaceItems(plan.Tab.Id, new[] { info.ItemId }, int.MaxValue, copy);
+                if (stored) repo.PlaceItems(plan.Tab.Id, info.ItemIds, int.MaxValue, copy);
                 else repo.AddPathsToTabAt(plan.Tab.Id, files, int.MaxValue);
+                _selection.Clear();
                 _vm.SelectTab(plan.Tab);
                 return plan.Effects;
 
             case DropKind.Insert when _vm.ActiveTab is { } active:
-                if (isInternal && info.ItemId > 0) PlaceStoredItem(info.ItemId, info.TabId, plan.Insertion.Gap, copy);
+                if (stored) PlaceStoredItems(info.ItemIds, info.TabId, plan.Insertion.Gap, copy);
                 else repo.AddPathsToTabAt(active.Id, files, plan.Insertion.Gap);
                 return plan.Effects;
 
@@ -677,30 +992,40 @@ public partial class ShelfBoxWindow
                 MoveFilesInto(files, folder, copy);
                 return copy ? DragDropEffects.Copy : DragDropEffects.None;
 
+            case DropKind.IntoRecycleBin:
+                // After the OLE drop returns: the source is not kept waiting while DeskVault may ask for confirmation.
+                var ids = stored ? info.ItemIds : Array.Empty<long>();
+                var dropped = files.ToList();
+                Dispatcher.BeginInvoke(() => ShelfCommands.RecycleDropped(dropped, ids));
+                return DragDropEffects.None;
+
             default:
                 return DragDropEffects.None;
         }
     }
 
     /// <summary>
-    /// Puts a stored reference at a gap of the active tab: re-ordered in place when it comes from this tab (shown
-    /// immediately, then saved), otherwise moved here from its tab or box (copied with Ctrl).
+    /// Puts stored references at a gap of the active tab: re-ordered in place when they come from this tab (shown
+    /// immediately, then saved), otherwise moved here from their tab or box (copied with Ctrl). A selection keeps its
+    /// display order.
     /// </summary>
-    private void PlaceStoredItem(long itemId, long sourceTabId, int gap, bool copy)
+    private void PlaceStoredItems(IReadOnlyList<long> itemIds, long sourceTabId, int gap, bool copy)
     {
         if (_vm.ActiveTab is not { } active) return;
         var sameTab = sourceTabId == active.Id;
         if (sameTab)
         {
-            var from = IndexOfItem(itemId);
-            if (from >= 0)
+            var target = ItemOrdering.MoveBlock(CurrentItemIds(), itemIds, gap);
+            for (var i = 0; i < target.Count; i++)
             {
-                var to = ItemOrdering.TargetIndex(from, gap, _vm.Entries.Count);
-                if (to != from) _vm.Entries.Move(from, to);
+                var from = IndexOfItem(target[i]);
+                if (from >= 0 && from != i) _vm.Entries.Move(from, i);
             }
         }
-        AppHost.Current.Repository.PlaceItems(active.Id, new[] { itemId }, gap, copy && !sameTab);
+        AppHost.Current.Repository.PlaceItems(active.Id, itemIds, gap, copy && !sameTab);
     }
+
+    // ------------------------------------------------------------------ sandbox walkthrough (--demo)
 
     /// <summary>Sandbox walkthrough (--demo): opens the tab holding the most items.</summary>
     internal void DemoSelectFullestTab()
@@ -724,8 +1049,29 @@ public partial class ShelfBoxWindow
     {
         ClearDropFeedback();
         if (fromIndex < 0 || fromIndex >= _vm.Entries.Count || _vm.Entries[fromIndex].Item is not { } item) return;
-        PlaceStoredItem(item.Id, item.TabId, gap, copy: false);
+        PlaceStoredItems(new[] { item.Id }, item.TabId, gap, copy: false);
     }
+
+    /// <summary>Sandbox walkthrough (--demo): Ctrl+click on the given entries.</summary>
+    internal void DemoSelect(params int[] indices)
+    {
+        _selection.Clear();
+        foreach (var i in indices.Where(i => i >= 0 && i < _vm.Entries.Count)) _selection.Toggle(_vm.Entries[i].Path);
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): the ghost a multi-selection drag shows, next to the box.</summary>
+    internal Window? DemoShowDragGhost()
+    {
+        var entries = SelectedEntries();
+        if (entries.Count == 0) return null;
+        var ghost = new DragGhostWindow(entries[0].Icon, entries[0].Name, _vm.IconSize, entries.Count);
+        ghost.Show();
+        var b = CurrentPhysicalBounds();
+        DesktopLayerHelperBridge.MoveTopmost(ghost, (int)(b.Right + 8), (int)(b.Y + 40));
+        return ghost;
+    }
+
+    internal void DemoClearSelection() => _selection.Clear();
 
     /// <summary>Sandbox walkthrough (--demo): the "…" menu, kept open for the capture although the app is in the background.</summary>
     internal System.Windows.Controls.ContextMenu DemoOpenMenu()
@@ -746,7 +1092,7 @@ public partial class ShelfBoxWindow
 
     private void ShowDropFeedback(DropPlan plan)
     {
-        HighlightEntry(plan.Kind is DropKind.IntoEntryFolder or DropKind.OpenWithTool ? plan.Entry : null);
+        HighlightEntry(plan.Kind is DropKind.IntoEntryFolder or DropKind.OpenWithTool or DropKind.IntoRecycleBin ? plan.Entry : null);
         HighlightTab(plan.Kind == DropKind.IntoTab ? plan.Tab : null);
 
         // Hovering a tab header for a moment opens it, so the item can be placed at an exact position there.
@@ -824,5 +1170,22 @@ public partial class ShelfBoxWindow
             ContentScroll.ScrollToVerticalOffset(ContentScroll.VerticalOffset - (zone - p.Y) / 2 - 2);
         else if (p.Y <= ContentScroll.ActualHeight && p.Y > ContentScroll.ActualHeight - zone)
             ContentScroll.ScrollToVerticalOffset(ContentScroll.VerticalOffset + (p.Y - (ContentScroll.ActualHeight - zone)) / 2 + 2);
+    }
+
+    /// <summary>The entry a keyboard action (Space preview) applies to: the single selection, else the hovered tile.</summary>
+    internal ShelfEntryViewModel? FocusEntry()
+    {
+        var selected = SelectedEntries();
+        return selected.Count == 1 ? selected[0] : selected.Count == 0 ? _hoveredEntry : selected[0];
+    }
+}
+
+/// <summary>Moves a plain WPF window in physical pixels (demo capture of the drag ghost).</summary>
+internal static class DesktopLayerHelperBridge
+{
+    public static void MoveTopmost(Window window, int x, int y)
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (hwnd != IntPtr.Zero) Win32.DesktopLayerHelper.MoveTopmost(hwnd, x, y);
     }
 }

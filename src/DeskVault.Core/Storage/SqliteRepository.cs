@@ -319,6 +319,17 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         RaiseShelvesChanged();
     }
 
+    /// <summary>Removes several references at once (one transaction, one change notification).</summary>
+    public void DeleteItems(IReadOnlyCollection<long> ids)
+    {
+        if (ids.Count == 0) return;
+        InTransaction(run =>
+        {
+            foreach (var id in ids) run("DELETE FROM items WHERE id=$id", new (string, object?)[] { ("$id", id) });
+        });
+        RaiseShelvesChanged();
+    }
+
     /// <summary>Moves an item reference to another tab (appended at the end); duplicates are merged.</summary>
     public void MoveItemToTab(long itemId, long tabId)
     {

@@ -95,6 +95,53 @@
                 </StackPanel>
             </ui:CardExpander>
 
+            <!-- 1.1: desktop intake and desktop behaviour -->
+            <TextBlock Text="{DynamicResource S.Shelves.Behavior}" Style="{StaticResource DV.SectionTitle}" />
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="ArrowDownload24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Shelves.AutoIntake}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox SelectedIndex="{Binding AutoIntakeStrategyIndex}" MinWidth="160" Margin="0,0,16,0" IsEnabled="{Binding AutoIntakeEnabled}">
+                        <ComboBoxItem Content="{DynamicResource S.Shelves.Intake.Smart}" />
+                        <ComboBoxItem Content="{DynamicResource S.Shelves.Intake.Inbox}" />
+                    </ComboBox>
+                    <ui:ToggleSwitch IsChecked="{Binding AutoIntakeEnabled}" />
+                </StackPanel>
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="DeleteDismiss24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Shelves.RemoveDeleted}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding AutoIntakeRemoveDeleted}" />
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="TabDesktop24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Shelves.KeepOnShowDesktop}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding KeepVisibleOnShowDesktop}" />
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="CursorClick24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Shelves.DoubleClickToggle}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding DoubleClickDesktopToggle}" />
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Desktop24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Shelves.SystemItems}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <CheckBox Content="{DynamicResource S.Virtual.RecycleBin}" IsChecked="{Binding ShowRecycleBin}" Margin="0,0,16,0" />
+                    <CheckBox Content="{DynamicResource S.Virtual.ThisPc}" IsChecked="{Binding ShowThisPc}" />
+                </StackPanel>
+            </ui:CardControl>
+
             <!-- Boxes -->
             <DockPanel Margin="0,18,0,8">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -117,6 +164,9 @@
                             <Border Style="{StaticResource DV.Row}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button x:Name="ViewToggle" Style="{StaticResource DV.IconButton}" Content="&#xE8FD;" ToolTip="{DynamicResource S.Shelves.ToList}"
+                                                Visibility="{Binding IsPortal, Converter={StaticResource InvBoolToVis}}"
+                                                Command="{Binding DataContext.ToggleViewModeCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
                                         <Button Style="{StaticResource DV.IconButton}" Content="&#xE8AC;" ToolTip="{DynamicResource S.Common.Rename}"
                                                 Command="{Binding DataContext.RenameBoxCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
                                         <Button Style="{StaticResource DV.IconButton}" Content="&#xE74D;" ToolTip="{DynamicResource S.Common.Delete}"
@@ -129,6 +179,12 @@
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsListView}" Value="True">
+                                    <Setter TargetName="ViewToggle" Property="Content" Value="&#xE8A9;" />
+                                    <Setter TargetName="ViewToggle" Property="ToolTip" Value="{DynamicResource S.Shelves.ToGrid}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

@@ -54,6 +54,8 @@ public sealed class AppHost : IDisposable
     public BackgroundTidyService? BackgroundTidy { get; private set; }
     public TrayService? Tray { get; private set; }
     public LayoutService? Layout { get; private set; }
+    public DesktopIntakeService? DesktopIntake { get; private set; }
+    public DesktopBehaviorService? DesktopBehavior { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "DeskVault.exe");
@@ -134,6 +136,8 @@ public sealed class AppHost : IDisposable
         BackgroundTidy = new BackgroundTidyService();
         Tray = new TrayService(Messages);
         Hotkeys = new HotkeyService(Messages);
+        DesktopIntake = new DesktopIntakeService();
+        DesktopBehavior = new DesktopBehaviorService();
 
         NativeIcons.RecoverAfterCrash();
         NativeIcons.ApplyPreference();
@@ -143,6 +147,8 @@ public sealed class AppHost : IDisposable
         DropShelf.Start();
         Tray.Show();
         BackgroundTidy.Start();
+        DesktopIntake.Start();
+        DesktopBehavior.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
@@ -165,6 +171,8 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        DesktopBehavior?.Dispose();
+        DesktopIntake?.Dispose();
         Hotkeys?.Dispose();
         BackgroundTidy?.Dispose();
         Tray?.Dispose();

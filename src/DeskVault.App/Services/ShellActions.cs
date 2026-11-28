@@ -12,6 +12,11 @@ public static class ShellActions
 {
     public static void Launch(string path, ShelfItem? item = null, bool forceAdmin = false)
     {
+        if (VirtualItems.IsVirtual(path))
+        {
+            if (VirtualShellItems.Open(VirtualItems.KindOf(path))) AppHost.Current.RecordUsage(path);
+            return;
+        }
         if (!File.Exists(path) && !Directory.Exists(path))
         {
             ToastService.ShowInfo(Loc.T("S.Toast.OfflineTitle"), path);
@@ -30,7 +35,15 @@ public static class ShellActions
         Report(ProcessLauncher.LaunchWithFiles(tool, files, admin), tool);
     }
 
-    public static void Reveal(string path) => Report(ProcessLauncher.RevealInExplorer(path), path);
+    public static void Reveal(string path)
+    {
+        if (VirtualItems.IsVirtual(path))
+        {
+            VirtualShellItems.Open(VirtualItems.KindOf(path));
+            return;
+        }
+        Report(ProcessLauncher.RevealInExplorer(path), path);
+    }
 
     public static void OpenFolder(string folder) => Report(ProcessLauncher.OpenFolder(folder), folder);
 

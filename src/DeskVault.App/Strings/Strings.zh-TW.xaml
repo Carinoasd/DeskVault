@@ -473,4 +473,34 @@
     <sys:String x:Key="S.Onb.Skip">略過</sys:String>
     <sys:String x:Key="S.Onb.DoneTitle">DeskVault 已就緒</sys:String>
     <sys:String x:Key="S.Onb.DoneDetail">已收納 {0} 個項目。按 {1} 可隨時極速搜尋，右下角系統列圖示可開啟主控台。</sys:String>
+
+    <!-- 1.1 收納盒：多選、緊湊列表、篩選、系統項目、自動入盒 -->
+    <sys:String x:Key="S.Shelf.Filter">篩選</sys:String>
+    <sys:String x:Key="S.Shelf.ViewGrid">格狀圖示</sys:String>
+    <sys:String x:Key="S.Shelf.ViewList">緊湊列表</sys:String>
+    <sys:String x:Key="S.Shelf.ShowRecycleBin">顯示資源回收筒</sys:String>
+    <sys:String x:Key="S.Shelf.ShowThisPc">顯示此電腦</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleRefused">受保護的項目未移至資源回收桶</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleOriginalsConfirm">要把「{0}」的原始檔案移至資源回收桶嗎？</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleOriginalsDetail">盒子中的參照會一併移除；可從通知或「操作歷史」復原。</sys:String>
+    <sys:String x:Key="S.Virtual.RecycleBin">資源回收筒</sys:String>
+    <sys:String x:Key="S.Virtual.ThisPc">此電腦</sys:String>
+    <sys:String x:Key="S.Virtual.OpenRecycleBin">開啟資源回收筒</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyRecycleBin">清空資源回收筒</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyConfirm">要清空資源回收筒嗎？</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyDetail">{0} 個項目（{1}）將永久刪除，無法復原。</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyDetailUnknown">資源回收筒中的所有項目將永久刪除，無法復原。</sys:String>
+    <sys:String x:Key="S.Virtual.Emptied">資源回收筒已清空</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyFailed">無法清空資源回收筒</sys:String>
+    <sys:String x:Key="S.Virtual.AlreadyEmpty">資源回收筒是空的</sys:String>
+    <sys:String x:Key="S.Shelves.Behavior">自動入盒與桌面行為</sys:String>
+    <sys:String x:Key="S.Shelves.AutoIntake">新存到桌面的檔案自動加入收納盒</sys:String>
+    <sys:String x:Key="S.Shelves.Intake.Smart">智慧歸類</sys:String>
+    <sys:String x:Key="S.Shelves.Intake.Inbox">統一進入收件匣</sys:String>
+    <sys:String x:Key="S.Shelves.RemoveDeleted">本機桌面檔案刪除後一併移除參照</sys:String>
+    <sys:String x:Key="S.Shelves.KeepOnShowDesktop">Win + D 顯示桌面時保持收納盒與便箋可見</sys:String>
+    <sys:String x:Key="S.Shelves.DoubleClickToggle">雙擊桌面空白處隱藏／顯示盒子</sys:String>
+    <sys:String x:Key="S.Shelves.SystemItems">系統項目</sys:String>
+    <sys:String x:Key="S.Shelves.ToList">切換為緊湊列表</sys:String>
+    <sys:String x:Key="S.Shelves.ToGrid">切換為格狀圖示</sys:String>
 </ResourceDictionary>

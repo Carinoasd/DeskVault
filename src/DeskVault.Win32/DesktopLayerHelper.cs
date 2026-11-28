@@ -61,6 +61,9 @@ public static class DesktopLayerHelper
 
     public static bool IsMinimized(IntPtr hwnd) => hwnd != IntPtr.Zero && IsIconic(hwnd);
 
+    /// <summary>The window's real visibility (Windows may hide it behind WPF's back).</summary>
+    public static bool IsShown(IntPtr hwnd) => hwnd != IntPtr.Zero && IsWindowVisible(hwnd);
+
     /// <summary>
     /// "Show desktop" put the desktop window in front of the desktop-layer windows: shows <paramref name="hwnd"/> again
     /// without activating it (restoring it if Windows minimised it) and places it right above the desktop (the top of

@@ -64,11 +64,49 @@ public static class DemoSteps
         {
             if (menu != null) menu.IsOpen = false;
         }));
+
+        // 1.1: new files saved to the (sandbox) desktop are picked up by the intake watcher and badge their tabs.
+        DiagnosticsCapture.Steps.Add(("v11_intake", () =>
+        {
+            var desk = DataPaths.UserDesktop;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(desk, "Wireshark.url"), "[InternetShortcut]\r\nURL=https://www.wireshark.org/");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(desk, "週報.docx"), "doc");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(desk, "測試紀錄.txt"), "log");
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_system_items", () =>
+        {
+            ShelfCommands.SetVirtualItem(Core.Models.ShelfItemKind.RecycleBin, true);
+            ShelfCommands.SetVirtualItem(Core.Models.ShelfItemKind.ThisPc, true);
+        }));
+        System.Windows.Window? ghost = null;
+        DiagnosticsCapture.Steps.Add(("v11_multiselect", () =>
+        {
+            if (FirstBox() is not { } box) return;
+            box.DemoSelectFullestTab();
+            box.DemoSelect(0, 2, 3);
+            ghost = box.DemoShowDragGhost();
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_list_view", () =>
+        {
+            ghost?.Close();
+            if (FirstBox() is not { } box) return;
+            box.DemoClearSelection();
+            ShelfCommands.SetViewMode(box.ViewModel.Box, Core.Models.BoxViewMode.List);
+        }));
+        // Pinyin initials: "bj" finds 報價單.pdf.
+        DiagnosticsCapture.Steps.Add(("v11_filter", () => FirstBox()?.OpenFilter("bj")));
+        DiagnosticsCapture.Steps.Add(("v11_filter_close", () =>
+        {
+            if (FirstBox() is not { } box) return;
+            box.CloseFilter();
+            ShelfCommands.SetViewMode(box.ViewModel.Box, Core.Models.BoxViewMode.Grid);
+        }));
         foreach (var page in Enum.GetValues<Views.DashboardPage>())
         {
             var p = page;
             DiagnosticsCapture.Steps.Add(("dash_" + p, () => Views.DashboardLauncher.Show(p)));
         }
+        DiagnosticsCapture.Steps.Add(("v11_dash_shelves_cards", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Shelves, 640)));
         DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
         DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
         DiagnosticsCapture.Steps.Add(("search", () => AppHost.Current.Search?.ShowWithQuery("wx")));

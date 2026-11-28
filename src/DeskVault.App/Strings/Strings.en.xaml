@@ -473,4 +473,34 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Onb.Skip">Skip</sys:String>
     <sys:String x:Key="S.Onb.DoneTitle">DeskVault is ready</sys:String>
     <sys:String x:Key="S.Onb.DoneDetail">{0} items shelved. Press {1} for quick search; the tray icon opens the dashboard.</sys:String>
+
+    <!-- 1.1 收納盒：多選、緊湊列表、篩選、系統項目、自動入盒 -->
+    <sys:String x:Key="S.Shelf.Filter">Filter</sys:String>
+    <sys:String x:Key="S.Shelf.ViewGrid">Icon grid</sys:String>
+    <sys:String x:Key="S.Shelf.ViewList">Compact list</sys:String>
+    <sys:String x:Key="S.Shelf.ShowRecycleBin">Show Recycle Bin</sys:String>
+    <sys:String x:Key="S.Shelf.ShowThisPc">Show This PC</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleRefused">Protected items were not recycled</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleOriginalsConfirm">Move the original files of “{0}” to the Recycle Bin?</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleOriginalsDetail">Their references leave the box too. You can undo from the notification or History.</sys:String>
+    <sys:String x:Key="S.Virtual.RecycleBin">Recycle Bin</sys:String>
+    <sys:String x:Key="S.Virtual.ThisPc">This PC</sys:String>
+    <sys:String x:Key="S.Virtual.OpenRecycleBin">Open Recycle Bin</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyRecycleBin">Empty Recycle Bin</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyConfirm">Empty the Recycle Bin?</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyDetail">{0} items ({1}) will be deleted permanently. This cannot be undone.</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyDetailUnknown">Everything in the Recycle Bin will be deleted permanently. This cannot be undone.</sys:String>
+    <sys:String x:Key="S.Virtual.Emptied">Recycle Bin emptied</sys:String>
+    <sys:String x:Key="S.Virtual.EmptyFailed">Could not empty the Recycle Bin</sys:String>
+    <sys:String x:Key="S.Virtual.AlreadyEmpty">The Recycle Bin is empty</sys:String>
+    <sys:String x:Key="S.Shelves.Behavior">Intake and desktop behavior</sys:String>
+    <sys:String x:Key="S.Shelves.AutoIntake">Add new desktop files to a box automatically</sys:String>
+    <sys:String x:Key="S.Shelves.Intake.Smart">Sort by category</sys:String>
+    <sys:String x:Key="S.Shelves.Intake.Inbox">Inbox only</sys:String>
+    <sys:String x:Key="S.Shelves.RemoveDeleted">Remove the reference when a local desktop file is deleted</sys:String>
+    <sys:String x:Key="S.Shelves.KeepOnShowDesktop">Keep boxes and notes visible on Win + D</sys:String>
+    <sys:String x:Key="S.Shelves.DoubleClickToggle">Double-click empty desktop to hide / show boxes</sys:String>
+    <sys:String x:Key="S.Shelves.SystemItems">System items</sys:String>
+    <sys:String x:Key="S.Shelves.ToList">Switch to compact list</sys:String>
+    <sys:String x:Key="S.Shelves.ToGrid">Switch to icon grid</sys:String>
 </ResourceDictionary>

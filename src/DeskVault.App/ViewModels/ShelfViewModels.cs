@@ -7,6 +7,7 @@ using DeskVault.Core.Engine;
 using DeskVault.Core.Infrastructure;
 using DeskVault.Core.Models;
 using DeskVault.Core.Rules;
+using DeskVault.Core.Search;
 
 namespace DeskVault.App.ViewModels;
 
@@ -16,10 +17,20 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
     {
         Path = path;
         Item = item;
-        IsDirectory = Directory.Exists(path);
-        IsOffline = !IsDirectory && !File.Exists(path);
+        IsVirtual = VirtualItems.IsVirtual(path);
+        Kind = VirtualItems.KindOf(path);
+        IsDirectory = !IsVirtual && Directory.Exists(path);
+        IsOffline = !IsVirtual && !IsDirectory && !File.Exists(path);
         RunAsAdmin = item?.RunAsAdmin ?? false;
     }
+
+    /// <summary>A built-in shell item (Recycle Bin, This PC): never a file.</summary>
+    public bool IsVirtual { get; }
+
+    public ShelfItemKind Kind { get; }
+
+    /// <summary>A real file or folder that exists (what can be dragged out, recycled or previewed).</summary>
+    public bool IsRealPath => !IsVirtual && !IsOffline;
 
     public string Path { get; }
 
@@ -32,7 +43,7 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
 
     public bool IsDirectory { get; }
 
-    public bool IsTool => !IsDirectory && AutoCategorizer.IsToolPath(Path) && !Path.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase)
+    public bool IsTool => !IsVirtual && !IsDirectory && AutoCategorizer.IsToolPath(Path) && !Path.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase)
                           && !string.Equals(System.IO.Path.GetFileName(Path), "hosts", StringComparison.OrdinalIgnoreCase);
 
     public bool HasCustomOpener => !string.IsNullOrWhiteSpace(Item?.CustomOpener);
@@ -42,8 +53,10 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
     [ObservableProperty] private bool _runAsAdmin;
     [ObservableProperty] private bool _isDropTarget;
     [ObservableProperty] private bool _isDragSource;
+    [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private bool _isFilteredOut;
 
-    public string ToolTipText => IsOffline ? Loc.T("S.Shelf.Offline") + "\n" + Path : Path;
+    public string ToolTipText => IsVirtual ? Name : IsOffline ? Loc.T("S.Shelf.Offline") + "\n" + Path : Path;
 
     partial void OnIsOfflineChanged(bool value) => OnPropertyChanged(nameof(ToolTipText));
 }
@@ -58,6 +71,8 @@ public sealed partial class ShelfTabViewModel : ObservableObject
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private bool _isActive;
     [ObservableProperty] private bool _isDropHover;
+    /// <summary>Entries that arrived on their own (desktop intake) and were not looked at yet.</summary>
+    [ObservableProperty] private int _unread;
 }
 
 public sealed record BreadcrumbSegment(string Name, string Path);
@@ -82,11 +97,56 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isCollapsed;
     [ObservableProperty] private string? _dropHint;
     [ObservableProperty] private double _iconSize = 40;
+    [ObservableProperty] private bool _isListView;
+    [ObservableProperty] private double _listTileWidth = 150;
+    [ObservableProperty] private bool _isFilterOpen;
+    [ObservableProperty] private string _filterText = "";
 
     public bool IsPortal => Box.Mode == BoxMode.FolderPortal;
     public bool IsDrilled => DrillPath != null;
     public bool ShowTabs => !IsPortal && !IsDrilled && Tabs.Count > 1;
     public double TileWidth => IconSize + 40;
+
+    /// <summary>The badge next to the box name when the tab strip is hidden (one tab only).</summary>
+    public int TitleUnread => !ShowTabs && !IsPortal && !IsDrilled ? ActiveTab?.Unread ?? 0 : 0;
+
+    public bool IsFiltering => IsFilterOpen && FilterText.Trim().Length > 0;
+
+    /// <summary>Entries shown right now (the filter hides the others).</summary>
+    public IEnumerable<ShelfEntryViewModel> VisibleEntries => Entries.Where(e => !e.IsFilteredOut);
+
+    partial void OnFilterTextChanged(string value) => ApplyFilter();
+
+    partial void OnIsFilterOpenChanged(bool value)
+    {
+        if (!value) FilterText = "";
+        ApplyFilter();
+    }
+
+    /// <summary>In-box type-to-filter: substring, pinyin initials and full pinyin (no loose fuzzy matches).</summary>
+    public void ApplyFilter()
+    {
+        var q = IsFilterOpen ? FilterText.Trim() : "";
+        foreach (var e in Entries) e.IsFilteredOut = q.Length > 0 && SearchMatcher.Score(q, e.Name) < 45;
+        OnPropertyChanged(nameof(IsFiltering));
+    }
+
+    /// <summary>Clears a tab's badge (opening the tab or clicking one of its items).</summary>
+    public void ClearUnread(ShelfTabViewModel? tab)
+    {
+        if (tab == null || tab.Unread == 0) return;
+        tab.Unread = 0;
+        OnPropertyChanged(nameof(TitleUnread));
+        AppHost.Current.Repository.ClearTabUnread(tab.Id);
+    }
+
+    /// <summary>Re-requests the Recycle Bin icons (its empty / full state changed).</summary>
+    public void RefreshVirtualIcons()
+    {
+        var size = (int)Math.Round(IconSize * 1.5);
+        foreach (var e in Entries.Where(e => e.Kind == ShelfItemKind.RecycleBin).ToList())
+            AppHost.Current.Icons.Request(e.Path, size, img => e.Icon = img);
+    }
 
     /// <summary>Folder whose contents are listed (portal root or drilled folder); null for virtual tabs.</summary>
     public string? CurrentFolder => DrillPath ?? (IsPortal ? Box.PortalPath : null);
@@ -98,6 +158,7 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsDrilled));
         OnPropertyChanged(nameof(ShowTabs));
         OnPropertyChanged(nameof(CurrentFolder));
+        OnPropertyChanged(nameof(TitleUnread));
     }
 
     /// <summary>
@@ -109,6 +170,7 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         Box = box;
         Name = box.Name;
         IconSize = AppHost.Current.Settings.IconSize;
+        IsListView = box.ViewMode == BoxViewMode.List;
         var repo = AppHost.Current.Repository;
         var tabs = repo.GetTabs(box.Id);
         if (Tabs.Select(t => t.Id).SequenceEqual(tabs.Select(t => t.Id)))
@@ -117,12 +179,13 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
             {
                 Tabs[i].Tab.Name = tabs[i].Name;
                 Tabs[i].Name = tabs[i].Name;
+                Tabs[i].Unread = tabs[i].UnreadCount;
             }
         }
         else
         {
             Tabs.Clear();
-            foreach (var t in tabs) Tabs.Add(new ShelfTabViewModel(t) { Name = t.Name });
+            foreach (var t in tabs) Tabs.Add(new ShelfTabViewModel(t) { Name = t.Name, Unread = t.UnreadCount });
         }
         ActiveTab = Tabs.FirstOrDefault(t => t.Id == box.ActiveTabId) ?? Tabs.FirstOrDefault();
         foreach (var t in Tabs) t.IsActive = t == ActiveTab;
@@ -130,6 +193,7 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsPortal));
         OnPropertyChanged(nameof(ShowTabs));
         OnPropertyChanged(nameof(CurrentFolder));
+        OnPropertyChanged(nameof(TitleUnread));
         RefreshEntries(force: false);
     }
 
@@ -146,6 +210,8 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         Box.ActiveTabId = tab.Id;
         AppHost.Current.Repository.UpdateBox(Box, notify: false);
         RefreshEntries();
+        ClearUnread(tab);
+        OnPropertyChanged(nameof(TitleUnread));
     }
 
     public void DrillInto(string folder)
@@ -223,6 +289,7 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
             AppHost.Current.Icons.Request(e.Path, size, img => entry.Icon = img);
         }
         UpdateBreadcrumb();
+        ApplyFilter();
     }
 
     private static IEnumerable<ShelfEntryViewModel> ListFolder(string folder)
@@ -296,7 +363,7 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
     /// <summary>Background existence check: offline entries turn grey but are never removed.</summary>
     public void RecheckOffline()
     {
-        var snapshot = Entries.ToList();
+        var snapshot = Entries.Where(e => !e.IsVirtual).ToList();
         Task.Run(() => snapshot.Select(e => (e, offline: !File.Exists(e.Path) && !Directory.Exists(e.Path))).ToList())
             .ContinueWith(t =>
             {
