@@ -920,6 +920,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         {
             foreach (var s in stale) run("DELETE FROM clipboard_history WHERE id=$id", new (string, object?)[] { ("$id", s.Id) });
         });
+        ClipboardChanged?.Invoke(this, EventArgs.Empty);
         return stale.Where(s => s.ImageFile != null).Select(s => s.ImageFile!).ToList();
     }
 

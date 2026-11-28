@@ -85,7 +85,12 @@ public sealed class DropShelfService : IDisposable
 
     private DropShelfWindow EnsureWindow() => _window ??= new DropShelfWindow(ViewModel);
 
-    public void ShowAtEdge(MonitorDescriptor monitor, bool left) => EnsureWindow().ShowAt(monitor, left);
+    /// <summary>A file drag touched the screen edge: always the file shelf tab, never activated.</summary>
+    public void ShowAtEdge(MonitorDescriptor monitor, bool left)
+    {
+        ViewModel.IsClipboardTab = false;
+        EnsureWindow().ShowAt(monitor, left);
+    }
 
     /// <summary>Alt+W: toggles the shelf next to the mouse cursor.</summary>
     public void ToggleAtCursor()
@@ -99,7 +104,18 @@ public sealed class DropShelfService : IDisposable
         var cursor = DesktopLayerHelper.GetCursorPosition();
         var monitor = DesktopLayerHelper.MonitorFromPhysicalPoint(cursor.X, cursor.Y) ?? DesktopLayerHelper.PrimaryMonitor();
         if (monitor == null) return;
-        w.ShowAt(monitor, false, cursor);
+        w.ShowAt(monitor, false, cursor, activate: true);
+    }
+
+    /// <summary>Opens the clipboard history tab next to the cursor (dashboard, tray, demo).</summary>
+    public void ShowClipboard()
+    {
+        ViewModel.IsClipboardTab = true;
+        var w = EnsureWindow();
+        var cursor = DesktopLayerHelper.GetCursorPosition();
+        var monitor = DesktopLayerHelper.MonitorFromPhysicalPoint(cursor.X, cursor.Y) ?? DesktopLayerHelper.PrimaryMonitor();
+        if (monitor == null) return;
+        w.ShowAt(monitor, false, cursor, activate: true);
     }
 
     public void ShowPinned()

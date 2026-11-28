@@ -22,7 +22,55 @@ public sealed partial class NotesPageViewModel : ObservableObject
         Load();
         CountdownEvents.Changed += (_, _) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(LoadLists);
         Loc.LanguageChanged += (_, _) => LoadLists();
+        // The clipboard switch can also be turned on from the drop shelf.
+        AppHost.Current.SettingsChanged += (_, _) => SyncClipboard();
     }
+
+    private void SyncClipboard()
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            var s = AppHost.Current.Settings;
+            ClipboardEnabled = s.ClipboardHistoryEnabled;
+            ClipboardImages = s.ClipboardCaptureImages;
+            ClipboardMaxItems = Core.Clipboard.ClipboardPolicy.ClampMaxItems(s.ClipboardMaxItems);
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    [ObservableProperty] private bool _clipboardEnabled;
+    [ObservableProperty] private bool _clipboardImages;
+    [ObservableProperty] private double _clipboardMaxItems;
+
+    partial void OnClipboardEnabledChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.ClipboardHistoryEnabled = value;
+        Save();
+    }
+
+    partial void OnClipboardImagesChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.ClipboardCaptureImages = value;
+        Save();
+    }
+
+    partial void OnClipboardMaxItemsChanged(double value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.ClipboardMaxItems = Core.Clipboard.ClipboardPolicy.ClampMaxItems((int)Math.Round(value));
+        Save();
+        AppHost.Current.ClipboardHistory?.Prune();
+    }
+
+    [RelayCommand]
+    private void OpenClipboard() => AppHost.Current.DropShelf?.ShowClipboard();
 
     public ObservableCollection<NoteRow> Notes { get; } = new();
     public ObservableCollection<UpcomingRow> Upcoming { get; } = new();
@@ -43,6 +91,7 @@ public sealed partial class NotesPageViewModel : ObservableObject
         Edge = s.DropShelfEdge;
         DropHotkey = s.HotkeyDropShelf;
         _loading = false;
+        SyncClipboard();
         LoadLists();
     }
 

@@ -576,6 +576,7 @@ public partial class ShelfBoxWindow
         var item = entry.Item;
         var m = new MenuBuilder();
         m.Item("S.Item.Open", "\uE8E5", () => Activate(entry), !entry.IsOffline);
+        m.Item("S.Preview.Quick", "\uE7B3", () => PreviewEntry(entry), entry.IsRealPath, gesture: "Space");
         if (!entry.IsDirectory)
             m.Item("S.Item.RunAsAdmin", "\uEA18", () => ShellActions.Launch(entry.Path, item, forceAdmin: true), !entry.IsOffline);
         if (entry.IsDirectory)
@@ -701,6 +702,10 @@ public partial class ShelfBoxWindow
             case Key.Enter when !inFilter:
                 var selected = SelectedEntries();
                 if (selected.Count == 1) Activate(selected[0]);
+                e.Handled = true;
+                break;
+            case Key.Space when !inFilter && Keyboard.Modifiers == ModifierKeys.None:
+                PreviewEntry(FocusEntry());
                 e.Handled = true;
                 break;
         }
@@ -1170,6 +1175,15 @@ public partial class ShelfBoxWindow
             ContentScroll.ScrollToVerticalOffset(ContentScroll.VerticalOffset - (zone - p.Y) / 2 - 2);
         else if (p.Y <= ContentScroll.ActualHeight && p.Y > ContentScroll.ActualHeight - zone)
             ContentScroll.ScrollToVerticalOffset(ContentScroll.VerticalOffset + (p.Y - (ContentScroll.ActualHeight - zone)) / 2 + 2);
+    }
+
+    /// <summary>Space: quick preview of the entry, stepping through the files and folders listed in this view.</summary>
+    private void PreviewEntry(ShelfEntryViewModel? entry)
+    {
+        var paths = _vm.VisibleEntries.Where(e => e.IsRealPath).Select(e => e.Path).ToList();
+        if (paths.Count == 0) return;
+        var index = entry is { IsRealPath: true } ? paths.FindIndex(p => string.Equals(p, entry.Path, StringComparison.OrdinalIgnoreCase)) : 0;
+        QuickPreviewWindow.ShowFor(paths, Math.Max(0, index), () => Activate());
     }
 
     /// <summary>The entry a keyboard action (Space preview) applies to: the single selection, else the hovered tile.</summary>

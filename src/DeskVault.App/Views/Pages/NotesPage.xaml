@@ -129,6 +129,42 @@
                 </ui:CardControl.Header>
                 <ui:Button Content="{DynamicResource S.Common.Open}" Command="{Binding OpenDropShelfCommand}" />
             </ui:CardControl>
+
+            <!-- 1.1: clipboard history in the drop shelf -->
+            <TextBlock Text="{DynamicResource S.Notes.Clipboard}" Style="{StaticResource DV.SectionTitle}" />
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="ClipboardTextLtr24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Notes.ClipEnabled}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding ClipboardEnabled}" />
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8" IsEnabled="{Binding ClipboardEnabled}">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="ClipboardPaste24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Notes.ClipImages}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding ClipboardImages}" />
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8" IsEnabled="{Binding ClipboardEnabled}">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="History24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Notes.ClipMax}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Slider Width="220" Minimum="10" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding ClipboardMaxItems}"
+                            VerticalAlignment="Center" />
+                    <TextBlock Width="40" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource DV.Caption}"
+                               Text="{Binding ClipboardMaxItems, StringFormat={}{0:0}}" />
+                </StackPanel>
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8" IsEnabled="{Binding ClipboardEnabled}">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Clipboard24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Notes.ClipOpen}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <ui:Button Content="{DynamicResource S.Common.Open}" Command="{Binding OpenClipboardCommand}" />
+            </ui:CardControl>
         </StackPanel>
     </ScrollViewer>
 </Page>

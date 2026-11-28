@@ -101,6 +101,47 @@ public static class DemoSteps
             box.CloseFilter();
             ShelfCommands.SetViewMode(box.ViewModel.Box, Core.Models.BoxViewMode.Grid);
         }));
+
+        // 1.1: Space-bar quick preview (text / code, image, any other file) on sandbox files.
+        var previewFiles = new List<string>();
+        DiagnosticsCapture.Steps.Add(("v11_preview_text", () =>
+        {
+            previewFiles.Clear();
+            previewFiles.AddRange(CreatePreviewSamples());
+            Views.QuickPreviewWindow.ShowFor(previewFiles, 0);
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_preview_image", () => Views.QuickPreviewWindow.ShowFor(previewFiles, 1)));
+        DiagnosticsCapture.Steps.Add(("v11_preview_info", () => Views.QuickPreviewWindow.ShowFor(previewFiles, 2)));
+        DiagnosticsCapture.Steps.Add(("v11_preview_close", Views.QuickPreviewWindow.CloseCurrent));
+
+        // 1.1: the drop shelf's clipboard tab (seeded: sandboxed runs never read the real clipboard).
+        DiagnosticsCapture.Steps.Add(("v11_clipboard", () =>
+        {
+            var clips = AppHost.Current.ClipboardHistory;
+            var repo = AppHost.Current.Repository;
+            if (clips == null) return;
+            clips.AddText("Get-WinEvent -LogName System -MaxEvents 50 | Where-Object Level -le 2");
+            clips.AddImage(RenderSample(640, 360, "Snipaste"));
+            clips.AddText("ssh admin@10.0.0.5 -p 2222");
+            clips.AddText("您好，已收到您的需求，今天下班前回覆。");
+            clips.AddText("\\\\nas01\\share\\專案資料\\2026");
+            foreach (var c in repo.GetClips().Where(c => c.Text?.StartsWith("ssh", StringComparison.Ordinal) == true || c.Text?.StartsWith("您好", StringComparison.Ordinal) == true))
+                repo.SetClipPinned(c.Id, true);
+            var shelf = AppHost.Current.DropShelf;
+            if (shelf == null) return;
+            shelf.ViewModel.IsPinned = true;
+            shelf.ShowClipboard();
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_clipboard_search", () =>
+        {
+            if (AppHost.Current.DropShelf is { } shelf) shelf.ViewModel.ClipQuery = "ssh";
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_clipboard_close", () =>
+        {
+            if (AppHost.Current.DropShelf is not { } shelf) return;
+            shelf.ViewModel.ClipQuery = "";
+            shelf.ViewModel.IsClipboardTab = false;
+        }));
         foreach (var page in Enum.GetValues<Views.DashboardPage>())
         {
             var p = page;
@@ -120,6 +161,47 @@ public static class DemoSteps
         }));
         DiagnosticsCapture.Steps.Add(("theme_dark_shelves", () => Views.DashboardLauncher.Show(Views.DashboardPage.Shelves)));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
+    }
+
+    /// <summary>A config file, a picture and a PDF inside the sandbox home (outside the watched desktop).</summary>
+    private static IReadOnlyList<string> CreatePreviewSamples()
+    {
+        var dir = System.IO.Path.Combine(DataPaths.AppDataDir, "demo");
+        System.IO.Directory.CreateDirectory(dir);
+        var conf = System.IO.Path.Combine(dir, "nginx.conf");
+        System.IO.File.WriteAllText(conf, string.Join("\n",
+            "# 反向代理（內網）", "server {", "    listen 443 ssl;", "    server_name intranet.example.local;", "",
+            "    ssl_certificate     /etc/ssl/intranet.crt;", "    ssl_certificate_key /etc/ssl/intranet.key;", "",
+            "    location / {", "        proxy_pass http://10.0.0.12:8080;", "        proxy_set_header Host $host;",
+            "        proxy_set_header X-Real-IP $remote_addr;", "    }", "}", ""));
+        var png = System.IO.Path.Combine(dir, "機房配置圖.png");
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(RenderSample(1600, 900, "Rack A · Rack B")));
+        using (var fs = System.IO.File.Create(png)) encoder.Save(fs);
+        var pdf = System.IO.Path.Combine(dir, "維護合約.pdf");
+        System.IO.File.WriteAllText(pdf, "%PDF-1.4\n% DeskVault sandbox sample\n");
+        return new[] { conf, png, pdf };
+    }
+
+    /// <summary>A simple rendered picture for the image samples.</summary>
+    private static System.Windows.Media.Imaging.BitmapSource RenderSample(int width, int height, string caption)
+    {
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var bg = new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(0x1B, 0x75, 0xD0), System.Windows.Media.Color.FromRgb(0x0F, 0x2A, 0x4A), 35);
+            dc.DrawRectangle(bg, null, new System.Windows.Rect(0, 0, width, height));
+            var pen = new System.Windows.Media.Pen(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)), 2);
+            for (var i = 0; i < 6; i++)
+                dc.DrawRoundedRectangle(null, pen, new System.Windows.Rect(width * 0.08 + i * width * 0.145, height * 0.25, width * 0.11, height * 0.5), 8, 8);
+            var text = new System.Windows.Media.FormattedText(caption, System.Globalization.CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
+                new System.Windows.Media.Typeface("Segoe UI"), height * 0.07, System.Windows.Media.Brushes.White, 1.0);
+            dc.DrawText(text, new System.Windows.Point(width * 0.08, height * 0.08));
+        }
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        bmp.Freeze();
+        return bmp;
     }
 
     /// <summary>Further steps contributed by later features (dashboard pages, notes, drop shelf...).</summary>

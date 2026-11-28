@@ -22,7 +22,7 @@ public sealed partial class SearchResultViewModel : ObservableObject
     [ObservableProperty] private ImageSource? _icon;
 }
 
-public enum QuickAction { Open = 0, OpenAdmin = 1, Reveal = 2, CopyPath = 3 }
+public enum QuickAction { Open = 0, OpenAdmin = 1, Reveal = 2, CopyPath = 3, Preview = 4 }
 
 public sealed partial class QuickSearchViewModel : ObservableObject
 {
@@ -81,6 +81,8 @@ public sealed partial class QuickSearchViewModel : ObservableObject
                 break;
             case QuickAction.CopyPath:
                 ShellActions.CopyPath(c.Path);
+                break;
+            case QuickAction.Preview:
                 break;
         }
     }

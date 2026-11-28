@@ -437,7 +437,7 @@
     <!-- 极速搜索 -->
     <sys:String x:Key="S.Search.Title">极速搜索</sys:String>
     <sys:String x:Key="S.Search.Placeholder">搜索工具、桌面文件与已归档文件（支持拼音首字母）</sys:String>
-    <sys:String x:Key="S.Search.Keys">Enter 打开 · Shift+Enter 管理员 · Ctrl+Enter 定位 · Ctrl+C 复制路径 · Tab 动作 · Esc 关闭</sys:String>
+    <sys:String x:Key="S.Search.Keys">Enter 打开 · Shift+Enter 管理员 · Ctrl+Enter 定位 · Ctrl+C 复制路径 · ↓ Space 预览 · Tab 动作 · Esc 关闭</sys:String>
     <sys:String x:Key="S.Search.ActOpen">打开</sys:String>
     <sys:String x:Key="S.Search.ActAdmin">以管理员身份打开</sys:String>
     <sys:String x:Key="S.Search.ActReveal">在资源管理器中定位</sys:String>
@@ -503,4 +503,38 @@
     <sys:String x:Key="S.Shelves.SystemItems">系统项目</sys:String>
     <sys:String x:Key="S.Shelves.ToList">切换为紧凑列表</sys:String>
     <sys:String x:Key="S.Shelves.ToGrid">切换为网格图标</sys:String>
+
+    <!-- 1.1 快速預覽與剪貼簿歷史 -->
+    <sys:String x:Key="S.Preview.Quick">快速预览</sys:String>
+    <sys:String x:Key="S.Preview.Truncated">仅预览前 256 KB</sys:String>
+    <sys:String x:Key="S.Preview.CopyContent">复制内容</sys:String>
+    <sys:String x:Key="S.Preview.OpenFile">打开原文件</sys:String>
+    <sys:String x:Key="S.Preview.ComputeHash">计算 SHA-256</sys:String>
+    <sys:String x:Key="S.Preview.Hashing">计算中 {0}%</sys:String>
+    <sys:String x:Key="S.Preview.Type">类型</sys:String>
+    <sys:String x:Key="S.Preview.Location">位置</sys:String>
+    <sys:String x:Key="S.Preview.Size">大小</sys:String>
+    <sys:String x:Key="S.Preview.Items">内容</sys:String>
+    <sys:String x:Key="S.Preview.Modified">修改时间</sys:String>
+    <sys:String x:Key="S.Preview.Resolution">{0} × {1} 像素</sys:String>
+    <sys:String x:Key="S.Preview.Folder">文件夹</sys:String>
+    <sys:String x:Key="S.Preview.Copied">已复制内容</sys:String>
+    <sys:String x:Key="S.Search.ActPreview">预览</sys:String>
+    <sys:String x:Key="S.Drop.TabFiles">文件暂存架</sys:String>
+    <sys:String x:Key="S.Drop.TabClipboard">剪贴板历史</sys:String>
+    <sys:String x:Key="S.Clip.Search">搜索剪贴板</sys:String>
+    <sys:String x:Key="S.Clip.Pause">暂停剪贴板记录</sys:String>
+    <sys:String x:Key="S.Clip.ClearUnpinned">清空未固定项目</sys:String>
+    <sys:String x:Key="S.Clip.Pin">固定为常用片段</sys:String>
+    <sys:String x:Key="S.Clip.Unpin">取消固定</sys:String>
+    <sys:String x:Key="S.Clip.CopyPlain">以纯文本复制</sys:String>
+    <sys:String x:Key="S.Clip.CopyImage">复制图片</sys:String>
+    <sys:String x:Key="S.Clip.Copied">已复制到剪贴板</sys:String>
+    <sys:String x:Key="S.Clip.Enable">开启剪贴板历史</sys:String>
+    <sys:String x:Key="S.Clip.Image">图片 {0} × {1}</sys:String>
+    <sys:String x:Key="S.Notes.Clipboard">剪贴板历史</sys:String>
+    <sys:String x:Key="S.Notes.ClipEnabled">记录剪贴板历史（自动略过密码管理器的内容）</sys:String>
+    <sys:String x:Key="S.Notes.ClipImages">也记录截图与图片</sys:String>
+    <sys:String x:Key="S.Notes.ClipMax">未固定项目保留上限</sys:String>
+    <sys:String x:Key="S.Notes.ClipOpen">查看剪贴板历史</sys:String>
 </ResourceDictionary>

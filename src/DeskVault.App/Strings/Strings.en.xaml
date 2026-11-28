@@ -437,7 +437,7 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <!-- Quick search -->
     <sys:String x:Key="S.Search.Title">Quick search</sys:String>
     <sys:String x:Key="S.Search.Placeholder">Search tools, desktop and archived files (pinyin initials work)</sys:String>
-    <sys:String x:Key="S.Search.Keys">Enter open · Shift+Enter admin · Ctrl+Enter locate · Ctrl+C copy path · Tab actions · Esc close</sys:String>
+    <sys:String x:Key="S.Search.Keys">Enter open · Shift+Enter admin · Ctrl+Enter locate · Ctrl+C copy path · ↓ Space preview · Tab actions · Esc close</sys:String>
     <sys:String x:Key="S.Search.ActOpen">Open</sys:String>
     <sys:String x:Key="S.Search.ActAdmin">Open as administrator</sys:String>
     <sys:String x:Key="S.Search.ActReveal">Show in File Explorer</sys:String>
@@ -503,4 +503,38 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Shelves.SystemItems">System items</sys:String>
     <sys:String x:Key="S.Shelves.ToList">Switch to compact list</sys:String>
     <sys:String x:Key="S.Shelves.ToGrid">Switch to icon grid</sys:String>
+
+    <!-- 1.1 快速預覽與剪貼簿歷史 -->
+    <sys:String x:Key="S.Preview.Quick">Quick preview</sys:String>
+    <sys:String x:Key="S.Preview.Truncated">Showing the first 256 KB only</sys:String>
+    <sys:String x:Key="S.Preview.CopyContent">Copy content</sys:String>
+    <sys:String x:Key="S.Preview.OpenFile">Open file</sys:String>
+    <sys:String x:Key="S.Preview.ComputeHash">Compute SHA-256</sys:String>
+    <sys:String x:Key="S.Preview.Hashing">Computing {0}%</sys:String>
+    <sys:String x:Key="S.Preview.Type">Type</sys:String>
+    <sys:String x:Key="S.Preview.Location">Location</sys:String>
+    <sys:String x:Key="S.Preview.Size">Size</sys:String>
+    <sys:String x:Key="S.Preview.Items">Contents</sys:String>
+    <sys:String x:Key="S.Preview.Modified">Modified</sys:String>
+    <sys:String x:Key="S.Preview.Resolution">{0} × {1} px</sys:String>
+    <sys:String x:Key="S.Preview.Folder">Folder</sys:String>
+    <sys:String x:Key="S.Preview.Copied">Content copied</sys:String>
+    <sys:String x:Key="S.Search.ActPreview">Preview</sys:String>
+    <sys:String x:Key="S.Drop.TabFiles">Files</sys:String>
+    <sys:String x:Key="S.Drop.TabClipboard">Clipboard</sys:String>
+    <sys:String x:Key="S.Clip.Search">Search clipboard</sys:String>
+    <sys:String x:Key="S.Clip.Pause">Pause recording</sys:String>
+    <sys:String x:Key="S.Clip.ClearUnpinned">Clear unpinned entries</sys:String>
+    <sys:String x:Key="S.Clip.Pin">Pin as a snippet</sys:String>
+    <sys:String x:Key="S.Clip.Unpin">Unpin</sys:String>
+    <sys:String x:Key="S.Clip.CopyPlain">Copy as plain text</sys:String>
+    <sys:String x:Key="S.Clip.CopyImage">Copy image</sys:String>
+    <sys:String x:Key="S.Clip.Copied">Copied to the clipboard</sys:String>
+    <sys:String x:Key="S.Clip.Enable">Turn on clipboard history</sys:String>
+    <sys:String x:Key="S.Clip.Image">Image {0} × {1}</sys:String>
+    <sys:String x:Key="S.Notes.Clipboard">Clipboard history</sys:String>
+    <sys:String x:Key="S.Notes.ClipEnabled">Keep a clipboard history (password managers are always skipped)</sys:String>
+    <sys:String x:Key="S.Notes.ClipImages">Include screenshots and images</sys:String>
+    <sys:String x:Key="S.Notes.ClipMax">Unpinned entries kept</sys:String>
+    <sys:String x:Key="S.Notes.ClipOpen">Open clipboard history</sys:String>
 </ResourceDictionary>

@@ -3,6 +3,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using DeskVault.App.Controls;
 using DeskVault.App.Services;
 using DeskVault.App.ViewModels;
 using DeskVault.Core.Models;
@@ -19,6 +20,7 @@ public partial class DropShelfWindow
     private object? _pressed;
     private bool _draggingOut;
     private IntPtr _hwnd;
+    private DropShelfEntryViewModel? _hoveredRow;
 
     public DropShelfWindow(DropShelfViewModel vm)
     {
@@ -38,11 +40,14 @@ public partial class DropShelfWindow
     {
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
-        DesktopLayerHelper.ApplyToolWindowStyle(_hwnd, noActivate: true);
+        // Activatable (the clipboard search box and the Space preview need the keyboard); it still never takes the
+        // focus on its own: ShowActivated is false and it slides in without activation.
+        DesktopLayerHelper.ApplyToolWindowStyle(_hwnd);
     }
 
     /// <summary>Slides in next to a screen edge (vertically centred) or near the cursor.</summary>
-    public void ShowAt(MonitorDescriptor monitor, bool leftEdge, (int X, int Y)? nearCursor = null)
+    /// <param name="activate">Alt+W: take the keyboard (search, Space preview). Edge drags never activate it.</param>
+    public void ShowAt(MonitorDescriptor monitor, bool leftEdge, (int X, int Y)? nearCursor = null, bool activate = false)
     {
         if (!IsVisible) Show();
         _hwnd = new WindowInteropHelper(this).Handle;
@@ -68,6 +73,7 @@ public partial class DropShelfWindow
             new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
         if (!_vm.IsPinned && !IsMouseOver) _autoHide.Start();
+        if (activate) Activate();
     }
 
     public void HideShelf()
@@ -187,4 +193,100 @@ public partial class DropShelfWindow
     private async void OnZipClick(object sender, RoutedEventArgs e) => await _vm.PackAsync();
 
     private void OnClearClick(object sender, RoutedEventArgs e) => _vm.Clear();
+
+    // -------------------------------------------------------------- quick preview and row menu
+
+    private void OnRowMouseEnter(object sender, MouseEventArgs e) => _hoveredRow = (sender as FrameworkElement)?.DataContext as DropShelfEntryViewModel;
+
+    private void PreviewEntry(DropShelfEntryViewModel? entry)
+    {
+        var paths = _vm.Items.Select(i => i.Path).ToList();
+        if (paths.Count == 0) return;
+        var index = entry == null ? 0 : Math.Max(0, paths.IndexOf(entry.Path));
+        _autoHide.Stop();
+        QuickPreviewWindow.ShowFor(paths, index);
+    }
+
+    private void OnRowRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not DropShelfEntryViewModel entry) return;
+        e.Handled = true;
+        new MenuBuilder()
+            .Item("S.Preview.Quick", "\uE7B3", () => PreviewEntry(entry), gesture: "Space")
+            .Item("S.Item.Reveal", "\uE838", () => ShellActions.Reveal(entry.Path))
+            .Item("S.Item.CopyPath", "\uE8C8", () => ShellActions.CopyPath(entry.Path))
+            .Separator()
+            .Item("S.Drop.Remove", "\uE711", () => _vm.Remove(entry.Path))
+            .Open(null);
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (ClipSearch.IsKeyboardFocusWithin)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (_vm.ClipQuery.Length > 0) _vm.ClipQuery = "";
+                else HideShelf();
+                e.Handled = true;
+            }
+            return;
+        }
+        switch (e.Key)
+        {
+            case Key.Space when !_vm.IsClipboardTab && Keyboard.Modifiers == ModifierKeys.None:
+                PreviewEntry(_hoveredRow);
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                _vm.IsPinned = false;
+                HideShelf();
+                e.Handled = true;
+                break;
+        }
+    }
+
+    // -------------------------------------------------------------- clipboard tab
+
+    private static ClipboardHistoryService? ClipHistory => AppHost.Current.ClipboardHistory;
+
+    private static ClipEntryViewModel? ClipOf(object sender) => (sender as FrameworkElement)?.DataContext as ClipEntryViewModel;
+
+    /// <summary>A click writes the entry back to the clipboard (text as plain text).</summary>
+    private void OnClipClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ClipOf(sender) is not { } clip) return;
+        e.Handled = true;
+        if (ClipHistory?.CopyBack(clip.Entry) == true) ToastService.ShowInfo(Loc.T("S.Clip.Copied"), clip.Preview);
+    }
+
+    private void OnClipPinClick(object sender, RoutedEventArgs e)
+    {
+        if (ClipOf(sender) is not { } clip) return;
+        e.Handled = true;
+        AppHost.Current.Repository.SetClipPinned(clip.Entry.Id, !clip.IsPinned);
+    }
+
+    private void OnClipRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ClipOf(sender) is not { } clip) return;
+        e.Handled = true;
+        new MenuBuilder()
+            .Item(clip.IsText ? "S.Clip.CopyPlain" : "S.Clip.CopyImage", "\uE8C8", () => OnClipClick(sender, e))
+            .Item(clip.IsPinned ? "S.Clip.Unpin" : "S.Clip.Pin", clip.IsPinned ? "\uE77A" : "\uE718",
+                () => AppHost.Current.Repository.SetClipPinned(clip.Entry.Id, !clip.IsPinned))
+            .Separator()
+            .Item("S.Common.Delete", "\uE74D", () => ClipHistory?.Delete(clip.Entry))
+            .Open(null);
+    }
+
+    private void OnClipPauseClick(object sender, RoutedEventArgs e) => ClipHistory?.SetPaused(!AppHost.Current.Settings.ClipboardPaused);
+
+    private void OnClipClearClick(object sender, RoutedEventArgs e) => ClipHistory?.ClearUnpinned();
+
+    private void OnClipEnableClick(object sender, RoutedEventArgs e)
+    {
+        AppHost.Current.Settings.ClipboardHistoryEnabled = true;
+        AppHost.Current.SaveSettings();
+    }
 }
