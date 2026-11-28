@@ -583,3 +583,21 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 ### 新增測試（`DockTests.cs`）
 
 放大曲線單調性、對稱性、邊緣平滑、關閉／無效值、靜止排列、指標錨定、整列對稱展開、掃過整列無跳動、分隔線不放大、零配置、最大長度與自動縮小、夾限、跨幀率一致；三邊幾何與高 DPI、長度夾限、保留區；智慧隱藏（重疊、最大化、最小化、其他螢幕、隱形邊框）、各模式、免打擾優先；合併去重與排序、保留位置、點擊行為、輪流切換、重新排序與拖出；徽章、堆疊、日曆；**1.1.0（v4）資料庫升級到 v5 全部資料保留且 Dock 預設關閉**、項目增刪改排序與通知、預設堆疊只播種一次且單一交易、備份還原帶上 Dock、損毀設定校正。
+
+## Phase 2：Win32 層（DWM 縮圖、視窗生命週期監聽、穿透點擊）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **604 / 604 通過**。
+
+### 新增檔案（`src/DeskVault.Win32/`）
+
+- `DwmThumbnailHelper.cs`（`DwmThumbnail`）：封裝 `DwmRegisterThumbnail`／`DwmQueryThumbnailSourceSize`／`DwmUpdateThumbnailProperties`／`DwmUnregisterThumbnail`。每個縮圖在註冊當下就登記到 `ExitResources`，`Dispose` 或任何退出路徑（含看門狗）都只釋放一次；`LiveCount` 供沙盒洩漏檢查。縮圖等比例置中（`DockPreviewLayout.Fit`）。目的視窗必須是非分層視窗（DWM 不會把縮圖畫進 `AllowsTransparency="True"` 的分層視窗）。
+- `WindowLifecycleWatcher.cs`：四組 `SetWinEventHook(…, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)`——前景變更、最小化開始／結束、`EVENT_OBJECT_DESTROY/SHOW/HIDE`、`EVENT_OBJECT_LOCATIONCHANGE/NAMECHANGE`；只看整個視窗（`OBJID_WINDOW`、`CHILDID_SELF`，顯示／隱藏／改名與移動只看頂層視窗），一段時間內的變化合併成一次 `Changed(WindowChangeKinds)`，在建立它的 UI 執行緒上觸發。不載入任何東西到其他程序；登記到 `ExitResources`。
+- `DockHitTestHelper.cs`：`WM_NCHITTEST` 對膠囊與圖示以外的透明頭頂空間回傳 `HTTRANSPARENT (-1)`（座標以有號 16 位元解讀，左側／上方螢幕的負座標正確）；`GentleClose` 以 `PostMessage(WM_CLOSE)` 請視窗自行關閉（跟按它自己的 × 一樣，絕不結束程序）；`Activate`（最小化先還原再帶到前景）、`Minimize`（`ShowWindowAsync`，無回應的程式不會卡住 Dock）。
+- `src/DeskVault.Core/Dock/DockPreviewLayout.cs`：預覽卡片寬度（依螢幕寬度自動縮小）、整列寬度、彈窗在圖示正上方置中且不超出螢幕。
+
+> 關於穿透：`HTTRANSPARENT` 只會把滑鼠訊息轉給同一個執行緒底下的視窗；Dock 是 `AllowsTransparency="True"` 的分層視窗，Windows 對 alpha 為 0 的像素本來就會讓點擊直接穿透到其他程式。兩者並用：透明像素由系統穿透，其餘非實體區域（淡陰影等）由 `WM_NCHITTEST` 明確標成透明。
+
+### 稽核
+
+- `SourceAuditTests.NativeHooksAndListeners_AreReleasedOnEveryExitPath`：安裝 Hook 的檔案由 3 個變成 4 個，全部配對解除並登記 `ExitResources`；`NoInjection_OnlyLowLevelAndOutOfContextHooks` 涵蓋新 Hook。
+- `DockWin32AuditTests`（5 項）：DWM 縮圖只能透過封裝註冊且必定登記退出清單；生命週期 Hook 全部為 out-of-context＋跳過自己的程序、去抖、退出解除；**整個產品不得呼叫 `SHAppBarMessage`／`ABM_SETSTATE`／`FindWindow("Shell_TrayWnd")`／`TerminateProcess`／`Process.Kill`**，`Shell_TrayWnd` 只能出現在既有的兩個「排除工作列」比對清單裡；關閉視窗只用 `WM_CLOSE`；`HTTRANSPARENT` 與負座標；預覽卡片等比例與螢幕夾限。

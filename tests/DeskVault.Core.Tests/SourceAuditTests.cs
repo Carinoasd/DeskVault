@@ -572,7 +572,7 @@ public class SourceAuditTests
                 Assert.True(text.Contains("ExitResources.Shared.Register(", StringComparison.Ordinal), $"{Path.GetFileName(file)} does not register with ExitResources");
             }
         }
-        Assert.Equal(3, installers);
+        Assert.Equal(4, installers);
 
         var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs")).Replace("\r\n", "\n");
         Assert.Contains("ExitResources.Shared.ReleaseAll()", app);
