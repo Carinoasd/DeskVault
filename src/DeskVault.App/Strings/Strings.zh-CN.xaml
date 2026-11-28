@@ -156,6 +156,7 @@
     <sys:String x:Key="S.Drop.CopyTip">复制全部文件到剪贴板，到聊天窗口按 Ctrl+V 即可发送</sys:String>
     <sys:String x:Key="S.Drop.Zip">打包 ZIP</sys:String>
     <sys:String x:Key="S.Drop.Clear">清空</sys:String>
+    <sys:String x:Key="S.Drop.EmptyHint">拖拽文件到这里暂存，切换窗口后一次拖出</sys:String>
     <sys:String x:Key="S.Drop.Remove">移出暂存架</sys:String>
     <sys:String x:Key="S.Drop.Copied">已复制文件到剪贴板</sys:String>
     <sys:String x:Key="S.Drop.ZipFailed">打包失败</sys:String>

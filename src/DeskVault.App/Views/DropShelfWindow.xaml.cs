@@ -27,6 +27,11 @@ public partial class DropShelfWindow
         _vm = vm;
         DataContext = vm;
         InitializeComponent();
+        // Floats above browsers and the dashboard: the nearly opaque pop-up palette of the dashboard theme, not the
+        // translucent desktop glass of the boxes.
+        ThemeService.ApplyPopupPalette(this);
+        ThemeService.ThemeChanged += OnThemeChanged;
+        Closed += (_, _) => ThemeService.ThemeChanged -= OnThemeChanged;
         _autoHide.Tick += (_, _) =>
         {
             _autoHide.Stop();
@@ -80,6 +85,25 @@ public partial class DropShelfWindow
     {
         _autoHide.Stop();
         Hide();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ThemeService.ApplyPopupPalette(this);
+
+    /// <summary>Holding the empty part of the header moves the shelf (the tab switch and the buttons keep their clicks).</summary>
+    private void OnHeaderMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || e.ClickCount > 1) return;
+        e.Handled = true;
+        _autoHide.Stop();
+        try
+        {
+            DragMove();
+        }
+        catch (InvalidOperationException)
+        {
+            // The button was already released.
+        }
+        if (!_vm.IsPinned && !IsMouseOver) _autoHide.Start();
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e)

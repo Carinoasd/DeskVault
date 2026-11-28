@@ -16,8 +16,9 @@
             <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.22" />
         </Border.Effect>
         <DockPanel>
-            <!-- Header: [Files | Clipboard], pin, close -->
-            <Border DockPanel.Dock="Top" Background="{DynamicResource Glass.Title}" CornerRadius="9,9,0,0" Padding="8,7,6,7">
+            <!-- Header: [Files | Clipboard], pin, close; its empty part moves the shelf -->
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Glass.Title}" CornerRadius="9,9,0,0" Padding="8,7,6,7"
+                    MouseLeftButtonDown="OnHeaderMouseDown">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <ToggleButton x:Name="PinButton" Width="26" Height="24" Focusable="False" Cursor="Hand"
@@ -54,7 +55,7 @@
             <Grid>
                 <!-- ============================ Files ============================ -->
                 <DockPanel Visibility="{Binding IsClipboardTab, Converter={StaticResource InvBoolToVis}}">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource GlassSubText}" Margin="14,8,10,0">
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource GlassSubText}" Margin="14,12,10,4">
                         <Run Text="{Binding Count, Mode=OneWay}" /><Run Text=" " /><Run Text="{DynamicResource S.Drop.Items}" /><Run Text="  ·  " /><Run Text="{Binding TotalSizeText, Mode=OneWay}" />
                     </TextBlock>
 
@@ -107,6 +108,8 @@
                                     Visibility="{Binding HasItems, Converter={StaticResource InvBoolToVis}}">
                             <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="34" HorizontalAlignment="Center"
                                        Foreground="{DynamicResource Glass.SubText}" Opacity="0.6" />
+                            <TextBlock Text="{DynamicResource S.Drop.EmptyHint}" Style="{StaticResource GlassSubText}" Margin="0,12,0,0"
+                                       MaxWidth="210" TextWrapping="Wrap" TextAlignment="Center" />
                         </StackPanel>
                         <ScrollViewer Style="{StaticResource GlassScrollViewer}" Margin="6,6,6,0">
                             <ItemsControl ItemsSource="{Binding Items}">

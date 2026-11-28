@@ -46,6 +46,12 @@ public partial class ShelfBoxWindow
     private bool _menuOpen;
     private bool _selectionSyncPending;
 
+    /// <summary>Tile bounds measured once per drag hover; dropped on scroll, re-layout, list or tab changes.</summary>
+    private PixelRect[]? _tileCache;
+
+    /// <summary>A DragLeave that is not followed by a DragOver within this time was a real exit (or a cancelled drag).</summary>
+    private readonly DispatcherTimer _dragLeaveTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+
     public ShelfBoxWindow(ShelfBoxViewModel vm)
     {
         _vm = vm;
@@ -56,12 +62,17 @@ public partial class ShelfBoxWindow
             _tabHoverTimer.Stop();
             if (_hoverTab != null) _vm.SelectTab(_hoverTab);
         };
+        _dragLeaveTimer.Tick += (_, _) => EndDropHover();
         _selection.Changed += (_, _) => ApplySelectionFlags();
         _vm.Entries.CollectionChanged += OnEntriesChanged;
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ShelfBoxViewModel.IsListView)) ApplyViewMode();
+            // Anything that moves the tiles (filter, icon size, drill-down, cell width); the drop hint does not.
+            if (e.PropertyName != nameof(ShelfBoxViewModel.DropHint)) InvalidateTiles();
         };
+        ContentScroll.ScrollChanged += (_, _) => InvalidateTiles();
+        EntriesList.SizeChanged += (_, _) => InvalidateTiles();
         ApplyViewMode();
     }
 
@@ -100,6 +111,7 @@ public partial class ShelfBoxWindow
     {
         EntriesList.ItemTemplate = (DataTemplate)Resources[_vm.IsListView ? "ListEntryTemplate" : "GridEntryTemplate"];
         UpdateListTileWidth(ListAreaWidth());
+        InvalidateTiles();
     }
 
     private double ListAreaWidth() => ContentScroll.ViewportWidth > 0 ? ContentScroll.ViewportWidth : ContentScroll.ActualWidth;
@@ -374,6 +386,7 @@ public partial class ShelfBoxWindow
     /// <summary>After a refresh the selection keeps the entries that are still listed.</summary>
     private void OnEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        InvalidateTiles();
         if (_selectionSyncPending) return;
         _selectionSyncPending = true;
         Dispatcher.BeginInvoke(() =>
@@ -521,7 +534,8 @@ public partial class ShelfBoxWindow
 
         _dragActive = true;
         foreach (var e in entries) e.IsDragSource = true;
-        _ghost = new DragGhostWindow(lead.Icon, lead.Name, _vm.IconSize, entries.Count);
+        // One ghost window for the whole app, kept between drags: no window start-up when a drag begins.
+        _ghost = DragGhostWindow.Present(lead.Icon, lead.Name, _vm.IconSize, entries.Count);
         _ghost.ShowNearCursor();
         GiveFeedback += OnDragGiveFeedback;
         QueryContinueDrag += OnDragQueryContinue;
@@ -537,12 +551,12 @@ public partial class ShelfBoxWindow
         {
             GiveFeedback -= OnDragGiveFeedback;
             QueryContinueDrag -= OnDragQueryContinue;
-            _ghost?.Close();
+            _ghost?.Conceal();
             _ghost = null;
             foreach (var e in entries) e.IsDragSource = false;
             _dragActive = false;
             _plainDragCursor = false;
-            ClearDropFeedback();
+            EndDropHover();
             RearmAutoCollapse();
         }
     }
@@ -846,6 +860,23 @@ public partial class ShelfBoxWindow
 
     private static string FolderName(string folder) => Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } n ? n : folder;
 
+    /// <summary>
+    /// Tile bounds for a drag hover: measured once and then reused for every DragOver until the tiles move (scroll,
+    /// re-layout, list, filter or tab change), instead of transforming every tile twice per mouse move.
+    /// </summary>
+    private PixelRect[] Tiles()
+    {
+        if (_tileCache != null) return _tileCache;
+        var rects = TileRects();
+        // Only a finished layout of a shown box is kept: otherwise the next DragOver simply measures again.
+        if (Body.IsVisible && EntriesList.IsArrangeValid
+            && EntriesList.ItemContainerGenerator.Status == System.Windows.Controls.Primitives.GeneratorStatus.ContainersGenerated)
+            _tileCache = rects;
+        return rects;
+    }
+
+    private void InvalidateTiles() => _tileCache = null;
+
     /// <summary>Tile bounds relative to <see cref="DropLayer"/> in reading order (empty while containers are being rebuilt or filtered).</summary>
     private PixelRect[] TileRects()
     {
@@ -893,7 +924,7 @@ public partial class ShelfBoxWindow
         // 2. A folder, tool or Recycle Bin tile (its middle part; the edges mean "insert next to it").
         var point = e.GetPosition(DropLayer);
         var overEntries = Body.IsVisible && point.X >= 0 && point.Y >= 0 && point.X < DropLayer.ActualWidth && point.Y < DropLayer.ActualHeight;
-        var tiles = overEntries ? TileRects() : Array.Empty<PixelRect>();
+        var tiles = overEntries ? Tiles() : Array.Empty<PixelRect>();
         var tileIndex = InsertionMath.TileAt(tiles, point.X, point.Y);
         if (tileIndex >= 0 && files != null && InsertionMath.IsOnCenter(tiles[tileIndex], point.X, point.Y))
         {
@@ -943,6 +974,7 @@ public partial class ShelfBoxWindow
 
     private void OnBoxDragOver(object sender, DragEventArgs e)
     {
+        _dragLeaveTimer.Stop();
         AutoScroll(e);
         var plan = Evaluate(e);
         e.Effects = plan.Effects;
@@ -951,15 +983,32 @@ public partial class ShelfBoxWindow
     }
 
     /// <summary>
-    /// Also raised when the pointer moves between child elements; the DragEnter that follows in the same OLE
-    /// callback shows the feedback again before anything is rendered. A cancelled drag (Esc) only gets this one.
+    /// WPF also raises DragLeave (followed by DragEnter) whenever the pointer crosses from one child element to
+    /// another inside the box; clearing the feedback on each of them made the insertion line and the highlights
+    /// flicker. The feedback is cleared at once only when the pointer really left the box; otherwise it waits 30 ms
+    /// for the DragOver that follows (a cancelled drag never sends one, so its feedback still goes away).
     /// </summary>
-    private void OnBoxDragLeave(object sender, DragEventArgs e) => ClearDropFeedback();
+    private void OnBoxDragLeave(object sender, DragEventArgs e)
+    {
+        _dragLeaveTimer.Stop();
+        var (x, y) = Win32.DesktopLayerHelper.GetCursorPosition();
+        var b = CurrentPhysicalBounds();
+        if (x < b.Left || y < b.Top || x >= b.Right || y >= b.Bottom) EndDropHover();
+        else _dragLeaveTimer.Start();
+    }
+
+    /// <summary>The drag hover is over (left the box, dropped or cancelled): no feedback, tiles measured afresh next time.</summary>
+    private void EndDropHover()
+    {
+        _dragLeaveTimer.Stop();
+        ClearDropFeedback();
+        InvalidateTiles();
+    }
 
     private void OnBoxDrop(object sender, DragEventArgs e)
     {
         var plan = Evaluate(e);
-        ClearDropFeedback();
+        EndDropHover();
         e.Handled = true;
         e.Effects = Execute(plan, e);
     }
@@ -1013,7 +1062,8 @@ public partial class ShelfBoxWindow
     /// <summary>
     /// Puts stored references at a gap of the active tab: re-ordered in place when they come from this tab (shown
     /// immediately, then saved), otherwise moved here from their tab or box (copied with Ctrl). A selection keeps its
-    /// display order.
+    /// display order. The reload that the save triggers finds the tab already in the saved order and keeps every
+    /// tile (<see cref="ShelfBoxViewModel.Load"/> reconciles instead of rebuilding), so the drop is drawn once.
     /// </summary>
     private void PlaceStoredItems(IReadOnlyList<long> itemIds, long sourceTabId, int gap, bool copy)
     {
@@ -1070,7 +1120,7 @@ public partial class ShelfBoxWindow
     {
         var entries = SelectedEntries();
         if (entries.Count == 0) return null;
-        var ghost = new DragGhostWindow(entries[0].Icon, entries[0].Name, _vm.IconSize, entries.Count);
+        var ghost = DragGhostWindow.Present(entries[0].Icon, entries[0].Name, _vm.IconSize, entries.Count);
         ghost.Show();
         var b = CurrentPhysicalBounds();
         DesktopLayerHelperBridge.MoveTopmost(ghost, (int)(b.Right + 8), (int)(b.Y + 40));
@@ -1118,7 +1168,7 @@ public partial class ShelfBoxWindow
             FolderGlow.Height = DropLayer.ActualHeight;
         }
 
-        var tiles = plan.Kind == DropKind.Insert && plan.Insertion.AnchorIndex >= 0 ? TileRects() : Array.Empty<PixelRect>();
+        var tiles = plan.Kind == DropKind.Insert && plan.Insertion.AnchorIndex >= 0 ? Tiles() : Array.Empty<PixelRect>();
         if (plan.Insertion.AnchorIndex >= 0 && plan.Insertion.AnchorIndex < tiles.Length)
         {
             var anchor = tiles[plan.Insertion.AnchorIndex];

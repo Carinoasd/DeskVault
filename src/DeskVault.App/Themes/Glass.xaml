@@ -9,7 +9,6 @@
     <ctl:InverseBoolConverter x:Key="InvBool" />
     <ctl:CountToVisibilityConverter x:Key="CountToVis" />
     <ctl:CountToVisibilityConverter x:Key="InvCountToVis" Invert="True" />
-    <ctl:GrayscaleConverter x:Key="Grayscale" />
     <ctl:FileSizeConverter x:Key="FileSize" />
     <ctl:MultiplyConverter x:Key="Multiply" />
     <ctl:FractionWidthConverter x:Key="FractionWidth" />

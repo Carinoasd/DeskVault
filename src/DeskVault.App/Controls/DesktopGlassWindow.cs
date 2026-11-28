@@ -262,14 +262,51 @@ public abstract class DesktopGlassWindow : Window
 
     // ------------------------------------------------------------- drag & resize
 
+    // Measured once when a move or resize starts: the other windows (magnet edges), the monitors (work areas) and
+    // the DPI scale. Mouse moves then only read the cursor and do arithmetic, with no monitor or window queries.
+    private PixelRect[] _gestureOthers = Array.Empty<PixelRect>();
+    private IReadOnlyList<MonitorDescriptor> _gestureMonitors = Array.Empty<MonitorDescriptor>();
+    private double _gestureScale = 1;
+    private (int X, int Y) _lastGestureCursor;
+    private PixelRect _lastApplied;
+
+    private void BeginGesture()
+    {
+        _startCursor = DesktopLayerHelper.GetCursorPosition();
+        _lastGestureCursor = _startCursor;
+        _gestureOthers = OtherBounds?.Invoke().ToArray() ?? Array.Empty<PixelRect>();
+        _gestureMonitors = DesktopLayerHelper.GetMonitors();
+        _gestureScale = ScaleAt(_startBounds);
+        _lastApplied = default;
+    }
+
+    /// <summary>Work area of the monitor under the point, from the monitors measured when the gesture started.</summary>
+    private PixelRect GestureWorkArea(int x, int y)
+    {
+        MonitorDescriptor? nearest = null;
+        var best = double.MaxValue;
+        foreach (var m in _gestureMonitors)
+        {
+            var b = m.Bounds;
+            var dx = x < b.Left ? b.Left - x : x >= b.Right ? x - b.Right + 1 : 0;
+            var dy = y < b.Top ? b.Top - y : y >= b.Bottom ? y - b.Bottom + 1 : 0;
+            var distance = dx * dx + dy * dy;
+            if (distance >= best) continue;
+            best = distance;
+            nearest = m;
+            if (distance == 0) break;
+        }
+        return nearest?.WorkArea ?? WorkAreaAt(x, y);
+    }
+
     /// <summary>Starts moving the window (call from the title bar's MouseLeftButtonDown).</summary>
     public void BeginMove(MouseButtonEventArgs e)
     {
         if (IsLayoutLocked || e.ClickCount > 1) return;
         _dragging = true;
         _resizeEdges = ResizeEdges.None;
-        _startCursor = DesktopLayerHelper.GetCursorPosition();
         _startBounds = VisibleBounds();
+        BeginGesture();
         CaptureMouse();
         e.Handled = true;
     }
@@ -279,8 +316,8 @@ public abstract class DesktopGlassWindow : Window
         if (IsLayoutLocked || (_collapsed && !_hoverExpanded)) return;
         _resizeEdges = edges;
         _dragging = false;
-        _startCursor = DesktopLayerHelper.GetCursorPosition();
         _startBounds = _expandedBounds;
+        BeginGesture();
         CaptureMouse();
         e.Handled = true;
     }
@@ -290,17 +327,18 @@ public abstract class DesktopGlassWindow : Window
         base.OnMouseMove(e);
         if (!IsMouseCaptured || (!_dragging && _resizeEdges == ResizeEdges.None)) return;
         var (cx, cy) = DesktopLayerHelper.GetCursorPosition();
+        if ((cx, cy) == _lastGestureCursor) return;
+        _lastGestureCursor = (cx, cy);
         var dx = cx - _startCursor.X;
         var dy = cy - _startCursor.Y;
-        var others = OtherBounds?.Invoke() ?? Array.Empty<PixelRect>();
-        var work = WorkAreaAt(cx, cy);
-        var scale = ScaleAt(_startBounds);
+        var work = GestureWorkArea(cx, cy);
+        PixelRect target;
         if (_dragging)
         {
             var proposed = _startBounds with { X = _startBounds.X + dx, Y = _startBounds.Y + dy };
-            var snapped = SnapCalculator.SnapMove(proposed, others, work, GridSnap, scale);
+            var snapped = SnapCalculator.SnapMove(proposed, _gestureOthers, work, GridSnap, _gestureScale);
             _expandedBounds = _expandedBounds with { X = snapped.X, Y = snapped.Y };
-            DesktopLayerHelper.SetWindowBounds(_hwnd, VisibleBounds());
+            target = VisibleBounds();
         }
         else
         {
@@ -312,13 +350,16 @@ public abstract class DesktopGlassWindow : Window
             if (_resizeEdges.HasFlag(ResizeEdges.Right)) r += dx;
             if (_resizeEdges.HasFlag(ResizeEdges.Top)) t += dy;
             if (_resizeEdges.HasFlag(ResizeEdges.Bottom)) b += dy;
-            var snapped = SnapCalculator.SnapEdges(new PixelRect(l, t, r - l, b - t),
+            target = SnapCalculator.SnapEdges(new PixelRect(l, t, r - l, b - t),
                 _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
                 _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom),
-                others, work, GridSnap, scale, minWidth: 180, minHeight: 120);
-            _expandedBounds = snapped;
-            DesktopLayerHelper.SetWindowBounds(_hwnd, snapped);
+                _gestureOthers, work, GridSnap, _gestureScale, minWidth: 180, minHeight: 120);
+            _expandedBounds = target;
         }
+        // The grid and the magnet often hold the window still while the pointer moves: no redundant SetWindowPos.
+        if (target == _lastApplied) return;
+        _lastApplied = target;
+        DesktopLayerHelper.SetWindowBounds(_hwnd, target);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

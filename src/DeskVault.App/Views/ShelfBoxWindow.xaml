@@ -34,13 +34,7 @@
                     <Grid HorizontalAlignment="Center"
                           Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                           Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
-                        <Image x:Name="IconImage" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
-                        <Image x:Name="GrayImage" Source="{Binding Icon, Converter={StaticResource Grayscale}}" Opacity="0.4"
-                               Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality">
-                            <Image.OpacityMask>
-                                <ImageBrush ImageSource="{Binding Icon}" />
-                            </Image.OpacityMask>
-                        </Image>
+                        <Image x:Name="IconImage" Source="{Binding DisplayIcon}" RenderOptions.BitmapScalingMode="HighQuality" />
                         <Border x:Name="ShieldBadge" Width="15" Height="15" CornerRadius="8" Background="#FFF7F7F7" BorderBrush="#33000000"
                                 BorderThickness="0.5" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-3"
                                 Visibility="{Binding RunAsAdmin, Converter={StaticResource BoolToVis}}">
@@ -75,8 +69,7 @@
                     <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Glass.Accent}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsOffline}" Value="True">
-                    <Setter TargetName="IconImage" Property="Visibility" Value="Collapsed" />
-                    <Setter TargetName="GrayImage" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="IconImage" Property="Opacity" Value="0.45" />
                     <Setter TargetName="NameText" Property="Opacity" Value="0.55" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsDragSource}" Value="True">
@@ -93,13 +86,7 @@
                     MouseDown="OnEntryMiddleDown" MouseRightButtonUp="OnEntryRightClick" MouseEnter="OnEntryMouseEnter" MouseLeave="OnEntryMouseLeave">
                 <DockPanel>
                     <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,7,0" VerticalAlignment="Center">
-                        <Image x:Name="IconImage" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
-                        <Image x:Name="GrayImage" Source="{Binding Icon, Converter={StaticResource Grayscale}}" Opacity="0.4"
-                               Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality">
-                            <Image.OpacityMask>
-                                <ImageBrush ImageSource="{Binding Icon}" />
-                            </Image.OpacityMask>
-                        </Image>
+                        <Image x:Name="IconImage" Source="{Binding DisplayIcon}" RenderOptions.BitmapScalingMode="HighQuality" />
                         <Border Width="10" Height="10" CornerRadius="5" Background="#FFF7F7F7" BorderBrush="#33000000" BorderThickness="0.5"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-2"
                                 Visibility="{Binding RunAsAdmin, Converter={StaticResource BoolToVis}}">
@@ -124,8 +111,7 @@
                     <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Glass.Accent}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsOffline}" Value="True">
-                    <Setter TargetName="IconImage" Property="Visibility" Value="Collapsed" />
-                    <Setter TargetName="GrayImage" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="IconImage" Property="Opacity" Value="0.45" />
                     <Setter TargetName="NameText" Property="Opacity" Value="0.55" />
                     <Setter TargetName="NameText" Property="TextDecorations" Value="Strikethrough" />
                 </DataTrigger>

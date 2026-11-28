@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using DeskVault.App.Controls;
 using DeskVault.App.Services;
 using DeskVault.Core.Engine;
 using DeskVault.Core.Infrastructure;
@@ -13,6 +14,9 @@ namespace DeskVault.App.ViewModels;
 
 public sealed partial class ShelfEntryViewModel : ObservableObject
 {
+    /// <summary>What the tile shows of its reference (the stored item is edited in place, so it is kept apart).</summary>
+    private readonly (string Path, string? Alias, bool Admin, string? Opener, bool OpenerAdmin) _shown;
+
     public ShelfEntryViewModel(string path, ShelfItem? item)
     {
         Path = path;
@@ -22,7 +26,20 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
         IsDirectory = !IsVirtual && Directory.Exists(path);
         IsOffline = !IsVirtual && !IsDirectory && !File.Exists(path);
         RunAsAdmin = item?.RunAsAdmin ?? false;
+        _shown = Shown(path, item);
     }
+
+    private static (string, string?, bool, string?, bool) Shown(string path, ShelfItem? item) =>
+        (path, item?.Alias, item?.RunAsAdmin ?? false, item?.CustomOpener, item?.CustomOpenerAsAdmin ?? false);
+
+    /// <summary>True when the stored <paramref name="item"/> would draw exactly this tile (no file access).</summary>
+    internal bool LooksLike(ShelfItem item) => Item?.Id == item.Id && _shown == Shown(item.Path, item);
+
+    /// <summary>True when a fresh folder listing shows the same file or folder.</summary>
+    internal bool LooksLike(ShelfEntryViewModel listed) => Item == null && listed.Item == null && Path == listed.Path && IsDirectory == listed.IsDirectory;
+
+    /// <summary>Takes the freshly stored copy of the reference (its tab and position may differ) without touching the tile.</summary>
+    internal void Rebind(ShelfItem item) => Item = item;
 
     /// <summary>A built-in shell item (Recycle Bin, This PC): never a file.</summary>
     public bool IsVirtual { get; }
@@ -35,7 +52,7 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
     public string Path { get; }
 
     /// <summary>The stored reference (null for entries listed from a folder portal or drill-down).</summary>
-    public ShelfItem? Item { get; }
+    public ShelfItem? Item { get; private set; }
 
     public bool IsStored => Item != null;
 
@@ -58,7 +75,19 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
 
     public string ToolTipText => IsVirtual ? Name : IsOffline ? Loc.T("S.Shelf.Offline") + "\n" + Path : Path;
 
-    partial void OnIsOfflineChanged(bool value) => OnPropertyChanged(nameof(ToolTipText));
+    /// <summary>
+    /// The icon as drawn: the grey version only while the entry is offline, made once per icon when it is first
+    /// needed. Every other tile is a single plain image (no converter, no opacity mask).
+    /// </summary>
+    public ImageSource? DisplayIcon => IsOffline ? IconEffects.Grayscale(Icon) : Icon;
+
+    partial void OnIconChanged(ImageSource? value) => OnPropertyChanged(nameof(DisplayIcon));
+
+    partial void OnIsOfflineChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ToolTipText));
+        OnPropertyChanged(nameof(DisplayIcon));
+    }
 }
 
 public sealed partial class ShelfTabViewModel : ObservableObject
@@ -151,7 +180,12 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
     /// <summary>Folder whose contents are listed (portal root or drilled folder); null for virtual tabs.</summary>
     public string? CurrentFolder => DrillPath ?? (IsPortal ? Box.PortalPath : null);
 
-    partial void OnIconSizeChanged(double value) => OnPropertyChanged(nameof(TileWidth));
+    partial void OnIconSizeChanged(double value)
+    {
+        OnPropertyChanged(nameof(TileWidth));
+        // Icons are loaded for one size: tiles kept from other tabs would show them blurred.
+        _visitedTabs.Clear();
+    }
 
     partial void OnDrillPathChanged(string? value)
     {
@@ -163,10 +197,12 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Reloads tabs and entries from storage (keeps the drill-down when it still exists). Unchanged tabs and
-    /// items are kept as they are, so a drop that was already shown in place does not flicker.
+    /// tiles are kept exactly as they are and nothing is announced for values that did not change, so the reload
+    /// that follows every save (a drop already shown in place, a rename, a new desktop file) redraws only what changed.
     /// </summary>
     public void Load(ShelfBox box)
     {
+        var before = (IsPortal, ShowTabs, CurrentFolder, TitleUnread);
         Box = box;
         Name = box.Name;
         IconSize = AppHost.Current.Settings.IconSize;
@@ -186,20 +222,17 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         {
             Tabs.Clear();
             foreach (var t in tabs) Tabs.Add(new ShelfTabViewModel(t) { Name = t.Name, Unread = t.UnreadCount });
+            foreach (var gone in _visitedTabs.Keys.Where(id => tabs.All(t => t.Id != id)).ToList()) _visitedTabs.Remove(gone);
         }
         ActiveTab = Tabs.FirstOrDefault(t => t.Id == box.ActiveTabId) ?? Tabs.FirstOrDefault();
         foreach (var t in Tabs) t.IsActive = t == ActiveTab;
         if (DrillPath != null && !Directory.Exists(DrillPath)) DrillPath = null;
-        OnPropertyChanged(nameof(IsPortal));
-        OnPropertyChanged(nameof(ShowTabs));
-        OnPropertyChanged(nameof(CurrentFolder));
-        OnPropertyChanged(nameof(TitleUnread));
+        if (before.IsPortal != IsPortal) OnPropertyChanged(nameof(IsPortal));
+        if (before.ShowTabs != ShowTabs) OnPropertyChanged(nameof(ShowTabs));
+        if (!string.Equals(before.CurrentFolder, CurrentFolder, StringComparison.Ordinal)) OnPropertyChanged(nameof(CurrentFolder));
+        if (before.TitleUnread != TitleUnread) OnPropertyChanged(nameof(TitleUnread));
         RefreshEntries(force: false);
     }
-
-    private static bool SameItem(ShelfItem? a, ShelfItem b) =>
-        a != null && a.Id == b.Id && a.Path == b.Path && a.Alias == b.Alias && a.RunAsAdmin == b.RunAsAdmin
-        && a.CustomOpener == b.CustomOpener && a.CustomOpenerAsAdmin == b.CustomOpenerAsAdmin;
 
     public void SelectTab(ShelfTabViewModel tab)
     {
@@ -251,23 +284,42 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         DrillInto(folder);
     }
 
-    /// <param name="force">False: a virtual tab whose stored items are unchanged (same order) is left as it is.</param>
+    /// <summary>The tab or folder <see cref="Entries"/> currently lists ("t:&lt;id&gt;", "f:&lt;path&gt;").</summary>
+    private string? _listed;
+
+    /// <summary>The tab <see cref="Entries"/> currently lists (null for a folder view).</summary>
+    private long? _listedTab;
+
+    /// <summary>
+    /// Tiles of tabs opened earlier, reused when the tab is opened again: no file checks for unchanged references and
+    /// the icons are there at once. Dropped when the icon size changes.
+    /// </summary>
+    private readonly Dictionary<long, List<ShelfEntryViewModel>> _visitedTabs = new();
+
+    private string? ViewKey(string? folder) => folder != null ? "f:" + folder : ActiveTab != null ? "t:" + ActiveTab.Id : null;
+
+    /// <param name="force">
+    /// False: when the same tab or folder is still on screen, only what changed is updated (see <see cref="Reconcile"/>);
+    /// true: the list is rebuilt (another tab or folder was opened, or the icon size changed).
+    /// </param>
     public void RefreshEntries(bool force = true)
     {
         var size = (int)Math.Round(IconSize * 1.5);
         var folder = CurrentFolder;
-        List<ShelfItem>? items = null;
-        if (folder == null && ActiveTab != null)
+        var key = ViewKey(folder);
+        var items = folder == null && ActiveTab != null ? AppHost.Current.Repository.GetItems(ActiveTab.Id) : null;
+        if (!force && key != null && key == _listed)
         {
-            items = AppHost.Current.Repository.GetItems(ActiveTab.Id);
-            if (!force && _folderWatcher == null && Entries.Count == items.Count && Entries.Zip(items).All(p => SameItem(p.First.Item, p.Second)))
-            {
-                UpdateBreadcrumb();
-                return;
-            }
+            var next = items != null ? ReuseFor(items, Entries) : ReuseFor(ListFolder(folder!).ToList());
+            if (Reconcile(next, size)) ApplyFilter();
+            UpdateBreadcrumb();
+            return;
         }
+        if (_listedTab is { } leaving && key != _listed) _visitedTabs[leaving] = Entries.ToList();
         Entries.Clear();
         StopWatcher();
+        _listed = key;
+        _listedTab = items != null ? ActiveTab!.Id : null;
         IEnumerable<ShelfEntryViewModel> entries;
         if (folder != null)
         {
@@ -276,21 +328,68 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         }
         else if (items != null)
         {
-            entries = items.Select(i => new ShelfEntryViewModel(i.Path, i));
+            entries = _visitedTabs.Remove(ActiveTab!.Id, out var kept)
+                ? ReuseFor(items, kept)
+                : items.Select(i => new ShelfEntryViewModel(i.Path, i));
         }
         else
         {
-            entries = Array.Empty<ShelfEntryViewModel>();
+            entries = Enumerable.Empty<ShelfEntryViewModel>();
         }
         foreach (var e in entries)
         {
             Entries.Add(e);
+            if (e.Icon != null) continue;
             var entry = e;
             AppHost.Current.Icons.Request(e.Path, size, img => entry.Icon = img);
         }
         UpdateBreadcrumb();
         ApplyFilter();
     }
+
+    /// <summary>
+    /// The tiles for the stored items of a tab: an unchanged reference keeps its tile from <paramref name="shown"/>
+    /// (only the stored copy is swapped in); only new or edited references get a new tile, so unchanged ones cost no
+    /// file access at all.
+    /// </summary>
+    private static List<ShelfEntryViewModel> ReuseFor(IReadOnlyList<ShelfItem> items, IEnumerable<ShelfEntryViewModel> shown)
+    {
+        var current = new Dictionary<long, ShelfEntryViewModel>();
+        foreach (var e in shown)
+            if (e.Item != null) current.TryAdd(e.Item.Id, e);
+        var next = new List<ShelfEntryViewModel>(items.Count);
+        foreach (var item in items)
+        {
+            if (current.TryGetValue(item.Id, out var e) && e.LooksLike(item))
+            {
+                e.Rebind(item);
+                next.Add(e);
+                continue;
+            }
+            var fresh = new ShelfEntryViewModel(item.Path, item);
+            // Same file with a new name or badge: the new tile starts with the icon already on screen.
+            if (e != null && string.Equals(e.Path, item.Path, StringComparison.OrdinalIgnoreCase)) fresh.Icon = e.Icon;
+            next.Add(fresh);
+        }
+        return next;
+    }
+
+    /// <summary>The tiles for a fresh listing of the folder on screen: files and folders still there keep their tile.</summary>
+    private List<ShelfEntryViewModel> ReuseFor(IReadOnlyList<ShelfEntryViewModel> listed)
+    {
+        var current = new Dictionary<string, ShelfEntryViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in Entries) current.TryAdd(e.Path, e);
+        return listed.Select(l => current.TryGetValue(l.Path, out var e) && e.LooksLike(l) ? e : l).ToList();
+    }
+
+    /// <summary>
+    /// Brings <see cref="Entries"/> to <paramref name="next"/> touching only what changed: kept tiles stay (with their
+    /// icon, selection and container), new ones are inserted, gone ones removed, moved ones moved. A drop that already
+    /// re-ordered the tab on screen therefore finds nothing to do.
+    /// </summary>
+    /// <returns>True when the list changed.</returns>
+    private bool Reconcile(IReadOnlyList<ShelfEntryViewModel> next, int size) =>
+        ListSync.Apply(Entries, next, e => AppHost.Current.Icons.Request(e.Path, size, img => e.Icon = img));
 
     private static IEnumerable<ShelfEntryViewModel> ListFolder(string folder)
     {
@@ -308,30 +407,37 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         return dirs.Concat(files).Select(p => new ShelfEntryViewModel(p, null));
     }
 
+    /// <summary>Rebuilds the breadcrumb only when its segments change (a reload of the same view leaves it alone).</summary>
     private void UpdateBreadcrumb()
     {
-        Breadcrumb.Clear();
-        if (DrillPath == null) return;
-        Breadcrumb.Add(new BreadcrumbSegment(IsPortal ? Name : ActiveTab?.Name ?? Name, ""));
-        // Segments below the portal root, or from the drilled shelf folder downwards.
-        var stopAt = IsPortal ? Box.PortalPath?.TrimEnd('\\') : System.IO.Path.GetDirectoryName(_drillRoot?.TrimEnd('\\') ?? "")?.TrimEnd('\\');
-        var chain = new List<string>();
-        var current = DrillPath.TrimEnd('\\');
-        var guard = 0;
-        while (!string.IsNullOrEmpty(current) && !string.Equals(current, stopAt, StringComparison.OrdinalIgnoreCase) && guard++ < 64)
+        var segments = new List<BreadcrumbSegment>();
+        if (DrillPath != null)
         {
-            chain.Insert(0, current);
-            current = System.IO.Path.GetDirectoryName(current)?.TrimEnd('\\') ?? "";
+            segments.Add(new BreadcrumbSegment(IsPortal ? Name : ActiveTab?.Name ?? Name, ""));
+            // Segments below the portal root, or from the drilled shelf folder downwards.
+            var stopAt = IsPortal ? Box.PortalPath?.TrimEnd('\\') : System.IO.Path.GetDirectoryName(_drillRoot?.TrimEnd('\\') ?? "")?.TrimEnd('\\');
+            var chain = new List<string>();
+            var current = DrillPath.TrimEnd('\\');
+            var guard = 0;
+            while (!string.IsNullOrEmpty(current) && !string.Equals(current, stopAt, StringComparison.OrdinalIgnoreCase) && guard++ < 64)
+            {
+                chain.Insert(0, current);
+                current = System.IO.Path.GetDirectoryName(current)?.TrimEnd('\\') ?? "";
+            }
+            segments.AddRange(chain.Select(p => new BreadcrumbSegment(System.IO.Path.GetFileName(p), p)));
         }
-        foreach (var p in chain) Breadcrumb.Add(new BreadcrumbSegment(System.IO.Path.GetFileName(p), p));
+        if (Breadcrumb.SequenceEqual(segments)) return;
+        Breadcrumb.Clear();
+        foreach (var s in segments) Breadcrumb.Add(s);
     }
 
     private void StartWatcher(string folder)
     {
         try
         {
+            // A change inside the listed folder only adds or removes the tiles concerned.
             _folderDebouncer = new Debouncer(TimeSpan.FromMilliseconds(400), () =>
-                System.Windows.Application.Current?.Dispatcher.BeginInvoke(RefreshEntries));
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => RefreshEntries(force: false)));
             _folderWatcher = new FileSystemWatcher(folder)
             {
                 IncludeSubdirectories = false,

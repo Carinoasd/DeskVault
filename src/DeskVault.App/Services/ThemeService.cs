@@ -107,7 +107,32 @@ public static class ThemeService
         Set("DV.Warning", "#D35400", "#FFB066");
         Set("DV.Success", "#0F7B0F", "#6CCB5F");
         Set("DV.Track", "#E5E7EB", "#3A3D45");
+
+        // Pop-ups that float above other programs (drop shelf, clipboard, drag ghost): about 96 % opaque with a clear
+        // outline, following the dashboard theme instead of the desktop glass, whose opacity can go down to 30 %.
+        Set("Popup.Background", "#F4F7F8FA", "#F420232A");
+        Set("Popup.Border", "#FFC9CED6", "#FF4A505C");
+        Set("Popup.Title", "#0F002040", "#14FFFFFF");
+        Set("Popup.Text", "#1B1B1F", "#F2F3F5");
+        Set("Popup.SubText", "#5F6672", "#AEB4BF");
+        Set("Popup.Hover", "#1A005FB8", "#24FFFFFF");
+        Set("Popup.Selected", "#2E005FB8", "#3AFFFFFF");
+        Set("Popup.Accent", "#005FB8", "#1B75D0");
+        Set("Popup.Input", "#FFFFFFFF", "#FF2B2F38");
         ThemeChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    private static readonly string[] PopupKeys = { "Background", "Border", "Title", "Text", "SubText", "Hover", "Selected", "Accent", "Input" };
+
+    /// <summary>
+    /// Gives a floating pop-up the pop-up palette: inside <paramref name="root"/> every "Glass.*" brush resolves to the
+    /// matching "Popup.*" brush of the current dashboard theme. Call again after <see cref="ThemeChanged"/>.
+    /// </summary>
+    public static void ApplyPopupPalette(FrameworkElement root)
+    {
+        var app = Application.Current.Resources;
+        foreach (var key in PopupKeys)
+            if (app["Popup." + key] is Brush brush) root.Resources["Glass." + key] = brush;
     }
 
     public static bool IsSystemDark()

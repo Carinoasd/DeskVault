@@ -413,6 +413,89 @@ public class SourceAuditTests
         Assert.Contains("if (skip != ClipSkipReason.None) return", text);
     }
 
+    /// <summary>Text of the method whose declaration contains <paramref name="signature"/> (up to its closing brace).</summary>
+    private static string MethodBody(string text, string signature)
+    {
+        text = text.Replace("\r\n", "\n");
+        var start = text.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature + " is missing");
+        var end = text.IndexOf("\n    }\n", start, StringComparison.Ordinal);
+        return text[start..end];
+    }
+
+    /// <summary>
+    /// Shelf smoothness: plain tiles are a single image (no grey converter or opacity mask per tile), drag hovers reuse
+    /// measured tile bounds and wait out the false DragLeave between child elements, the drag ghost is one reused
+    /// window without a blur effect, and moving or resizing a box does no monitor or window query per mouse move.
+    /// </summary>
+    [Fact]
+    public void ShelfBoxes_StaySmooth_WhileDrawingDraggingAndMoving()
+    {
+        var views = Path.Combine(AppDir, "Views");
+        var xaml = File.ReadAllText(Path.Combine(views, "ShelfBoxWindow.xaml"));
+        Assert.DoesNotContain("Grayscale", xaml);
+        Assert.DoesNotContain("OpacityMask", xaml);
+        Assert.Equal(2, Regex.Matches(xaml, @"<Image x:Name=""IconImage"" Source=""\{Binding DisplayIcon\}""").Count);
+
+        var box = File.ReadAllText(Path.Combine(views, "ShelfBoxWindow.xaml.cs"));
+        var dragOver = MethodBody(box, "private void OnBoxDragOver(");
+        Assert.DoesNotContain("TileRects()", dragOver);
+        Assert.DoesNotContain("TileRects()", MethodBody(box, "private DropPlan Evaluate("));
+        Assert.DoesNotContain("TileRects()", MethodBody(box, "private void ShowDropFeedback("));
+        Assert.Contains("_dragLeaveTimer.Start()", MethodBody(box, "private void OnBoxDragLeave("));
+        Assert.Contains("DragGhostWindow.Present(", box);
+
+        var ghost = File.ReadAllText(Path.Combine(AppDir, "Controls", "DragGhostWindow.cs"));
+        Assert.DoesNotContain("DropShadowEffect", ghost);
+        Assert.Contains("private DragGhostWindow()", ghost);
+        Assert.Contains("if (cursor == _lastCursor) return;", ghost);
+
+        var move = MethodBody(File.ReadAllText(Path.Combine(AppDir, "Controls", "DesktopGlassWindow.cs")), "protected override void OnMouseMove(");
+        foreach (var call in new[] { "MonitorFromPhysicalPoint", "WorkAreaAt(", "ScaleAt(", "OtherBounds", "GetWindowBounds", "GetMonitors" })
+            Assert.DoesNotContain(call, move);
+    }
+
+    /// <summary>
+    /// The drop shelf floats above other programs: it uses the nearly opaque pop-up palette (94–96 %, following the
+    /// dashboard theme, readable text), never the translucent desktop glass of the boxes.
+    /// </summary>
+    [Fact]
+    public void DropShelf_UsesTheOpaquePopupPalette()
+    {
+        var theme = File.ReadAllText(Path.Combine(AppDir, "Services", "ThemeService.cs"));
+        var m = Regex.Match(theme, @"Set\(""Popup\.Background"", ""#([0-9A-F]{2})([0-9A-F]{6})"", ""#([0-9A-F]{2})([0-9A-F]{6})""\)");
+        Assert.True(m.Success);
+        foreach (var alpha in new[] { m.Groups[1].Value, m.Groups[3].Value })
+        {
+            var opacity = Convert.ToInt32(alpha, 16) / 255.0;
+            Assert.InRange(opacity, 0.94, 0.965);
+        }
+        static double Luminance(string rgb)
+        {
+            double Channel(int i)
+            {
+                var c = Convert.ToInt32(rgb.Substring(i * 2, 2), 16) / 255.0;
+                return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Channel(0) + 0.7152 * Channel(1) + 0.0722 * Channel(2);
+        }
+        var text = Regex.Match(theme, @"Set\(""Popup\.Text"", ""#([0-9A-F]{6})"", ""#([0-9A-F]{6})""\)");
+        Assert.True(text.Success);
+        foreach (var (fg, bg) in new[] { (text.Groups[1].Value, m.Groups[2].Value), (text.Groups[2].Value, m.Groups[4].Value) })
+        {
+            var (hi, lo) = (Math.Max(Luminance(fg), Luminance(bg)), Math.Min(Luminance(fg), Luminance(bg)));
+            Assert.True((hi + 0.05) / (lo + 0.05) >= 7, $"#{fg} on #{bg}");
+        }
+
+        var shelf = File.ReadAllText(Path.Combine(AppDir, "Views", "DropShelfWindow.xaml.cs"));
+        Assert.Contains("ThemeService.ApplyPopupPalette(this);", shelf);
+        Assert.Contains("ThemeService.ThemeChanged += OnThemeChanged;", shelf);
+        Assert.Contains("DragMove();", MethodBody(shelf, "private void OnHeaderMouseDown("));
+        var shelfXaml = File.ReadAllText(Path.Combine(AppDir, "Views", "DropShelfWindow.xaml"));
+        Assert.Contains("MouseLeftButtonDown=\"OnHeaderMouseDown\"", shelfXaml);
+        Assert.Contains("{DynamicResource S.Drop.EmptyHint}", shelfXaml);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct NaturalRecycleBinInfo { public int CbSize; public long Size; public long Items; }
 
