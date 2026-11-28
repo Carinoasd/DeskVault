@@ -1,0 +1,130 @@
+<ui:FluentWindow x:Class="DeskVault.App.Views.OnboardingWizard"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:ctl="clr-namespace:DeskVault.App.Controls"
+                 xmlns:vm="clr-namespace:DeskVault.App.ViewModels"
+                 xmlns:views="clr-namespace:DeskVault.App.Views"
+                 xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core"
+                 Title="{DynamicResource S.Onb.Title}" Width="860" Height="660" MinWidth="760" MinHeight="580"
+                 WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True" WindowBackdropType="None"
+                 Background="{DynamicResource DV.WindowBackground}" FontFamily="{DynamicResource DV.FontFamily}"
+                 Icon="/DeskVault;component/Assets/DeskVault.ico">
+    <DockPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Title="{DynamicResource S.Onb.Title}" ShowMinimize="False" ShowMaximize="False" Height="36">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="/DeskVault;component/Assets/DeskVault.png" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!-- Footer -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="32,0,32,24">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ui:Button Content="{DynamicResource S.Onb.Back}" Command="{Binding BackCommand}" Margin="0,0,8,0" MinWidth="96"
+                           Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Appearance="Primary" Content="{DynamicResource S.Onb.Next}" Command="{Binding NextCommand}" MinWidth="120"
+                           Visibility="{Binding IsLastStep, Converter={StaticResource InvBoolToVis}}" />
+                <ui:Button Appearance="Primary" Content="{DynamicResource S.Onb.Start}" Click="OnFinish" MinWidth="140"
+                           Visibility="{Binding IsLastStep, Converter={StaticResource BoolToVis}}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="Rocket24" /></ui:Button.Icon>
+                </ui:Button>
+            </StackPanel>
+            <ui:Button Content="{DynamicResource S.Onb.Skip}" Appearance="Transparent" Click="OnSkip" />
+        </DockPanel>
+
+        <StackPanel DockPanel.Dock="Top" Margin="32,8,32,16">
+            <!-- Step indicator -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                <Border x:Name="Dot1" Width="28" Height="6" CornerRadius="3" Margin="0,0,6,0" Background="{DynamicResource DV.Accent}" />
+                <Border x:Name="Dot2" Width="28" Height="6" CornerRadius="3" Margin="0,0,6,0" Background="{DynamicResource DV.Track}" />
+                <Border x:Name="Dot3" Width="28" Height="6" CornerRadius="3" Background="{DynamicResource DV.Track}" />
+            </StackPanel>
+            <Grid>
+                <StackPanel Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{DynamicResource S.Onb.Step1}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource DV.TextPrimary}" />
+                    <TextBlock Text="{DynamicResource S.Onb.Step1.Sub}" Style="{StaticResource DV.Body}" Margin="0,8,0,0" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{DynamicResource S.Onb.Step2}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource DV.TextPrimary}" />
+                    <TextBlock Text="{DynamicResource S.Onb.Step2.Sub}" Style="{StaticResource DV.Body}" Margin="0,8,0,0" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{DynamicResource S.Onb.Step3}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource DV.TextPrimary}" />
+                    <TextBlock Text="{DynamicResource S.Onb.Step3.Sub}" Style="{StaticResource DV.Body}" Margin="0,8,0,0" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <Grid Margin="32,0,32,16">
+            <!-- Step 1: archive location -->
+            <StackPanel Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
+                <ItemsControl ItemsSource="{Binding Drives}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:DriveOption}">
+                            <ctl:SelectorCard Title="{Binding Label}" Description="{Binding FreeText}" GroupName="Drive" IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                              Command="{Binding DataContext.SelectDriveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                              CommandParameter="{Binding}">
+                                <ctl:SelectorCard.Preview>
+                                    <StackPanel Width="150">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource DV.Tag}" Margin="0"
+                                                    Visibility="{Binding IsRecommended, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{DynamicResource S.Onb.Recommended}" FontSize="11" Foreground="{DynamicResource DV.Accent}" />
+                                            </Border>
+                                            <ui:SymbolIcon Symbol="Storage24" FontSize="30" Foreground="{DynamicResource DV.Accent}" HorizontalAlignment="Left" />
+                                        </DockPanel>
+                                        <Grid Height="6">
+                                            <Border CornerRadius="3" Background="{DynamicResource DV.CardBackground}" />
+                                            <Border CornerRadius="3" Background="{DynamicResource DV.Accent}" HorizontalAlignment="Left">
+                                                <Border.Width>
+                                                    <MultiBinding Converter="{StaticResource FractionWidth}">
+                                                        <Binding Path="UsedFraction" />
+                                                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}" />
+                                                    </MultiBinding>
+                                                </Border.Width>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </ctl:SelectorCard.Preview>
+                            </ctl:SelectorCard>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ui:CardControl Margin="0,8,0,0">
+                    <ui:CardControl.Icon><ui:SymbolIcon Symbol="Archive24" /></ui:CardControl.Icon>
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource S.Tidy.ArchiveRoot}" Style="{StaticResource DV.Body}" />
+                            <TextBlock Text="{Binding ArchiveRoot}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:Button Content="{DynamicResource S.Common.Browse}" Command="{Binding BrowseArchiveCommand}" />
+                </ui:CardControl>
+            </StackPanel>
+
+            <!-- Step 2: smart shelves -->
+            <DockPanel Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}">
+                <CheckBox DockPanel.Dock="Bottom" Content="{DynamicResource S.Onb.CreateNote}" IsChecked="{Binding CreateNote}" Margin="0,10,0,0" />
+                <views:CategorizeView DataContext="{Binding Categorize}" />
+            </DockPanel>
+
+            <!-- Step 3: run mode -->
+            <WrapPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}" VerticalAlignment="Top">
+                <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Suggest}" Description="{DynamicResource S.Tidy.Mode.Suggest.Desc}"
+                                  Preview="{StaticResource WF.Tidy.Suggest}"
+                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Suggest}}" />
+                <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Auto}" Description="{DynamicResource S.Tidy.Mode.Auto.Desc}"
+                                  Preview="{StaticResource WF.Tidy.Auto}"
+                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Auto}}" />
+                <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Manual}" Description="{DynamicResource S.Tidy.Mode.Manual.Desc}"
+                                  Preview="{StaticResource WF.Tidy.Manual}"
+                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Manual}}" />
+            </WrapPanel>
+        </Grid>
+    </DockPanel>
+</ui:FluentWindow>

@@ -23,7 +23,15 @@ public static class DataPaths
     public static string DatabasePath => Path.Combine(AppDataDir, "deskvault.db");
     public static string LogsDir => Ensure(Path.Combine(AppDataDir, "logs"));
     public static string IconCacheDir => Ensure(Path.Combine(AppDataDir, "iconcache"));
-    public static string TempDir => Ensure(Path.Combine(Path.GetTempPath(), "DeskVault"));
+    /// <summary>Scratch space for temporary zips; lives inside DESKVAULT_HOME when sandboxed.</summary>
+    public static string TempDir
+    {
+        get
+        {
+            var home = Environment.GetEnvironmentVariable("DESKVAULT_HOME");
+            return Ensure(!string.IsNullOrWhiteSpace(home) ? Path.Combine(home!, "temp") : Path.Combine(Path.GetTempPath(), "DeskVault"));
+        }
+    }
     public static string DropShelfTempDir => Ensure(Path.Combine(TempDir, "DropShelf"));
 
     public static bool IsSandboxed => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DESKVAULT_DESKTOP"));

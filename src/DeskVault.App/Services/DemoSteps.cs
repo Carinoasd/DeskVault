@@ -12,6 +12,12 @@ public static class DemoSteps
     public static void Register()
     {
         if (!DataPaths.IsSandboxed) return;
+        if (Views.OnboardingWizard.Current != null)
+        {
+            DiagnosticsCapture.Steps.Add(("wizard_step2", () => { if (Views.OnboardingWizard.Current is { } w) w.ViewModel.Step = 2; }));
+            DiagnosticsCapture.Steps.Add(("wizard_step3", () => { if (Views.OnboardingWizard.Current is { } w) w.ViewModel.Step = 3; }));
+            DiagnosticsCapture.Steps.Add(("wizard_finish", () => Views.OnboardingWizard.Current?.FinishWizard()));
+        }
         DiagnosticsCapture.Steps.Add(("categorize", () =>
         {
             var vm = new CategorizeViewModel();

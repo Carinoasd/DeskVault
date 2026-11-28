@@ -78,10 +78,13 @@ public partial class App
     private void StartDesktop()
     {
         var host = AppHost.Current;
-        if (host.Repository.GetBoxes().Count == 0) ShelfCommands.CreateBox(CoreText.Get("Box.Default"));
+        var firstRun = !host.Settings.OnboardingCompleted;
+        if (!firstRun && host.Repository.GetBoxes().Count == 0) ShelfCommands.CreateBox(CoreText.Get("Box.Default"));
         DashboardLauncher.RegisterMenuHooks();
+        Views.Pages.SettingsPage.OpenOnboarding = OnboardingWizard.ShowWizard;
         host.StartServices();
-        host.Notes!.ShowStartupReminder(() => DashboardLauncher.Show(DashboardPage.Notes));
+        if (firstRun) OnboardingWizard.ShowWizard();
+        else host.Notes!.ShowStartupReminder(() => DashboardLauncher.Show(DashboardPage.Notes));
     }
 
     private void ListenForActivation()

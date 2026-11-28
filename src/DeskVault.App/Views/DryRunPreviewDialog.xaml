@@ -40,7 +40,7 @@
                         <DataTemplate DataType="{x:Type vm:PlanRow}">
                             <Grid MinHeight="40">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="34" />
+                                    <ColumnDefinition Width="44" />
                                     <ColumnDefinition Width="2*" />
                                     <ColumnDefinition Width="3*" />
                                     <ColumnDefinition Width="1.2*" />

@@ -449,4 +449,23 @@
     <sys:String x:Key="S.Tray.ShowDesktop">Show all shelves and notes</sys:String>
     <sys:String x:Key="S.Tray.ToggleNativeIcons">Toggle native desktop icons</sys:String>
     <sys:String x:Key="S.Tray.Exit">Exit</sys:String>
+
+    <!-- Welcome wizard -->
+    <sys:String x:Key="S.Onb.Title">Welcome to DeskVault</sys:String>
+    <sys:String x:Key="S.Onb.Step1">Where should archives go?</sys:String>
+    <sys:String x:Key="S.Onb.Step1.Sub">Idle screenshots, documents and archives are filed here by month. Pick a drive with plenty of space.</sys:String>
+    <sys:String x:Key="S.Onb.Step2">Put your desktop on shelves</sys:String>
+    <sys:String x:Key="S.Onb.Step2.Sub">Already sorted by name; adjust as you like. Only references are stored, files never move.</sys:String>
+    <sys:String x:Key="S.Onb.Step3">Choose an archive mode</sys:String>
+    <sys:String x:Key="S.Onb.Step3.Sub">You can change it any time in the dashboard.</sys:String>
+    <sys:String x:Key="S.Onb.DefaultLocation">Default location</sys:String>
+    <sys:String x:Key="S.Onb.FreeOf">{0} free of {1}</sys:String>
+    <sys:String x:Key="S.Onb.Recommended">Recommended</sys:String>
+    <sys:String x:Key="S.Onb.CreateNote">Also create a "To-dos &amp; Renewals" note box</sys:String>
+    <sys:String x:Key="S.Onb.Back">Back</sys:String>
+    <sys:String x:Key="S.Onb.Next">Next</sys:String>
+    <sys:String x:Key="S.Onb.Start">Get started</sys:String>
+    <sys:String x:Key="S.Onb.Skip">Skip</sys:String>
+    <sys:String x:Key="S.Onb.DoneTitle">DeskVault is ready</sys:String>
+    <sys:String x:Key="S.Onb.DoneDetail">{0} items shelved. Press {1} for quick search; the tray icon opens the dashboard.</sys:String>
 </ResourceDictionary>

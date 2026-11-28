@@ -14,8 +14,8 @@ public partial class SettingsPage
         InitializeComponent();
     }
 
-    /// <summary>Hook for the onboarding wizard (set once it exists).</summary>
-    public static Action? OpenOnboarding { get; set; }
+    /// <summary>Opens the onboarding wizard (wired at start-up).</summary>
+    public static Action OpenOnboarding { get; set; } = OnboardingWizard.ShowWizard;
 
     /// <summary>Hotkey boxes record the pressed combination instead of typing text.</summary>
     private void OnHotkeyKeyDown(object sender, KeyEventArgs e)
@@ -42,9 +42,5 @@ public partial class SettingsPage
         box.Text = string.Join("+", parts);
     }
 
-    private void OnOnboarding(object sender, RoutedEventArgs e)
-    {
-        if (OpenOnboarding != null) OpenOnboarding();
-        else ToastService.ShowInfo(Loc.T("S.Set.Onboarding"), "");
-    }
+    private void OnOnboarding(object sender, RoutedEventArgs e) => OpenOnboarding();
 }

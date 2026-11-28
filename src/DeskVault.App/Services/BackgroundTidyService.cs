@@ -46,6 +46,8 @@ public sealed class BackgroundTidyService : IDisposable
     /// <summary>Runs one cycle on a worker thread; overlapping triggers are coalesced.</summary>
     public void TriggerCycle()
     {
+        // Nothing runs in the background until the welcome wizard has been completed.
+        if (!AppHost.Current.Settings.OnboardingCompleted) return;
         if (Interlocked.Exchange(ref _running, 1) == 1) return;
         Task.Run(() =>
         {

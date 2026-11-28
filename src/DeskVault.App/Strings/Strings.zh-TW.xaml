@@ -449,4 +449,23 @@
     <sys:String x:Key="S.Tray.ShowDesktop">顯示全部盒子與便箋</sys:String>
     <sys:String x:Key="S.Tray.ToggleNativeIcons">切換原生桌面圖示</sys:String>
     <sys:String x:Key="S.Tray.Exit">退出</sys:String>
+
+    <!-- 首次引導 -->
+    <sys:String x:Key="S.Onb.Title">歡迎使用 DeskVault</sys:String>
+    <sys:String x:Key="S.Onb.Step1">歸檔要放在哪裡？</sys:String>
+    <sys:String x:Key="S.Onb.Step1.Sub">閒置的截圖、文件與壓縮包會依月份整理到這裡，建議選擇空間充足的磁碟。</sys:String>
+    <sys:String x:Key="S.Onb.Step2">把桌面收進盒子</sys:String>
+    <sys:String x:Key="S.Onb.Step2.Sub">已依名稱自動分好類，可直接調整。只記錄參照，原檔位置完全不動。</sys:String>
+    <sys:String x:Key="S.Onb.Step3">選擇歸檔模式</sys:String>
+    <sys:String x:Key="S.Onb.Step3.Sub">隨時可以在主控台更改。</sys:String>
+    <sys:String x:Key="S.Onb.DefaultLocation">預設位置</sys:String>
+    <sys:String x:Key="S.Onb.FreeOf">可用 {0}，共 {1}</sys:String>
+    <sys:String x:Key="S.Onb.Recommended">推薦</sys:String>
+    <sys:String x:Key="S.Onb.CreateNote">同時建立「待辦與續費」便箋盒</sys:String>
+    <sys:String x:Key="S.Onb.Back">上一步</sys:String>
+    <sys:String x:Key="S.Onb.Next">下一步</sys:String>
+    <sys:String x:Key="S.Onb.Start">開始使用</sys:String>
+    <sys:String x:Key="S.Onb.Skip">略過</sys:String>
+    <sys:String x:Key="S.Onb.DoneTitle">DeskVault 已就緒</sys:String>
+    <sys:String x:Key="S.Onb.DoneDetail">已收納 {0} 個項目。按 {1} 可隨時極速搜尋，右下角系統列圖示可開啟主控台。</sys:String>
 </ResourceDictionary>

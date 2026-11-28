@@ -120,3 +120,21 @@
 - `Services/SearchService.cs`、`ViewModels/QuickSearchViewModel.cs`、`Views/QuickSearchWindow.xaml(.cs)`：`Alt+Q` 於游標所在螢幕上方彈出；120ms 防抖；同時搜尋收納盒工具（含別名）、桌面檔案、SQLite 歷史中已歸檔且仍存在的檔案；拼音首字母＋全拼＋子字串＋模糊比對＋Frecency 排序；`Enter` 開啟、`Shift+Enter` 管理員、`Ctrl+Enter` 定位、`Ctrl+C` 複製路徑、`Tab` 內聯動作列（←/→ 選擇）、`Esc` 關閉、失焦自動隱藏。
 - `Services/TrayService.cs`：`Shell_NotifyIcon` 托盤（Explorer 重啟自動補回），左鍵開主控台，右鍵 Fluent 選單：開啟主控台、極速搜尋、暫存架、立即預覽大掃除、顯示／隱藏全部盒子與便箋、切換原生桌面圖示、暫停自動歸檔（1 小時／今天／恢復）、退出（安全恢復原生圖示）。
 - `FloatingToastWindow`（Phase 2 起已使用）：不搶焦點、右下角滑入、5 秒自動淡出、滑鼠移入暫停倒數、可內嵌動作按鈕；用於〔預覽整理〕〔查看〕〔一鍵撤銷〕與開機到期提醒。
+
+---
+
+## Phase 7：首次啟動引導精靈、Win10 LTSC 審計、獨立打包與總驗收 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln -c Release` 0 警告 0 錯誤；`dotnet test -c Release` **151 / 151 通過**；`dotnet publish -c Release -r win-x64 --self-contained true` 成功產出 `publish\win-x64\DeskVault.exe`（單一檔案 70.8 MB，內含 .NET 8 執行階段）。發布版 exe 已在沙盒以繁中、簡中、英文深色實際啟動並截圖，結束碼 0。
+
+### 新增檔案
+
+- `Views/OnboardingWizard.xaml(.cs)` + `ViewModels/OnboardingViewModel.cs`：Step 1 選擇歸檔根目錄（列出固定磁碟與可用空間，推薦空間充足的非系統磁碟）→ Step 2 掃描桌面產生智慧分箱預覽（可調整）＋建議建立「待辦與續費」便箋盒 → Step 3 選擇歸檔模式，「開始使用」立即生效；略過或關閉會採用安全預設且不再打擾；設定頁可重新執行。引導完成前背景歸檔不會運作。
+- `publish.ps1`（建置 → 測試 → 發布）、`.github/workflows/build.yml`（`windows-latest`：restore / build / test / publish / 上傳產物與測試結果）、`README.md`、`DELIVERY_REPORT.md`、`docs/screenshots/*`（由發布版 exe 在沙盒渲染）
+
+### 審計結果
+
+- 全域未捕獲例外：UI 執行緒（顯示通知不崩潰）、AppDomain、未觀察 Task 皆寫入滾動日誌 `%LocalAppData%\DeskVault\logs\`（每日一檔、5 MB 分割、保留 14 份）。
+- `SourceAuditTests` 自動檢查：無 `TODO` / `FIXME` / `NotImplementedException`；無 WebView2、WinRT Toast、`Microsoft.UI.Xaml`、Mica／Acrylic／Tabbed backdrop、`SetParent`；三語字典鍵完全一致且無空字串、佔位符一致、中文字典無未翻譯英文。
+- Win10 LTSC 相容：只使用 Win32 經典 API（`RegisterHotKey`、`Shell_NotifyIcon`、`SHFileOperation`、`IShellItemImageFactory`、`GetDpiForMonitor`）；圖示字型用 Win10 內建的 `Segoe MDL2 Assets`；`FluentWindow` 一律 `WindowBackdropType=None`；介面字型含 `Segoe UI`／微軟正黑體／微軟雅黑後備。
+- 測試與煙霧測試全程只使用 `%TEMP%\DeskVault_TestSandbox` 與 `%TEMP%\DeskVault_Smoke`，結束後已清除；確認真實 `%LocalAppData%\DeskVault`、`文件\DeskVault_Archive`、HKCU Run 機碼都不存在，原生桌面圖示從未被切換。
