@@ -51,7 +51,7 @@ fix: …（交付後四輪安全審查修正）
 fix: 1.0.1 - dark mode, shelf drag reordering, fitted box height, desktop icon switch
 ```
 
-本機沒有設定 git 身分，所以倉庫內設定了 `DeskVault Builder <deskvault@localhost>`（只影響這個倉庫），可用 `git config user.name/user.email` 改成您的名字。
+所有 commit 的作者都是您的 GitHub 帳號：倉庫內的 git 身分設為 `Carinoasd <46304809+Carinoasd@users.noreply.github.com>`（GitHub 提供的隱私信箱，不會公開您的電子郵件，只影響這個倉庫）。每個 commit 另附 Claude 共同作者標記，所以 GitHub 的貢獻者會同時列出您與 Claude。
 
 ## 4. 起床後優先試玩（驗收清單）
 
