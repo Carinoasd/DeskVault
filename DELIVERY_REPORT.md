@@ -9,7 +9,7 @@
 | **免安裝執行檔** | `C:\AI\DeskVault\publish\win-x64\DeskVault.exe` |
 | 型式 | 單一檔案、self-contained（內含 .NET 8 執行階段，目標電腦不需安裝 .NET） |
 | 大小 | 70.8 MB |
-| SHA-256 | `B4B53AEE215884936F14F4D71F0B7927ECF929E9B68DC937486AD8519480974E` |
+| SHA-256 | `D45B562C58A5E4F2F00611D3C2C7295B4722241224A4EFD2C7CD437CB075A123` |
 | 產生指令 | `dotnet publish -c Release -r win-x64 --self-contained true`（或執行 `publish.ps1`） |
 | 原始碼 | `C:\AI\DeskVault`（`DeskVault.sln`，131 個 .cs / .xaml，約 1.8 萬行） |
 | 使用者資料 | 執行後存在 `%LocalAppData%\DeskVault\`（資料庫、圖示快取、日誌） |
@@ -71,7 +71,7 @@ feat: complete Phase 7 - Onboarding, packaging and delivery
 - 程式不劫持、不注入 Explorer／WorkerW；不使用 Mica、WebView2、WinRT Toast。
 - 所有刪除走系統資源回收桶；收納盒參照拖出只允許複製／連結，絕不擅自搬移免安裝 `.exe`。
 - 開發途中自動安全審查回報「拖檔給批次檔時的命令列特殊字元」問題，已修正並加測試（見 `PROGRESS.md` Phase 3）。
-- 交付後的安全審查指出：歸檔資料夾若放在 `D:\DeskVault_Archive`，會繼承磁碟根目錄權限，其他本機使用者可能讀到您的截圖與文件。已修正：預設與推薦位置維持個人「文件」資料夾（只有系統碟快滿時才推薦其他磁碟）；其他磁碟改用 `X:\DeskVault_Archive_<使用者名稱>`（不再有共用的上層資料夾），並在建立時一次設定僅限您本人、SYSTEM 與 Administrators 存取、不繼承上層權限的 ACL。若該資料夾已存在但屬於其他帳號或是連結（reparse point），DeskVault 會拒絕使用；引導精靈會自動改回「文件」資料夾，主控台選擇資料夾、預覽整理、全自動歸檔與大檔雷達「移至歸檔」也都經過同一道檢查，失敗時停止並通知，絕不靜默放行。上層每一層資料夾也會檢查（不可為連結、擁有者須為本人／SYSTEM／Administrators／TrustedInstaller）；DeskVault 自己產生的歸檔資料夾若權限被放寬會自動改回私人；您自選的資料夾若其他帳號也能存取，會先詢問您，不會擅自改動它的權限。這段已在使用者設定檔以外的實際資料夾驗證（建立、放寬後收回、連結與上層連結皆被拒絕）。
+- 交付後的安全審查指出：歸檔資料夾若放在 `D:\DeskVault_Archive`，會繼承磁碟根目錄權限，其他本機使用者可能讀到您的截圖與文件。已修正：預設與推薦位置維持個人「文件」資料夾（只有系統碟快滿時才推薦其他磁碟）；其他磁碟改用 `X:\DeskVault_Archive_<使用者名稱>`（不再有共用的上層資料夾），並在建立時一次設定僅限您本人、SYSTEM 與 Administrators 存取、不繼承上層權限的 ACL。若該資料夾已存在但屬於其他帳號或是連結（reparse point），DeskVault 會拒絕使用；引導精靈會自動改回「文件」資料夾，主控台選擇資料夾、預覽整理、全自動歸檔與大檔雷達「移至歸檔」也都經過同一道檢查，失敗時停止並通知，絕不靜默放行。上層每一層資料夾也會檢查（不可為連結、擁有者須為本人／SYSTEM／Administrators／TrustedInstaller）；新建立的歸檔資料夾一律是私人權限；任何已存在、但其他帳號也能存取的資料夾（包括名稱由 DeskVault 產生的），都會先詢問您才使用，DeskVault 不會擅自改動既有資料夾的權限。這段已在使用者設定檔以外的實際資料夾驗證（新建為私人、放寬後回報且不改動、連結與上層連結皆被拒絕）。
 
 ## 6. 已知限制與建議
 
