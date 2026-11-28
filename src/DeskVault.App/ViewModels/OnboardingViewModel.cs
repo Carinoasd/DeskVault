@@ -37,6 +37,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
     public OnboardingViewModel()
     {
         _archiveRoot = AppHost.Current.Settings.ArchiveRoot;
+        _hideNativeIcons = AppHost.Current.NativeIcons.HideWhileRunning;
         LoadDrives();
         Categorize.Load(skipAlreadyShelved: true);
     }
@@ -48,6 +49,9 @@ public sealed partial class OnboardingViewModel : ObservableObject
     [ObservableProperty] private string _archiveRoot;
     [ObservableProperty] private bool _createNote = true;
     [ObservableProperty] private TidyMode _mode = TidyMode.Suggest;
+    [ObservableProperty] private bool _hideNativeIcons;
+
+    public bool NativeIconsAvailable => AppHost.Current.NativeIcons.IsAvailable;
 
     public bool IsStep1 => Step == 1;
     public bool IsStep2 => Step == 2;
@@ -162,6 +166,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
         var placed = Categorize.Apply();
         if (host.Repository.GetBoxes().Count == 0) ShelfCommands.CreateBox(CoreText.Get("Box.Default"));
         if (CreateNote && host.Repository.GetNotes().Count == 0) NoteCommands.Create(CoreText.Get("Note.Default"));
+        if (HideNativeIcons != host.NativeIcons.HideWhileRunning) ShelfCommands.SetHideNativeIcons(HideNativeIcons);
         return placed;
     }
 

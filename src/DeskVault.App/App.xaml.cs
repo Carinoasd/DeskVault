@@ -49,6 +49,11 @@ public partial class App
         RegisterExceptionHandlers();
         AppLogger.Info($"DeskVault {typeof(App).Assembly.GetName().Version} starting (sandbox={DataPaths.IsSandboxed})");
 
+        // WPF-UI restyles Application.MainWindow on every theme change. Pin it to an invisible window so the
+        // transparent desktop boxes (created before any Fluent window) are never given an opaque background.
+        MainWindow = new Window { ShowInTaskbar = false, WindowStyle = WindowStyle.None, Width = 0, Height = 0 };
+        FluentWindowTheming.RegisterGlobally();
+
         _host = AppHost.Create();
         var settings = _host.Settings;
         var langArg = ArgValue(e.Args, "--lang");

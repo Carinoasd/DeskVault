@@ -31,6 +31,7 @@ public abstract class DesktopGlassWindow : Window
     private PixelRect _expandedBounds;
     private bool _collapsed;
     private bool _hoverExpanded;
+    private bool _dragHover;
     private ResizeEdges _resizeEdges;
     private bool _dragging;
     private (int X, int Y) _startCursor;
@@ -53,13 +54,14 @@ public abstract class DesktopGlassWindow : Window
         _enterTimer.Tick += (_, _) =>
         {
             _enterTimer.Stop();
-            if (IsMouseOver && _collapsed && AutoCollapse) ExpandTemporarily();
+            // A drag that rests on a rolled-up box opens it (auto-collapse or not) so items can be placed inside.
+            if (_collapsed && !_hoverExpanded && ((IsMouseOver && AutoCollapse) || _dragHover)) ExpandTemporarily();
         };
         _leaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         _leaveTimer.Tick += (_, _) =>
         {
             _leaveTimer.Stop();
-            if (_hoverExpanded && !IsMouseOver && !_dragging && _resizeEdges == ResizeEdges.None && !IsBusy) CollapseAfterHover();
+            if (_hoverExpanded && !IsMouseOver && !_dragHover && !_dragging && _resizeEdges == ResizeEdges.None && !IsBusy) CollapseAfterHover();
         };
     }
 
@@ -72,6 +74,10 @@ public abstract class DesktopGlassWindow : Window
     public bool IsLayoutLocked { get; set; }
     public bool AutoCollapse { get; set; }
     public bool IsCollapsed => _collapsed && !_hoverExpanded;
+
+    /// <summary>The stored roll-up state (also true while a rolled-up box is temporarily expanded by hovering).</summary>
+    public bool IsRolledUp => _collapsed;
+
     public PixelRect ExpandedBounds => _expandedBounds;
 
     /// <summary>True while a context menu / inline editor is open (prevents auto-collapse).</summary>
@@ -112,7 +118,7 @@ public abstract class DesktopGlassWindow : Window
         return m?.DpiScale ?? 1;
     }
 
-    private PixelRect WorkAreaAt(int x, int y) =>
+    protected PixelRect WorkAreaAt(int x, int y) =>
         DesktopLayerHelper.MonitorFromPhysicalPoint(x, y)?.WorkArea ?? new PixelRect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
 
     private PixelRect VisibleBounds()
@@ -187,6 +193,42 @@ public abstract class DesktopGlassWindow : Window
     protected void RearmAutoCollapse()
     {
         if (_hoverExpanded && !IsMouseOver) _leaveTimer.Start();
+    }
+
+    // WPF raises DragLeave + DragEnter when the pointer moves between child elements (both inside one OLE
+    // callback), and DragLeave alone when it leaves the window or the drag is cancelled.
+
+    protected override void OnDragEnter(DragEventArgs e)
+    {
+        base.OnDragEnter(e);
+        if (_dragHover) return;
+        _dragHover = true;
+        _leaveTimer.Stop();
+        if (_collapsed && !_hoverExpanded)
+        {
+            _enterTimer.Interval = TimeSpan.FromMilliseconds(450);
+            _enterTimer.Start();
+        }
+    }
+
+    protected override void OnDragLeave(DragEventArgs e)
+    {
+        base.OnDragLeave(e);
+        EndDragHover();
+    }
+
+    protected override void OnDrop(DragEventArgs e)
+    {
+        base.OnDrop(e);
+        EndDragHover();
+    }
+
+    private void EndDragHover()
+    {
+        _dragHover = false;
+        _enterTimer.Stop();
+        _enterTimer.Interval = TimeSpan.FromMilliseconds(150);
+        if (_hoverExpanded) _leaveTimer.Start();
     }
 
     // ------------------------------------------------------------- drag & resize

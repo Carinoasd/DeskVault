@@ -35,17 +35,32 @@ public static class ThemeService
 
         var res = Application.Current.Resources;
         void Set(string key, string light, string darkColor) => res[key] = Brush(dark ? darkColor : light);
+
+        // WPF-UI's surfaces are translucent layers meant to sit on Mica. Without a backdrop they show whatever is
+        // underneath, so both themes get solid, high-contrast colours (top-level keys win over the theme dictionary).
+        res["ApplicationBackgroundColor"] = (Color)ColorConverter.ConvertFromString(dark ? "#1C1E24" : "#F3F4F8");
+        Set("ApplicationBackgroundBrush", "#F3F4F8", "#1C1E24");
+        Set("SolidBackgroundFillColorBaseBrush", "#F3F4F8", "#1C1E24");
+        Set("NavigationViewContentBackground", "#F9FAFC", "#22252C");
+        Set("LayerFillColorDefaultBrush", "#F9FAFC", "#22252C");
+        Set("CardBackgroundFillColorDefaultBrush", "#FFFFFF", "#2B2F38");
+        Set("CardBackgroundFillColorSecondaryBrush", "#F9F9FB", "#323640");
+        Set("CardStrokeColorDefaultBrush", "#E3E5EA", "#3D424E");
+        Set("ControlFillColorDefaultBrush", "#FFFFFF", "#323640");
+        Set("TextFillColorPrimaryBrush", "#1B1B1F", "#F3F4F6");
+        Set("TextFillColorSecondaryBrush", "#5F6672", "#B8BEC9");
+
         Set("DV.WindowBackground", "#F3F4F8", "#1C1E24");
         Set("DV.NavBackground", "#F3F4F8", "#1C1E24");
-        Set("DV.CardBackground", "#FFFFFF", "#272A30");
-        Set("DV.CardHover", "#F9F9FB", "#2E3138");
-        Set("DV.CardBorder", "#E3E5EA", "#363A42");
+        Set("DV.CardBackground", "#FFFFFF", "#2B2F38");
+        Set("DV.CardHover", "#F9F9FB", "#323640");
+        Set("DV.CardBorder", "#E3E5EA", "#3D424E");
         Set("DV.PreviewBackground", "#E8EFF7", "#2D3846");
         Set("DV.Accent", "#005FB8", "#4CC2FF");
         Set("DV.AccentSoft", "#E1ECF7", "#1F3B57");
         Set("DV.OnAccent", "#FFFFFF", "#00131F");
-        Set("DV.TextPrimary", "#1B1B1F", "#F3F3F5");
-        Set("DV.TextSecondary", "#5F6672", "#B7BCC6");
+        Set("DV.TextPrimary", "#1B1B1F", "#F3F4F6");
+        Set("DV.TextSecondary", "#5F6672", "#B8BEC9");
         Set("DV.TextTertiary", "#8A919E", "#8C929E");
         Set("DV.Divider", "#E7E9EE", "#33363D");
         Set("DV.NavSelected", "#E6E9EF", "#2C3038");

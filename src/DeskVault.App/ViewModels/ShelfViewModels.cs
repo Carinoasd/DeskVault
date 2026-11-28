@@ -41,6 +41,7 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
     [ObservableProperty] private bool _isOffline;
     [ObservableProperty] private bool _runAsAdmin;
     [ObservableProperty] private bool _isDropTarget;
+    [ObservableProperty] private bool _isDragSource;
 
     public string ToolTipText => IsOffline ? Loc.T("S.Shelf.Offline") + "\n" + Path : Path;
 
@@ -99,7 +100,10 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CurrentFolder));
     }
 
-    /// <summary>Reloads tabs and entries from storage (keeps the drill-down when it still exists).</summary>
+    /// <summary>
+    /// Reloads tabs and entries from storage (keeps the drill-down when it still exists). Unchanged tabs and
+    /// items are kept as they are, so a drop that was already shown in place does not flicker.
+    /// </summary>
     public void Load(ShelfBox box)
     {
         Box = box;
@@ -107,16 +111,31 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         IconSize = AppHost.Current.Settings.IconSize;
         var repo = AppHost.Current.Repository;
         var tabs = repo.GetTabs(box.Id);
-        Tabs.Clear();
-        foreach (var t in tabs) Tabs.Add(new ShelfTabViewModel(t) { Name = t.Name });
+        if (Tabs.Select(t => t.Id).SequenceEqual(tabs.Select(t => t.Id)))
+        {
+            for (var i = 0; i < tabs.Count; i++)
+            {
+                Tabs[i].Tab.Name = tabs[i].Name;
+                Tabs[i].Name = tabs[i].Name;
+            }
+        }
+        else
+        {
+            Tabs.Clear();
+            foreach (var t in tabs) Tabs.Add(new ShelfTabViewModel(t) { Name = t.Name });
+        }
         ActiveTab = Tabs.FirstOrDefault(t => t.Id == box.ActiveTabId) ?? Tabs.FirstOrDefault();
         foreach (var t in Tabs) t.IsActive = t == ActiveTab;
         if (DrillPath != null && !Directory.Exists(DrillPath)) DrillPath = null;
         OnPropertyChanged(nameof(IsPortal));
         OnPropertyChanged(nameof(ShowTabs));
         OnPropertyChanged(nameof(CurrentFolder));
-        RefreshEntries();
+        RefreshEntries(force: false);
     }
+
+    private static bool SameItem(ShelfItem? a, ShelfItem b) =>
+        a != null && a.Id == b.Id && a.Path == b.Path && a.Alias == b.Alias && a.RunAsAdmin == b.RunAsAdmin
+        && a.CustomOpener == b.CustomOpener && a.CustomOpenerAsAdmin == b.CustomOpenerAsAdmin;
 
     public void SelectTab(ShelfTabViewModel tab)
     {
@@ -166,21 +185,32 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         DrillInto(folder);
     }
 
-    public void RefreshEntries()
+    /// <param name="force">False: a virtual tab whose stored items are unchanged (same order) is left as it is.</param>
+    public void RefreshEntries(bool force = true)
     {
         var size = (int)Math.Round(IconSize * 1.5);
+        var folder = CurrentFolder;
+        List<ShelfItem>? items = null;
+        if (folder == null && ActiveTab != null)
+        {
+            items = AppHost.Current.Repository.GetItems(ActiveTab.Id);
+            if (!force && _folderWatcher == null && Entries.Count == items.Count && Entries.Zip(items).All(p => SameItem(p.First.Item, p.Second)))
+            {
+                UpdateBreadcrumb();
+                return;
+            }
+        }
         Entries.Clear();
         StopWatcher();
-        var folder = CurrentFolder;
         IEnumerable<ShelfEntryViewModel> entries;
         if (folder != null)
         {
             entries = ListFolder(folder);
             StartWatcher(folder);
         }
-        else if (ActiveTab != null)
+        else if (items != null)
         {
-            entries = AppHost.Current.Repository.GetItems(ActiveTab.Id).Select(i => new ShelfEntryViewModel(i.Path, i));
+            entries = items.Select(i => new ShelfEntryViewModel(i.Path, i));
         }
         else
         {

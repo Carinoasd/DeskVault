@@ -22,7 +22,7 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     {
         Load();
         AppHost.Current.Repository.ShelvesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(LoadBoxes);
-        AppHost.Current.NativeIcons.Changed += (_, _) => NativeIconsVisible = AppHost.Current.NativeIcons.AreIconsVisible;
+        AppHost.Current.NativeIcons.Changed += (_, _) => SyncHideNativeIcons();
         AppHost.Current.DesktopVisibilityChanged += (_, _) => DesktopVisible = AppHost.Current.DesktopWindowsVisible;
         Loc.LanguageChanged += (_, _) => { LoadBoxes(); LoadSnapshots(); };
     }
@@ -38,7 +38,7 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     [ObservableProperty] private bool _gridSnap;
     [ObservableProperty] private bool _lockLayout;
     [ObservableProperty] private bool _autoApplySnapshots;
-    [ObservableProperty] private bool _nativeIconsVisible;
+    [ObservableProperty] private bool _hideNativeIcons;
     [ObservableProperty] private bool _desktopVisible;
 
     public bool NativeIconsAvailable => AppHost.Current.NativeIcons.IsAvailable;
@@ -55,7 +55,7 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
         GridSnap = s.GridSnap;
         LockLayout = s.LockLayout;
         AutoApplySnapshots = s.AutoApplySnapshots;
-        NativeIconsVisible = AppHost.Current.NativeIcons.AreIconsVisible;
+        HideNativeIcons = AppHost.Current.NativeIcons.HideWhileRunning;
         DesktopVisible = AppHost.Current.DesktopWindowsVisible;
         _loading = false;
         LoadBoxes();
@@ -106,7 +106,10 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
         if (_loading) return;
         var layout = AppHost.Current.Layout;
         var work = layout?.PrimaryWorkArea ?? new PixelRect(0, 0, 1920, 1040);
-        new ShelfArrangementService(AppHost.Current.Repository).ApplyStyle(value, work, layout?.PrimaryScale ?? 1);
+        var repo = AppHost.Current.Repository;
+        new ShelfArrangementService(repo).ApplyStyle(value, work, layout?.PrimaryScale ?? 1);
+        if (value != ShelfLayoutStyle.Free)
+            ShelfWindowManager.RequestHeightFit(repo.GetBoxes().Where(b => b.IsVisible).Select(b => b.Id), restack: true);
         AppHost.Current.Settings.LayoutStyle = value;
         Save();
     }
@@ -160,11 +163,21 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     [RelayCommand] private void RenameBox(BoxRow? row) { if (row != null) ShelfCommands.RenameBox(row.Box); }
     [RelayCommand] private void DeleteBox(BoxRow? row) { if (row != null) ShelfCommands.DeleteBox(row.Box); }
 
-    [RelayCommand]
-    private void ToggleNativeIcons()
+    private bool _syncingIcons;
+
+    partial void OnHideNativeIconsChanged(bool value)
     {
-        if (!AppHost.Current.NativeIcons.Toggle()) ToastService.ShowInfo(Loc.T("S.Dash.NativeIconsUnavailable"), "");
-        NativeIconsVisible = AppHost.Current.NativeIcons.AreIconsVisible;
+        if (_loading || _syncingIcons || value == AppHost.Current.NativeIcons.HideWhileRunning) return;
+        ShelfCommands.SetHideNativeIcons(value);
+        SyncHideNativeIcons();
+    }
+
+    /// <summary>Reflects the switch after a change anywhere (box menu, tray) or a failed attempt.</summary>
+    private void SyncHideNativeIcons()
+    {
+        _syncingIcons = true;
+        HideNativeIcons = AppHost.Current.NativeIcons.HideWhileRunning;
+        _syncingIcons = false;
     }
 
     [RelayCommand]

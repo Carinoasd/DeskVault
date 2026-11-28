@@ -90,5 +90,18 @@ public static class DiagnosticsCapture
             using var fs = File.Create(file);
             enc.Save(fs);
         }
+        // Open context menus live in their own popup windows.
+        foreach (PresentationSource source in PresentationSource.CurrentSources)
+        {
+            if (source.RootVisual is not FrameworkElement root || root is Window || !root.IsVisible || root.ActualWidth < 2 || root.ActualHeight < 2) continue;
+            var dpi = VisualTreeHelper.GetDpi(root);
+            var rtb = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(root.ActualHeight * dpi.DpiScaleY),
+                dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            rtb.Render(root);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(rtb));
+            using var fs = File.Create(Path.Combine(TargetFolder, $"{prefix}_{i++:00}_Popup.png"));
+            enc.Save(fs);
+        }
     }
 }

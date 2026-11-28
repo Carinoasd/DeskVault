@@ -32,6 +32,12 @@ public sealed class AppSettings
     public bool RestoreIconsOnExit { get; set; } = true;
     public bool NativeIconsHiddenByApp { get; set; }
 
+    /// <summary>Hide the Windows desktop icons while DeskVault runs (shown again on exit).</summary>
+    public bool HideNativeIcons { get; set; }
+
+    /// <summary>False for settings written by 1.0.0, whose first box filled 72 % of the screen height.</summary>
+    public bool BoxHeightsFitted { get; set; }
+
     public bool NotesEnabled { get; set; } = true;
     public bool CountdownReminderOnStartup { get; set; } = true;
     public bool DropShelfEnabled { get; set; } = true;

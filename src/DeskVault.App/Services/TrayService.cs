@@ -18,7 +18,20 @@ public sealed class TrayService : IDisposable
         window.AddHandler((msg, _, lParam) => _icon.ProcessMessage(msg, lParam));
         _icon.LeftClick += (_, _) => DashboardLauncher.Show();
         _icon.RightClick += (_, _) => ShowMenu();
+        _icon.ExplorerRestarted += (_, _) => ReapplyNativeIconsSoon();
         Loc.LanguageChanged += (_, _) => _icon.SetTooltip(Loc.T("S.Tray.Tooltip"));
+    }
+
+    /// <summary>A restarted Explorer shows its icons again; hide them once its desktop view exists.</summary>
+    private static void ReapplyNativeIconsSoon()
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            AppHost.Current.NativeIcons.ApplyPreference();
+        };
+        timer.Start();
     }
 
     public void Show()
@@ -62,7 +75,9 @@ public sealed class TrayService : IDisposable
             .Item("S.Tidy.Preview", "", DryRunPreviewDialog.ShowSuggested)
             .Separator()
             .Item(host.DesktopWindowsVisible ? "S.Tray.HideDesktop" : "S.Tray.ShowDesktop", "", host.ToggleDesktopWindows, gesture: s.HotkeyToggleDesktop)
-            .Item("S.Tray.ToggleNativeIcons", "", () => host.NativeIcons.Toggle(), host.NativeIcons.IsAvailable)
+            .Check("S.NativeIcons.Hide", host.NativeIcons.HideWhileRunning, () => ShelfCommands.SetHideNativeIcons(!host.NativeIcons.HideWhileRunning),
+                host.NativeIcons.IsAvailable)
+            .Note("S.NativeIcons.Note")
             .Sub("S.Tidy.Pause", "", sub =>
             {
                 sub.Item("S.Tidy.Pause1h", null, () => SetPause(DateTime.Now.AddHours(1)));

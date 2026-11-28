@@ -38,6 +38,11 @@
     <sys:String x:Key="S.Shelf.DropMoveInto">移动到“{0}”</sys:String>
     <sys:String x:Key="S.Shelf.DropCopyInto">复制到“{0}”</sys:String>
     <sys:String x:Key="S.Shelf.DropOpenWith">用 {0} 打开</sys:String>
+    <sys:String x:Key="S.Shelf.DropHere">移到这里</sys:String>
+    <sys:String x:Key="S.Shelf.DropMoveToTab">移到“{0}”</sys:String>
+    <sys:String x:Key="S.Shelf.FitHeight">贴合内容高度</sys:String>
+    <sys:String x:Key="S.NativeIcons.Hide">隐藏 Windows 原生桌面图标（退出时自动恢复）</sys:String>
+    <sys:String x:Key="S.NativeIcons.Note">收纳盒仅为引用，请勿手动删除原桌面文件</sys:String>
     <sys:String x:Key="S.Shelf.NewBoxPrompt">新收纳盒名称</sys:String>
     <sys:String x:Key="S.Shelf.RenameBoxPrompt">重命名收纳盒</sys:String>
     <sys:String x:Key="S.Shelf.DeleteBoxConfirm">删除收纳盒“{0}”？</sys:String>
@@ -212,9 +217,6 @@
     <sys:String x:Key="S.Shelves.Rescue">找回超出屏幕的窗口</sys:String>
     <sys:String x:Key="S.Shelves.AutoApply">屏幕组合变化时自动应用对应快照</sys:String>
     <sys:String x:Key="S.Shelves.MatchesCurrent">符合当前屏幕</sys:String>
-    <sys:String x:Key="S.Shelves.NativeIcons">原生桌面图标</sys:String>
-    <sys:String x:Key="S.Shelves.NativeIcons.Sub">隐藏后，正常退出 DeskVault 会自动恢复显示</sys:String>
-    <sys:String x:Key="S.Shelves.NativeIcons.Toggle">显示／隐藏</sys:String>
     <sys:String x:Key="S.Shelves.DesktopToggle">显示全部盒子与便笺</sys:String>
     <sys:String x:Key="S.Shelves.DesktopToggle.Sub">也可随时按 Alt+H 切换</sys:String>
     <sys:String x:Key="S.Material.Frost.Desc">柔和雾白，适合明亮壁纸。</sys:String>
@@ -451,7 +453,6 @@
     <sys:String x:Key="S.Tray.DropShelf">唤出文件暂存架</sys:String>
     <sys:String x:Key="S.Tray.HideDesktop">隐藏全部盒子与便笺</sys:String>
     <sys:String x:Key="S.Tray.ShowDesktop">显示全部盒子与便笺</sys:String>
-    <sys:String x:Key="S.Tray.ToggleNativeIcons">切换原生桌面图标</sys:String>
     <sys:String x:Key="S.Tray.Exit">退出</sys:String>
 
     <!-- 首次引导 -->

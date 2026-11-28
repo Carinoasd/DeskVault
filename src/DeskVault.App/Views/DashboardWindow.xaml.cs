@@ -14,6 +14,8 @@ public partial class DashboardWindow
     public DashboardWindow()
     {
         InitializeComponent();
+        // Window background, navigation pane and DWM title bar follow live theme switches.
+        FluentWindowTheming.Attach(this, Nav);
         Nav.SetServiceProvider(_pages);
         Loaded += (_, _) =>
         {

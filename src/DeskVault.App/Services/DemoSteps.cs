@@ -46,6 +46,24 @@ public static class DemoSteps
             shelf.ViewModel.Add(System.IO.Directory.EnumerateFileSystemEntries(DataPaths.UserDesktop).Take(5));
             shelf.ShowPinned();
         }));
+        // Shelf box: height fitted to its items, drag insertion line, the re-ordered result, the "…" menu.
+        Views.ShelfBoxWindow? FirstBox() => AppHost.Current.Shelves?.Windows.Select(w => w.Window).OfType<Views.ShelfBoxWindow>().FirstOrDefault();
+        System.Windows.Controls.ContextMenu? menu = null;
+        DiagnosticsCapture.Steps.Add(("box_insert_line", () =>
+        {
+            if (FirstBox() is not { } box) return;
+            box.DemoSelectFullestTab();
+            box.DemoShowInsertion(1);
+        }));
+        DiagnosticsCapture.Steps.Add(("box_reorder", () =>
+        {
+            if (FirstBox() is { } box) box.DemoDropAt(box.ViewModel.Entries.Count - 1, 1);
+        }));
+        DiagnosticsCapture.Steps.Add(("box_menu", () => menu = FirstBox()?.DemoOpenMenu()));
+        DiagnosticsCapture.Steps.Add(("box_menu_close", () =>
+        {
+            if (menu != null) menu.IsOpen = false;
+        }));
         foreach (var page in Enum.GetValues<Views.DashboardPage>())
         {
             var p = page;
@@ -54,6 +72,15 @@ public static class DemoSteps
         DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
         DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
         DiagnosticsCapture.Steps.Add(("search", () => AppHost.Current.Search?.ShowWithQuery("wx")));
+        // Live switch while the dashboard and dialogs are open (light → dark), then the settings and shelves pages.
+        DiagnosticsCapture.Steps.Add(("theme_dark_settings", () =>
+        {
+            AppHost.Current.Settings.Theme = Core.Models.ThemeMode.Dark;
+            AppHost.Current.SaveSettings();
+            ThemeService.ApplyTheme(Core.Models.ThemeMode.Dark);
+            Views.DashboardLauncher.Show(Views.DashboardPage.Settings);
+        }));
+        DiagnosticsCapture.Steps.Add(("theme_dark_shelves", () => Views.DashboardLauncher.Show(Views.DashboardPage.Shelves)));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
     }
 

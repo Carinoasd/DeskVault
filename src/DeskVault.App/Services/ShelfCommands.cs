@@ -21,8 +21,15 @@ public static class ShelfCommands
         var scale = layout?.PrimaryScale ?? 1;
         var n = Repo.GetBoxes().Count;
         box.Bounds = new PixelRect(work.Left + (40 + n * 36) * scale, work.Top + (40 + n * 36) * scale, 340 * scale, 400 * scale);
+        ShelfWindowManager.RequestHeightFit(new[] { box.Id }, restack: false);
         Repo.UpdateBox(box);
         return box;
+    }
+
+    /// <summary>The "hide Windows desktop icons while DeskVault runs" switch (wizard, dashboard, box and tray menus).</summary>
+    public static void SetHideNativeIcons(bool hide)
+    {
+        if (!AppHost.Current.NativeIcons.SetHideWhileRunning(hide)) ToastService.ShowInfo(Loc.T("S.Dash.NativeIconsUnavailable"), "");
     }
 
     public static ShelfBox? CreateBoxInteractive()

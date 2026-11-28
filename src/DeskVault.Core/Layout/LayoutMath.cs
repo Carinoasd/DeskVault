@@ -174,7 +174,8 @@ public static class LayoutStyleGeometry
         {
             case ShelfLayoutStyle.LeftTabbed:
             {
-                var h = Math.Round(workArea.Height * 0.72);
+                // Upper bound only: the app shrinks it to the content once the box is measured (BoxFit).
+                var h = Math.Floor(workArea.Height * BoxFit.MaxWorkAreaShare);
                 result.Add((new PixelRect(workArea.Left + m, workArea.Top + m, 360 * scale, h), false, false));
                 for (var i = 1; i < count; i++)
                     result.Add((new PixelRect(workArea.Left + m + 376 * scale, workArea.Top + m + (i - 1) * 48 * scale, 320 * scale, 360 * scale), false, false));

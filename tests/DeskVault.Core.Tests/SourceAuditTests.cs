@@ -145,6 +145,27 @@ public class SourceAuditTests
         Assert.True(offenders.Count == 0, "Placeholder code found in: " + string.Join(", ", offenders));
     }
 
+    /// <summary>
+    /// Dark-mode regression guard: without a backdrop, WPF-UI's translucent surfaces showed a stale light window
+    /// background (white panes with white text). Both themes must use opaque colours (#RRGGBB, no alpha), and every
+    /// Fluent window must be re-themed live.
+    /// </summary>
+    [Fact]
+    public void ThemeService_UsesOpaqueSurfaces_AndEveryFluentWindowFollowsTheTheme()
+    {
+        var theme = File.ReadAllText(Path.Combine(AppDir, "Services", "ThemeService.cs"));
+        foreach (var key in new[]
+                 {
+                     "ApplicationBackgroundBrush", "SolidBackgroundFillColorBaseBrush", "NavigationViewContentBackground", "LayerFillColorDefaultBrush",
+                     "CardBackgroundFillColorDefaultBrush", "CardBackgroundFillColorSecondaryBrush", "CardStrokeColorDefaultBrush",
+                     "ControlFillColorDefaultBrush", "TextFillColorPrimaryBrush", "TextFillColorSecondaryBrush", "DV.WindowBackground", "DV.NavBackground",
+                 })
+            Assert.Matches(new Regex(@"Set\(""" + Regex.Escape(key) + @""", ""#[0-9A-F]{6}"", ""#[0-9A-F]{6}""\)"), theme);
+        var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs"));
+        Assert.Contains("FluentWindowTheming.RegisterGlobally()", app);
+        Assert.Contains("FluentWindowTheming.Attach(this, Nav)", File.ReadAllText(Path.Combine(AppDir, "Views", "DashboardWindow.xaml.cs")));
+    }
+
     [Fact]
     public void NoWin11OnlyOrForbiddenApis()
     {

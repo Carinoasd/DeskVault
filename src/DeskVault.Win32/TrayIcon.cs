@@ -59,6 +59,9 @@ public sealed class TrayIcon : IDisposable
     public event EventHandler? DoubleClick;
     public event EventHandler? RightClick;
 
+    /// <summary>Explorer restarted (the taskbar was re-created); the desktop icon view was re-created too.</summary>
+    public event EventHandler? ExplorerRestarted;
+
     public void Show()
     {
         var data = Build(NIF_MESSAGE | NIF_ICON | NIF_TIP);
@@ -81,6 +84,7 @@ public sealed class TrayIcon : IDisposable
         {
             // Explorer restarted: re-add the icon.
             Show();
+            ExplorerRestarted?.Invoke(this, EventArgs.Empty);
             return true;
         }
         if (msg != CallbackMessage) return false;

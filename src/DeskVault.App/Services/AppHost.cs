@@ -136,6 +136,7 @@ public sealed class AppHost : IDisposable
         Hotkeys = new HotkeyService(Messages);
 
         NativeIcons.RecoverAfterCrash();
+        NativeIcons.ApplyPreference();
         Shelves.LoadAll();
         Notes.LoadAll();
         Layout.Start();

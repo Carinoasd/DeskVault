@@ -10,26 +10,44 @@ using Microsoft.Win32;
 
 namespace DeskVault.App.Services;
 
-/// <summary>Safe toggling of the native desktop icons with automatic restore on exit.</summary>
+/// <summary>
+/// "Hide the Windows desktop icons while DeskVault runs": ShowWindow on the desktop list view only, shown again on
+/// exit. Sandboxed runs (DESKVAULT_DESKTOP) keep the switch but never touch the real desktop.
+/// </summary>
 public sealed class NativeIconService
 {
     public bool IsAvailable => NativeIconToggle.IsAvailable;
 
     public bool AreIconsVisible => NativeIconToggle.AreIconsVisible();
 
+    /// <summary>The switch shown in the wizard, the dashboard, the box menu and the tray menu.</summary>
+    public bool HideWhileRunning => AppHost.Current.Settings.HideNativeIcons;
+
     public event EventHandler? Changed;
 
-    public bool SetVisible(bool visible)
+    /// <returns>False when the desktop icon view could not be found (the switch is left unchanged).</returns>
+    public bool SetHideWhileRunning(bool hide)
     {
-        if (!NativeIconToggle.SetIconsVisible(visible)) return false;
         var s = AppHost.Current.Settings;
-        s.NativeIconsHiddenByApp = !visible;
+        if (DataPaths.IsSandboxed) AppLogger.Info("Sandbox: the real desktop icons are left untouched.");
+        else if (NativeIconToggle.SetIconsVisible(!hide)) s.NativeIconsHiddenByApp = hide;
+        else return false;
+        s.HideNativeIcons = hide;
         AppHost.Current.SaveSettings();
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    public bool Toggle() => SetVisible(!AreIconsVisible);
+    /// <summary>Startup and Explorer restarts: hides the icons again while the switch is on.</summary>
+    public void ApplyPreference()
+    {
+        var s = AppHost.Current.Settings;
+        if (!s.HideNativeIcons || DataPaths.IsSandboxed || !AreIconsVisible) return;
+        if (!NativeIconToggle.SetIconsVisible(false)) return;
+        s.NativeIconsHiddenByApp = true;
+        AppHost.Current.SaveSettings();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>When Explorer restarted while we were hidden, the flag is stale: clear it.</summary>
     public void RecoverAfterCrash()

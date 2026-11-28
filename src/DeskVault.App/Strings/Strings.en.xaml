@@ -38,6 +38,11 @@
     <sys:String x:Key="S.Shelf.DropMoveInto">Move to "{0}"</sys:String>
     <sys:String x:Key="S.Shelf.DropCopyInto">Copy to "{0}"</sys:String>
     <sys:String x:Key="S.Shelf.DropOpenWith">Open with {0}</sys:String>
+    <sys:String x:Key="S.Shelf.DropHere">Move here</sys:String>
+    <sys:String x:Key="S.Shelf.DropMoveToTab">Move to "{0}"</sys:String>
+    <sys:String x:Key="S.Shelf.FitHeight">Fit height to content</sys:String>
+    <sys:String x:Key="S.NativeIcons.Hide">Hide Windows desktop icons (restored on exit)</sys:String>
+    <sys:String x:Key="S.NativeIcons.Note">Boxes only hold references. Don't delete the original desktop files.</sys:String>
     <sys:String x:Key="S.Shelf.NewBoxPrompt">New shelf name</sys:String>
     <sys:String x:Key="S.Shelf.RenameBoxPrompt">Rename shelf</sys:String>
     <sys:String x:Key="S.Shelf.DeleteBoxConfirm">Delete shelf "{0}"?</sys:String>
@@ -212,9 +217,6 @@
     <sys:String x:Key="S.Shelves.Rescue">Rescue off-screen windows</sys:String>
     <sys:String x:Key="S.Shelves.AutoApply">Apply the matching snapshot when monitors change</sys:String>
     <sys:String x:Key="S.Shelves.MatchesCurrent">Matches current screens</sys:String>
-    <sys:String x:Key="S.Shelves.NativeIcons">Native desktop icons</sys:String>
-    <sys:String x:Key="S.Shelves.NativeIcons.Sub">If hidden, they come back when DeskVault exits normally</sys:String>
-    <sys:String x:Key="S.Shelves.NativeIcons.Toggle">Show / hide</sys:String>
     <sys:String x:Key="S.Shelves.DesktopToggle">Show all shelves and notes</sys:String>
     <sys:String x:Key="S.Shelves.DesktopToggle.Sub">Alt+H toggles them at any time</sys:String>
     <sys:String x:Key="S.Material.Frost.Desc">Soft frosted white for bright wallpapers.</sys:String>
@@ -451,7 +453,6 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Tray.DropShelf">Drop shelf</sys:String>
     <sys:String x:Key="S.Tray.HideDesktop">Hide all shelves and notes</sys:String>
     <sys:String x:Key="S.Tray.ShowDesktop">Show all shelves and notes</sys:String>
-    <sys:String x:Key="S.Tray.ToggleNativeIcons">Toggle native desktop icons</sys:String>
     <sys:String x:Key="S.Tray.Exit">Exit</sys:String>
 
     <!-- Welcome wizard -->

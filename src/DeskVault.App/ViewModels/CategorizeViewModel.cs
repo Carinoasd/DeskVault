@@ -95,7 +95,8 @@ public sealed partial class CategorizeViewModel : ObservableObject
         var layout = AppHost.Current.Layout;
         var work = layout?.PrimaryWorkArea ?? new PixelRect(0, 0, 1920, 1040);
         var scale = layout?.PrimaryScale ?? 1;
-        new ShelfArrangementService(AppHost.Current.Repository).ApplyCategorization(chosen, SingleBox, work, scale);
+        var boxes = new ShelfArrangementService(AppHost.Current.Repository).ApplyCategorization(chosen, SingleBox, work, scale);
+        ShelfWindowManager.RequestHeightFit(boxes.Select(b => b.Id), restack: true);
         return chosen.Count;
     }
 }

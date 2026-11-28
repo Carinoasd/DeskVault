@@ -10,6 +10,17 @@
             <ctl:PageHeader Title="{DynamicResource S.Nav.Shelves}" Subtitle="{DynamicResource S.Shelves.Question}"
                             ShowSwitch="True" IsOn="{Binding ShelvesEnabled}" />
 
+            <ui:CardControl Margin="0,0,0,12" IsEnabled="{Binding NativeIconsAvailable}">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="EyeOff24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource S.NativeIcons.Hide}" Style="{StaticResource DV.Body}" />
+                        <TextBlock Text="{DynamicResource S.NativeIcons.Note}" Style="{StaticResource DV.Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding HideNativeIcons}" />
+            </ui:CardControl>
+
             <WrapPanel>
                 <ctl:SelectorCard GroupName="Layout" Title="{DynamicResource S.Style.LeftTabbed}" Description="{DynamicResource S.Style.LeftTabbed.Desc}"
                                   Preview="{StaticResource WF.Layout.LeftTabbed}"
@@ -172,18 +183,8 @@
             </Border>
 
             <TextBlock Text="{DynamicResource S.Common.Related}" Style="{StaticResource DV.SectionTitle}" />
-            <ui:CardControl Margin="0,0,0,8" IsEnabled="{Binding NativeIconsAvailable}">
-                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Apps24" /></ui:CardControl.Icon>
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource S.Shelves.NativeIcons}" Style="{StaticResource DV.Body}" />
-                        <TextBlock Text="{DynamicResource S.Shelves.NativeIcons.Sub}" Style="{StaticResource DV.Caption}" />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:Button Content="{DynamicResource S.Shelves.NativeIcons.Toggle}" Command="{Binding ToggleNativeIconsCommand}" />
-            </ui:CardControl>
             <ui:CardControl>
-                <ui:CardControl.Icon><ui:SymbolIcon Symbol="EyeOff24" /></ui:CardControl.Icon>
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Board24" /></ui:CardControl.Icon>
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="{DynamicResource S.Shelves.DesktopToggle}" Style="{StaticResource DV.Body}" />

@@ -113,18 +113,30 @@
                 <views:CategorizeView DataContext="{Binding Categorize}" />
             </DockPanel>
 
-            <!-- Step 3: run mode -->
-            <WrapPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}" VerticalAlignment="Top">
-                <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Suggest}" Description="{DynamicResource S.Tidy.Mode.Suggest.Desc}"
-                                  Preview="{StaticResource WF.Tidy.Suggest}"
-                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Suggest}}" />
-                <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Auto}" Description="{DynamicResource S.Tidy.Mode.Auto.Desc}"
-                                  Preview="{StaticResource WF.Tidy.Auto}"
-                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Auto}}" />
-                <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Manual}" Description="{DynamicResource S.Tidy.Mode.Manual.Desc}"
-                                  Preview="{StaticResource WF.Tidy.Manual}"
-                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Manual}}" />
-            </WrapPanel>
+            <!-- Step 3: run mode, and whether the Windows desktop icons stay visible -->
+            <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}" VerticalAlignment="Top">
+                <WrapPanel>
+                    <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Suggest}" Description="{DynamicResource S.Tidy.Mode.Suggest.Desc}"
+                                      Preview="{StaticResource WF.Tidy.Suggest}"
+                                      IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Suggest}}" />
+                    <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Auto}" Description="{DynamicResource S.Tidy.Mode.Auto.Desc}"
+                                      Preview="{StaticResource WF.Tidy.Auto}"
+                                      IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Auto}}" />
+                    <ctl:SelectorCard GroupName="OnbMode" Title="{DynamicResource S.Tidy.Mode.Manual}" Description="{DynamicResource S.Tidy.Mode.Manual.Desc}"
+                                      Preview="{StaticResource WF.Tidy.Manual}"
+                                      IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Manual}}" />
+                </WrapPanel>
+                <ui:CardControl Margin="0,8,0,0" IsEnabled="{Binding NativeIconsAvailable}">
+                    <ui:CardControl.Icon><ui:SymbolIcon Symbol="EyeOff24" /></ui:CardControl.Icon>
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource S.NativeIcons.Hide}" Style="{StaticResource DV.Body}" />
+                            <TextBlock Text="{DynamicResource S.NativeIcons.Note}" Style="{StaticResource DV.Caption}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch IsChecked="{Binding HideNativeIcons}" />
+                </ui:CardControl>
+            </StackPanel>
         </Grid>
     </DockPanel>
 </ui:FluentWindow>

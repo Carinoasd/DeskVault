@@ -5,12 +5,16 @@ using DeskVault.App.ViewModels;
 using DeskVault.App.Views;
 using DeskVault.Core.Layout;
 using DeskVault.Core.Models;
+using DeskVault.Win32;
 
 namespace DeskVault.App.Services;
 
 /// <summary>Owns one <see cref="ShelfBoxWindow"/> per visible box and keeps them in sync with storage.</summary>
 public sealed class ShelfWindowManager : IDisposable
 {
+    /// <summary>Boxes to size to their content on the next sync (value: re-stack the column afterwards).</summary>
+    private static readonly Dictionary<long, bool> PendingFit = new();
+
     private readonly Dictionary<long, (ShelfBoxWindow Window, ShelfBoxViewModel Vm)> _open = new();
     private readonly DispatcherTimer _syncDebounce;
     private readonly DispatcherTimer _offlineTimer;
@@ -50,8 +54,33 @@ public sealed class ShelfWindowManager : IDisposable
 
     public void LoadAll()
     {
+        FitTallBoxesFromVersion1();
         Sync();
         _offlineTimer.Start();
+    }
+
+    /// <summary>
+    /// Sizes boxes to their content on the next sync instead of a fixed height (new boxes, layout styles,
+    /// smart categorisation). <paramref name="restack"/>: close the gaps between boxes stacked in one column.
+    /// </summary>
+    public static void RequestHeightFit(IEnumerable<long> boxIds, bool restack)
+    {
+        foreach (var id in boxIds) PendingFit[id] = restack || PendingFit.GetValueOrDefault(id);
+        AppHost.Current.Shelves?.RequestSync();
+    }
+
+    /// <summary>1.0.0 opened its first box at 72 % of the screen height: fit such boxes once to their content.</summary>
+    private static void FitTallBoxesFromVersion1()
+    {
+        var host = AppHost.Current;
+        if (host.Settings.BoxHeightsFitted) return;
+        foreach (var box in host.Repository.GetBoxes().Where(b => b.IsVisible && !b.IsCollapsed))
+        {
+            var work = DesktopLayerHelper.MonitorFromPhysicalPoint((int)(box.X + box.Width / 2), (int)box.Y)?.WorkArea;
+            if (work is { } w && box.Height >= w.Height * 0.7) PendingFit[box.Id] = false;
+        }
+        host.Settings.BoxHeightsFitted = true;
+        host.SaveSettings();
     }
 
     /// <summary>Creates, refreshes or closes windows so they match the stored boxes.</summary>
@@ -67,6 +96,7 @@ public sealed class ShelfWindowManager : IDisposable
             vm.Dispose();
             w.Close();
         }
+        var created = new List<ShelfBoxWindow>();
         foreach (var box in wanted.Values)
         {
             if (_open.TryGetValue(box.Id, out var existing))
@@ -74,7 +104,7 @@ public sealed class ShelfWindowManager : IDisposable
                 existing.Vm.Load(box);
                 existing.Window.ApplyOptions(settings, box);
                 // Geometry changed outside the window (layout style, categorisation, snapshot).
-                if (!SameRect(existing.Window.ExpandedBounds, box.Bounds) || existing.Window.IsCollapsed != box.IsCollapsed)
+                if (!SameRect(existing.Window.ExpandedBounds, box.Bounds) || existing.Window.IsRolledUp != box.IsCollapsed)
                     existing.Window.SetBounds(ClampToScreens(box.Bounds), box.IsCollapsed, persist: false);
                 continue;
             }
@@ -84,8 +114,39 @@ public sealed class ShelfWindowManager : IDisposable
             window.ApplyOptions(settings, box);
             window.Initialize(ClampToScreens(box.Bounds), box.IsCollapsed);
             _open[box.Id] = (window, model);
-            if (_visible && settings.ShelvesEnabled) window.Show();
+            created.Add(window);
         }
+        // Fitted before new windows are shown, so a box never appears at its provisional height first.
+        if (PendingFit.Count > 0) FitPending(wanted);
+        foreach (var window in created)
+            if (_visible && settings.ShelvesEnabled) window.Show();
+    }
+
+    private void FitPending(IReadOnlyDictionary<long, ShelfBox> wanted)
+    {
+        var requests = PendingFit.ToList();
+        PendingFit.Clear();
+        var fitted = new List<(ShelfBoxWindow Window, PixelRect Bounds, bool Restack)>();
+        foreach (var (id, restack) in requests)
+        {
+            if (!wanted.ContainsKey(id) || !_open.TryGetValue(id, out var open)) continue;
+            var bounds = open.Window.ExpandedBounds;
+            fitted.Add((open.Window, bounds with { Height = open.Window.MeasureFitHeight(bounds) }, restack));
+        }
+        var stack = fitted.Where(f => f.Restack && !f.Window.IsRolledUp).ToList();
+        if (stack.Count > 1)
+        {
+            var layout = AppHost.Current.Layout;
+            var work = layout?.PrimaryWorkArea ?? new PixelRect(0, 0, 1920, 1040);
+            var scale = layout?.PrimaryScale ?? 1;
+            var restacked = BoxFit.Restack(stack.Select(f => f.Bounds).ToList(), work, LayoutStyleGeometry.Margin * scale, BoxFit.MinHeightDip * scale);
+            for (var i = 0; i < stack.Count; i++)
+            {
+                var index = fitted.IndexOf(stack[i]);
+                fitted[index] = fitted[index] with { Bounds = restacked[i] };
+            }
+        }
+        foreach (var (window, bounds, _) in fitted) window.SetBounds(ClampToScreens(bounds), window.IsRolledUp, persist: true);
     }
 
     private static bool SameRect(PixelRect a, PixelRect b) =>

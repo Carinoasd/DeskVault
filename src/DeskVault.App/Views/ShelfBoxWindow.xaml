@@ -50,9 +50,9 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:ShelfTabViewModel}">
-                            <Border x:Name="TabBd" Padding="10,4" Margin="0,0,4,4" CornerRadius="4" Background="Transparent" AllowDrop="True" Cursor="Hand"
-                                    MouseLeftButtonUp="OnTabClick" MouseRightButtonUp="OnTabRightClick"
-                                    DragEnter="OnTabDragEnter" DragOver="OnTabDragOver" DragLeave="OnTabDragLeave" Drop="OnTabDrop">
+                            <Border x:Name="TabBd" Padding="10,4" Margin="0,0,4,4" CornerRadius="4" Background="Transparent" Cursor="Hand"
+                                    BorderThickness="1.5" BorderBrush="Transparent"
+                                    MouseLeftButtonUp="OnTabClick" MouseRightButtonUp="OnTabRightClick">
                                 <TextBlock x:Name="TabText" Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource Glass.SubText}" />
                             </Border>
                             <DataTemplate.Triggers>
@@ -66,6 +66,7 @@
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsDropHover}" Value="True">
                                     <Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Glass.Selected}" />
+                                    <Setter TargetName="TabBd" Property="BorderBrush" Value="{DynamicResource Glass.Accent}" />
                                     <Setter TargetName="TabText" Property="Foreground" Value="{DynamicResource Glass.Accent}" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
@@ -101,7 +102,10 @@
                 <!-- Items -->
                 <ScrollViewer x:Name="ContentScroll" Grid.Row="2" Style="{StaticResource GlassScrollViewer}" Margin="4,6,4,6"
                               MouseRightButtonUp="OnContentRightClick">
-                    <ItemsControl x:Name="EntriesList" ItemsSource="{Binding Entries}" Background="Transparent" MinHeight="40">
+                    <!-- Press / drag / click are handled here with Preview events so no child element can swallow them -->
+                    <ItemsControl x:Name="EntriesList" ItemsSource="{Binding Entries}" Background="Transparent" MinHeight="40"
+                                  PreviewMouseLeftButtonDown="OnEntriesMouseDown" PreviewMouseMove="OnEntriesMouseMove"
+                                  PreviewMouseLeftButtonUp="OnEntriesMouseUp" LostMouseCapture="OnEntriesLostCapture">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -110,11 +114,9 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:ShelfEntryViewModel}">
                                 <Border x:Name="Tile" Margin="2" Padding="4,6,4,4" CornerRadius="6" Background="Transparent"
-                                        BorderThickness="1.5" BorderBrush="Transparent" ToolTip="{Binding ToolTipText}" AllowDrop="True"
+                                        BorderThickness="1.5" BorderBrush="Transparent" ToolTip="{Binding ToolTipText}"
                                         Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        PreviewMouseLeftButtonDown="OnEntryMouseDown" MouseMove="OnEntryMouseMove"
-                                        MouseLeftButtonUp="OnEntryMouseUp" MouseDown="OnEntryMiddleDown" MouseRightButtonUp="OnEntryRightClick"
-                                        DragEnter="OnEntryDragOver" DragOver="OnEntryDragOver" DragLeave="OnEntryDragLeave" Drop="OnEntryDrop">
+                                        MouseDown="OnEntryMiddleDown" MouseRightButtonUp="OnEntryRightClick">
                                     <StackPanel>
                                         <Grid HorizontalAlignment="Center"
                                               Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -160,11 +162,22 @@
                                         <Setter TargetName="GrayImage" Property="Visibility" Value="Visible" />
                                         <Setter TargetName="NameText" Property="Opacity" Value="0.55" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsDragSource}" Value="True">
+                                        <Setter TargetName="Tile" Property="Opacity" Value="0.35" />
+                                    </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
+
+                <!-- Drop feedback: insertion line between tiles, or a frame when dropping into the listed folder -->
+                <Canvas x:Name="DropLayer" Grid.Row="2" Margin="4,6,4,6" IsHitTestVisible="False" ClipToBounds="True">
+                    <Border x:Name="FolderGlow" CornerRadius="6" BorderThickness="2" Visibility="Collapsed"
+                            BorderBrush="{DynamicResource Glass.Accent}" Background="{DynamicResource Glass.Hover}" />
+                    <Border x:Name="InsertLine" Width="4" CornerRadius="2" Visibility="Collapsed" BorderThickness="0.5"
+                            Background="{DynamicResource Glass.Accent}" BorderBrush="#CCFFFFFF" />
+                </Canvas>
 
                 <!-- Drop hint -->
                 <Border Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="8,0,8,10" Padding="12,5"

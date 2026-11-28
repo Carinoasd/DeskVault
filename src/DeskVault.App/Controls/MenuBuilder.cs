@@ -49,6 +49,21 @@ public sealed class MenuBuilder
     public MenuBuilder Check(string key, bool isChecked, Action action, bool enabled = true) =>
         Item(key, null, action, enabled, isChecked);
 
+    /// <summary>One line of small, non-interactive text under the previous item.</summary>
+    public MenuBuilder Note(string key)
+    {
+        var text = new TextBlock { Text = Loc.T(key), FontSize = 11, Opacity = 0.72, TextWrapping = TextWrapping.NoWrap };
+        _target.Items.Add(new MenuItem
+        {
+            Header = text,
+            IsHitTestVisible = false,
+            Focusable = false,
+            StaysOpenOnClick = true,
+            Padding = new Thickness(0, -4, 0, 2),
+        });
+        return this;
+    }
+
     public MenuBuilder Separator()
     {
         if (_target.Items.Count > 0 && _target.Items[^1] is not System.Windows.Controls.Separator) _target.Items.Add(new System.Windows.Controls.Separator());

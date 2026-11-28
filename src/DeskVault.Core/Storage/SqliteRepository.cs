@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using DeskVault.Core.Engine;
 using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Layout;
 using DeskVault.Core.Models;
 using DeskVault.Core.Rules;
 using DeskVault.Core.Search;
@@ -75,6 +76,26 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         }
     }
 
+    /// <summary>Runs several writes on one connection inside a transaction (e.g. renumbering a whole tab).</summary>
+    private void InTransaction(Action<Func<string, (string, object?)[], int>> body)
+    {
+        lock (_writeGate)
+        {
+            using var c = Open();
+            using var tx = c.BeginTransaction();
+            int Run(string sql, (string, object?)[] args)
+            {
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = sql;
+                foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, N(v));
+                return cmd.ExecuteNonQuery();
+            }
+            body(Run);
+            tx.Commit();
+        }
+    }
+
     private List<T> Query<T>(string sql, Func<SqliteDataReader, T> map, params (string, object?)[] args)
     {
         using var c = Open();
@@ -107,6 +128,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         ArchiveRoot = DataPaths.DefaultArchiveRoot,
         WatchFolders = new List<string> { DataPaths.UserDesktop },
+        BoxHeightsFitted = true,
     };
 
     public void SaveSettings(AppSettings settings) =>
@@ -201,7 +223,10 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     /// <summary>Re-numbers tab order to match the given id sequence.</summary>
     public void ReorderTabs(IReadOnlyList<long> orderedIds)
     {
-        for (var i = 0; i < orderedIds.Count; i++) Exec("UPDATE tabs SET sort_order=$s WHERE id=$id", ("$s", i + 1), ("$id", orderedIds[i]));
+        InTransaction(run =>
+        {
+            for (var i = 0; i < orderedIds.Count; i++) run("UPDATE tabs SET sort_order=$s WHERE id=$id", new (string, object?)[] { ("$s", i + 1), ("$id", orderedIds[i]) });
+        });
         RaiseShelvesChanged();
     }
 
@@ -267,8 +292,92 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
 
     public void ReorderItems(IReadOnlyList<long> orderedIds)
     {
-        for (var i = 0; i < orderedIds.Count; i++) Exec("UPDATE items SET sort_order=$s WHERE id=$id", ("$s", i + 1), ("$id", orderedIds[i]));
+        WriteItemOrder(orderedIds);
         RaiseShelvesChanged();
+    }
+
+    private void WriteItemOrder(IReadOnlyList<long> orderedIds) =>
+        InTransaction(run =>
+        {
+            for (var i = 0; i < orderedIds.Count; i++) run("UPDATE items SET sort_order=$s WHERE id=$id", new (string, object?)[] { ("$s", i + 1), ("$id", orderedIds[i]) });
+        });
+
+    /// <summary>
+    /// Drag &amp; drop: puts items at <paramref name="gap"/> of a tab (0 = first position, the tab's item count = last).
+    /// Items of the same tab are re-ordered; items from other tabs or boxes are moved there, or copied when
+    /// <paramref name="copy"/> is set. A path the tab already holds is re-positioned instead of duplicated.
+    /// </summary>
+    public void PlaceItems(long tabId, IReadOnlyList<long> itemIds, int gap, bool copy = false)
+    {
+        var target = GetItems(tabId);
+        var byPath = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in target) byPath.TryAdd(t.Path, t.Id);
+        var placed = new List<long>();
+        foreach (var id in itemIds)
+        {
+            var item = GetItem(id);
+            if (item == null) continue;
+            if (item.TabId == tabId)
+            {
+                placed.Add(id);
+                continue;
+            }
+            if (byPath.TryGetValue(item.Path, out var existingId))
+            {
+                if (!copy) Exec("DELETE FROM items WHERE id=$id", ("$id", id));
+                if (!placed.Contains(existingId)) placed.Add(existingId);
+                continue;
+            }
+            if (copy)
+            {
+                var clone = new ShelfItem
+                {
+                    TabId = tabId, Path = item.Path, Alias = item.Alias, RunAsAdmin = item.RunAsAdmin,
+                    CustomOpener = item.CustomOpener, CustomOpenerAsAdmin = item.CustomOpenerAsAdmin, AddedAt = DateTime.Now,
+                };
+                InsertItem(clone, notify: false);
+                placed.Add(clone.Id);
+            }
+            else
+            {
+                Exec("UPDATE items SET tab_id=$t WHERE id=$id", ("$t", tabId), ("$id", id));
+                placed.Add(id);
+            }
+            byPath[item.Path] = placed[^1];
+        }
+        if (placed.Count == 0) return;
+        // The gap refers to the tab as it was measured; ids that came from elsewhere are inserted exactly there.
+        WriteItemOrder(ItemOrdering.Move(target.Select(i => i.Id).ToList(), placed, gap));
+        RaiseShelvesChanged();
+    }
+
+    /// <summary>Adds references at <paramref name="gap"/> of a tab; paths already in the tab are moved there instead. Returns the number added.</summary>
+    public int AddPathsToTabAt(long tabId, IReadOnlyList<string> paths, int gap)
+    {
+        var target = GetItems(tabId);
+        var byPath = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in target) byPath.TryAdd(t.Path, t.Id);
+        var placed = new List<long>();
+        var added = 0;
+        foreach (var p in paths)
+        {
+            if (string.IsNullOrWhiteSpace(p)) continue;
+            if (byPath.TryGetValue(p, out var existingId))
+            {
+                if (!placed.Contains(existingId)) placed.Add(existingId);
+                continue;
+            }
+            var item = new ShelfItem { TabId = tabId, Path = p, AddedAt = DateTime.Now };
+            InsertItem(item, notify: false);
+            byPath[p] = item.Id;
+            placed.Add(item.Id);
+            added++;
+        }
+        if (placed.Count == 0) return 0;
+        // New ids are not in the measured list, so they are inserted exactly at the gap.
+        WriteItemOrder(ItemOrdering.Move(target.Select(i => i.Id).ToList(), placed, gap));
+        RaiseShelvesChanged();
+        return added;
     }
 
     /// <summary>Adds references to a tab, skipping paths already present. Returns number added.</summary>

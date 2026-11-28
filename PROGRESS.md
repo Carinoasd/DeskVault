@@ -145,3 +145,38 @@
 - 第二輪審查（預先建立資料夾搶占、失敗時放行）：`PrivateFolder.Ensure` 不再建立共用上層資料夾，改為 `X:\DeskVault_Archive_<使用者名稱>`，以私人 ACL 一次建立；既有資料夾若為 reparse point 或擁有者不是本人／SYSTEM／Administrators 即拒絕。新增 `AppHost.TryEnsureArchiveRoot` 作為唯一入口，引導精靈失敗時改回「文件」預設位置；設定／歸檔頁選擇資料夾、開啟歸檔資料夾、Dry Run 確認整理、全自動歸檔與大檔雷達移至歸檔皆先通過檢查，失敗即停止並通知。Release build 0 警告 0 錯誤，151 / 151 通過，發布版沙盒啟動正常。
 - 第三輪審查（DACL 未檢查、上層資料夾未完整驗證）：`PrivateFolder.Ensure(path, managed)` 逐層檢查上層資料夾到磁碟根（不可為 reparse point，非根目錄的擁有者須為本人／SYSTEM／Administrators／TrustedInstaller），並讀取 DACL：DeskVault 產生的路徑若權限被放寬就重設為私人；使用者自選且他人可存取的資料夾回傳 `SharedAccess`，由主控台／引導精靈先詢問使用者才採用。另以拋棄式主控台程式在使用者設定檔外的實際資料夾驗證（建立後僅 3 筆 ACE 且受保護、放寬後回報／收回、連結本身與上層連結皆拒絕），測試資料夾已刪除。Release build 0 警告 0 錯誤，151 / 151 通過。
 - 第四輪審查（收回權限時未處理資料夾內既有內容）：移除「自動把放寬的資料夾改回私人」行為與 `managed` 參數。既有且非私人的歸檔資料夾一律回報 `SharedAccess`，引導精靈與主控台都會先詢問使用者，絕不擅自改動既有權限。已於設定檔外實際資料夾驗證（新建 → Private、放寬 → SharedAccess 且權限未被改動），Release build 0 警告 0 錯誤，151 / 151 通過，發布版沙盒啟動正常。
+
+---
+
+## 1.0.1：實機試用回饋修正 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln -c Release` 0 警告 0 錯誤；`dotnet test -c Release` **177 / 177 通過**（新增 26 項）；`publish.ps1` 重新產出 `publish\win-x64\DeskVault.exe`。沙盒走查（`tools/smoke.ps1 -Sandbox C:\DVSandbox -Fresh -ExtraArgs --demo`）實際啟動程式並截圖，結束碼 0。
+
+### 1. 主控台與對話框的深色模式
+
+- 根因：`WindowBackdropType=None` 時，WPF-UI 在視窗初始化把當下主題的背景寫死成視窗的本地值；即時切到深色後背景仍是淺色，導覽列與標題列變成白底白字，右側半透明圖層疊在白底上變灰。
+- `ThemeService.ApplyTheme` 另外覆寫 WPF-UI 的 `ApplicationBackgroundBrush`、`SolidBackgroundFillColorBaseBrush`、`NavigationViewContentBackground`、`LayerFillColorDefaultBrush`、`CardBackgroundFillColorDefaultBrush`、`CardBackgroundFillColorSecondaryBrush`、`CardStrokeColorDefaultBrush`、`ControlFillColorDefaultBrush`、`TextFillColorPrimaryBrush`、`TextFillColorSecondaryBrush`，淺／深兩組都是完全不透明的高對比色；`DV.*` 卡片與文字色同步對齊。
+- 新增 `Services/FluentWindowTheming.cs`：所有 `FluentWindow`（主控台、引導精靈、預覽整理、規則編輯、智慧分類、到期卡片、輸入對話框）載入時與每次 `ThemeService.ThemeChanged` 都重新指向 `DV.WindowBackground`，主控台的導覽區指向 `DV.NavBackground`，並以 `DWMWA_USE_IMMERSIVE_DARK_MODE` 切換深色標題列（新增 `src/DeskVault.Win32/WindowTheme.cs`）。
+- `Application.MainWindow` 固定為一個不顯示的視窗，WPF-UI 換主題時不會再改到透明的桌面收納盒。
+- 驗證：沙盒先開淺色主控台與「預覽整理」「智慧分類」對話框，再即時切深色，截下設定頁與收納盒頁：導覽列、標題列、右側內容、CardControl 與對話框都是深色底、高對比文字。`SourceAuditTests` 新增回歸檢查（上述筆刷必須是 `#RRGGBB` 不透明色、啟動時必須註冊 `FluentWindowTheming`）。
+
+### 2. 收納盒拖曳
+
+- 根因：舊版只處理跨分頁移動，同一分頁內拖曳時游標一直是禁止符號，圖示「拉不動」。
+- `ShelfBoxWindow` 改為在 `EntriesList` 以 `PreviewMouseLeftButtonDown`／`PreviewMouseMove`／`PreviewMouseLeftButtonUp` 判斷點擊與拖曳（按下時擷取滑鼠，快速拖出盒外也能起拖），整個盒子只用一組 DragOver／Drop 集中判斷放下位置：
+  - 同分頁：依游標找出插入位置，顯示藍色插入線，放開後立即在畫面上移動，並以 `SqliteRepository.PlaceItems` 一次交易寫入 `sort_order`。
+  - 其他分頁標籤或其他收納盒：標籤高亮，停 0.4 秒自動切到該分頁再精準插入；預設移動參照，按住 Ctrl 為複製參照；同路徑不重複。折疊中的盒子在拖曳停留時自動展開。
+  - 外部檔案：拖到資料夾圖示中央為搬入（Ctrl 複製，附一鍵撤銷），拖到工具圖示中央為帶參數開啟，拖到圖示之間為在該位置加入參照（`AddPathsToTabAt`）；資料夾映射盒整個清單區會亮框表示搬入目前資料夾。
+  - 拖出：仍是標準檔案清單，檔案總管、聊天軟體都可接收；參照與免安裝工具只允許複製／連結。
+  - 拖曳中有半透明圖示跟著游標（`Controls/DragGhostWindow.cs`，click-through，不會擋住放下目標），來源圖示變淡，清單靠近上下緣自動捲動。
+- 新增 `Core/Layout/ShelfOrdering.cs`（`ItemOrdering`、`InsertionMath`）。DeskVault 自己完成搬移後回報「無」給來源程式，確保來源不會再刪任何檔案。
+
+### 3. 收納盒高度與原生圖示開關
+
+- 新增 `Core/Layout/BoxFit.cs`：新盒子、智慧分類、切換版面後，依實際量測的項目行數決定高度（最低 140px，最高螢幕可用高度 65%），同一欄的盒子重新緊密堆疊；在視窗顯示前就算好，不會先出現拉滿的高度。1.0.0 留下的「72% 螢幕高」盒子在第一次啟動新版時自動貼合一次；盒子「…」選單新增「貼合內容高度」。
+- 「隱藏 Windows 原生桌面圖示（退出時自動恢復）」改為持續性開關（`AppSettings.HideNativeIcons`），放在引導精靈最後一步、主控台「桌面收納盒」頁最上方、收納盒「…」選單最上方與系統列選單，皆附一行小字「收納盒僅為參照，請勿手動刪除原桌面檔案」。啟動時與 Explorer 重啟後依開關重新套用，正常退出時恢復顯示。沙盒執行只記錄開關，不碰真實桌面。
+
+### 新增測試（26 項）
+
+- `ShelfDragAndFitTests`：排序移動（前移、後移、原位、外來項目、邊界）、插入位置（列首、列尾、空白處、最下方、捲動後）、中央／邊緣判斷、高度上下限與 DPI、欄位重新堆疊與超出時等比縮小、左側分頁單盒初始高度 ≤ 65%、`PlaceItems` 同分頁排序與重新開啟資料庫後順序不變、跨分頁移動與複製、同路徑合併、`AddPathsToTabAt` 插入與重複處理、舊版設定的遷移旗標。
+- `SourceAuditTests`：深色模式回歸檢查。
