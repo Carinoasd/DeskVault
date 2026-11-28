@@ -71,8 +71,19 @@ public sealed class BackgroundTidyService : IDisposable
         });
     }
 
-    private static void Present(TidyCycleResult result)
+    /// <summary>Files the last suggestion offered to tidy (the number on the dock's dashboard icon).</summary>
+    public int PendingCount { get; private set; }
+
+    public event EventHandler? PendingChanged;
+
+    private void Present(TidyCycleResult result)
     {
+        var pending = result.Kind == TidyCycleKind.Suggestion ? result.Plan.Count : 0;
+        if (pending != PendingCount)
+        {
+            PendingCount = pending;
+            PendingChanged?.Invoke(this, EventArgs.Empty);
+        }
         switch (result.Kind)
         {
             case TidyCycleKind.Suggestion when result.IsNewSuggestion:

@@ -1,0 +1,679 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+using DeskVault.App.Controls;
+using DeskVault.App.Views;
+using DeskVault.Core.Dock;
+using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
+using DeskVault.Core.Notes;
+using DeskVault.Win32;
+using Microsoft.Win32;
+
+namespace DeskVault.App.Services;
+
+/// <summary>
+/// The floating dock: builds its icons from the pinned items, the open windows and the built-in tiles, reacts to
+/// clicks, drops and menus, and decides when it slides away (smart auto-hide, edge strip, quiet mode). Everything is
+/// created when the dock is turned on and released when it is turned off or DeskVault exits.
+/// </summary>
+public sealed class DockService : IDisposable
+{
+    private static readonly TimeSpan RevealGrace = TimeSpan.FromMilliseconds(450);
+
+    private readonly DispatcherTimer _midnight = new();
+    private readonly DispatcherTimer _leaveGrace = new() { Interval = RevealGrace };
+    private readonly Dictionary<string, string?> _shortcutTargets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<DockEdgeTrigger> _triggers = new();
+    private DockWindow? _window;
+    private WindowLifecycleWatcher? _watcher;
+    private List<string> _runningOrder = new();
+    private IReadOnlyList<AppWindowInfo> _windows = Array.Empty<AppWindowInfo>();
+    private bool _revealed;
+    private bool _menuOpen;
+    private bool _dragging;
+    private bool _started;
+    private string _layoutKey = "";
+
+    public DockService()
+    {
+        _midnight.Tick += (_, _) =>
+        {
+            _window?.RefreshCalendar();
+            Refresh();
+            ScheduleMidnight();
+        };
+        _leaveGrace.Tick += (_, _) =>
+        {
+            _leaveGrace.Stop();
+            if (!IsEngaged)
+            {
+                _revealed = false;
+                EvaluateVisibility();
+            }
+        };
+    }
+
+    public bool IsRunning => _window != null;
+
+    /// <summary>Something else (preview, stack pop-up) keeps the dock out while it is open.</summary>
+    public Func<bool>? ExtraEngagement { get; set; }
+
+    /// <summary>The dock window (sandbox walkthrough and pop-up anchors).</summary>
+    internal DockWindow? Window => _window;
+
+    private bool IsEngaged => _menuOpen || _dragging || (_window?.IsPointerInside ?? false) || (ExtraEngagement?.Invoke() ?? false);
+
+    public void Start()
+    {
+        if (_started) return;
+        _started = true;
+        var host = AppHost.Current;
+        host.SettingsChanged += OnSettingsChanged;
+        host.Repository.DockChanged += OnDockChanged;
+        ThemeService.ThemeChanged += OnThemeChanged;
+        Loc.LanguageChanged += OnLanguageChanged;
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        ViewModels.CountdownEvents.Changed += OnBadgeSourceChanged;
+        ApplyEnabled();
+    }
+
+    private void OnSettingsChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(ApplyEnabled);
+
+    private void OnDockChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() => Refresh());
+
+    private void OnThemeChanged(object? sender, EventArgs e) => _window?.ApplyColours();
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        _window?.RefreshCalendar();
+        Refresh();
+    }
+
+    private void OnDisplayChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        if (_window == null) return;
+        PlaceOn(PickMonitor(null));
+        RebuildTriggers();
+        EvaluateVisibility();
+    });
+
+    private void OnBadgeSourceChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() => Refresh());
+
+    /// <summary>Turns the dock on or off to match the settings, and applies the appearance when it stays on.</summary>
+    private void ApplyEnabled()
+    {
+        var s = AppHost.Current.Settings;
+        if (!s.DockEnabled || !s.OnboardingCompleted)
+        {
+            Stop();
+            return;
+        }
+        if (_window == null)
+        {
+            Open();
+            return;
+        }
+        var key = $"{s.DockEdge}|{s.DockStyle}|{s.DockIconSize}|{s.DockMagnification}|{s.DockOpacity}|{s.DockMonitor}";
+        if (key != _layoutKey)
+        {
+            _layoutKey = key;
+            _window.ApplySettings(s);
+            PlaceOn(PickMonitor(null));
+            RebuildTriggers();
+        }
+        Refresh();
+    }
+
+    private void Open()
+    {
+        var s = AppHost.Current.Settings;
+        SeedDefaults();
+        _window = new DockWindow();
+        _window.SlotInvoked += OnSlotInvoked;
+        _window.ContextMenuRequested += OnContextMenu;
+        _window.FilesDropped += OnFilesDropped;
+        _window.Reordered += OnReordered;
+        _window.DraggedOut += OnDraggedOut;
+        _window.DraggingChanged += d =>
+        {
+            _dragging = d;
+            EvaluateVisibility();
+        };
+        _window.PointerInsideChanged += inside =>
+        {
+            if (inside) _leaveGrace.Stop();
+            else _leaveGrace.Start();
+            HoverChanged?.Invoke(this, EventArgs.Empty);
+        };
+        _window.HoverChanged += (slot, rect) => SlotHovered?.Invoke(slot, rect);
+        _layoutKey = $"{s.DockEdge}|{s.DockStyle}|{s.DockIconSize}|{s.DockMagnification}|{s.DockOpacity}|{s.DockMonitor}";
+        _window.ApplySettings(s);
+        _watcher = new WindowLifecycleWatcher(TimeSpan.FromMilliseconds(120));
+        _watcher.Changed += (_, kinds) => Refresh(kinds == WindowChangeKinds.Location);
+        if (AppHost.Current.BackgroundTidy is { } tidy) tidy.PendingChanged += OnBadgeSourceChanged;
+        AppHost.Current.Quiet!.Changed += OnQuietChanged;
+        PlaceOn(PickMonitor(null));
+        Refresh();
+        _window.Show();
+        RebuildTriggers();
+        ScheduleMidnight();
+        EvaluateVisibility();
+        AppLogger.Info("Dock started");
+    }
+
+    private void Stop()
+    {
+        _midnight.Stop();
+        _leaveGrace.Stop();
+        if (_window == null) return;
+        AppHost.Current.Quiet!.Changed -= OnQuietChanged;
+        if (AppHost.Current.BackgroundTidy is { } tidy) tidy.PendingChanged -= OnBadgeSourceChanged;
+        _watcher?.Dispose();
+        _watcher = null;
+        Stopped?.Invoke(this, EventArgs.Empty);
+        _window.Close();
+        _window = null;
+        foreach (var t in _triggers) t.Close();
+        _triggers.Clear();
+        _revealed = false;
+        AppLogger.Info("Dock stopped");
+    }
+
+    /// <summary>The dock is about to close (pop-ups close with it).</summary>
+    public event EventHandler? Stopped;
+
+    /// <summary>The pointer entered or left the dock.</summary>
+    public event EventHandler? HoverChanged;
+
+    /// <summary>The icon under the pointer changed (with its rectangle on screen in physical pixels).</summary>
+    public event Action<DockSlotData?, Rect>? SlotHovered;
+
+    /// <summary>A stack icon was clicked (the stack pop-up opens it).</summary>
+    public Action<DockSlotData, Rect>? OpenStack { get; set; }
+
+    private void OnQuietChanged(object? sender, EventArgs e) => EvaluateVisibility();
+
+    /// <summary>Default stacks the first time the dock starts: the shelf inbox tab, Downloads and the archive.</summary>
+    private static void SeedDefaults()
+    {
+        var repo = AppHost.Current.Repository;
+        var inboxNames = new[] { CoreText.TraditionalChinese, CoreText.SimplifiedChinese, CoreText.English }
+            .Select(l => CoreText.Get(Core.Rules.AutoCategorizer.Inbox, l)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var defaults = new List<DockItem>();
+        if (repo.GetAllTabs().FirstOrDefault(t => inboxNames.Contains(t.Name)) is { } inbox)
+            defaults.Add(new DockItem { Kind = DockItemKind.TabStack, TabId = inbox.Id });
+        if (Directory.Exists(DataPaths.Downloads)) defaults.Add(new DockItem { Kind = DockItemKind.FolderStack, Path = DataPaths.Downloads });
+        var archive = AppHost.Current.Settings.ArchiveRoot;
+        if (!string.IsNullOrWhiteSpace(archive) && Directory.Exists(archive)) defaults.Add(new DockItem { Kind = DockItemKind.FolderStack, Path = archive });
+        repo.EnsureDefaultDockItems(defaults);
+    }
+
+    // ------------------------------------------------------------------ monitors and the edge strip
+
+    private MonitorDescriptor PickMonitor(MonitorDescriptor? preferred)
+    {
+        if (preferred != null) return preferred;
+        var s = AppHost.Current.Settings;
+        if (s.DockMonitor == DockMonitorMode.FollowMouse)
+        {
+            var (x, y) = DesktopLayerHelper.GetCursorPosition();
+            if (DesktopLayerHelper.MonitorFromPhysicalPoint(x, y) is { } m) return m;
+        }
+        return DesktopLayerHelper.PrimaryMonitor() ?? new MonitorDescriptor("", new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1040), true, 1);
+    }
+
+    private void PlaceOn(MonitorDescriptor monitor) => _window?.PlaceOn(monitor);
+
+    /// <summary>One strip on the dock's monitor (as long as the dock); with "follow the mouse", one on every other monitor too.</summary>
+    private void RebuildTriggers()
+    {
+        foreach (var t in _triggers) t.Close();
+        _triggers.Clear();
+        if (_window?.Monitor is not { } own) return;
+        var monitors = AppHost.Current.Settings.DockMonitor == DockMonitorMode.FollowMouse ? DesktopLayerHelper.GetMonitors() : new[] { own };
+        foreach (var m in monitors)
+        {
+            var strip = m.DeviceName == own.DeviceName ? _window.Placement.Trigger : CentreStrip(m, AppHost.Current.Settings.DockEdge);
+            var trigger = new DockEdgeTrigger(m, strip);
+            trigger.Triggered += OnEdgeTriggered;
+            _triggers.Add(trigger);
+        }
+    }
+
+    private static PixelRect CentreStrip(MonitorDescriptor m, DockEdge edge)
+    {
+        var w = m.WorkArea;
+        return edge switch
+        {
+            DockEdge.Left => new PixelRect(w.Left, w.Y + w.Height / 4, 2, w.Height / 2),
+            DockEdge.Right => new PixelRect(w.Right - 2, w.Y + w.Height / 4, 2, w.Height / 2),
+            _ => new PixelRect(w.X + w.Width / 4, w.Bottom - 2, w.Width / 2, 2),
+        };
+    }
+
+    private void OnEdgeTriggered(object? sender, EventArgs e)
+    {
+        if (_window == null || sender is not DockEdgeTrigger trigger || AppHost.Current.Quiet?.IsQuiet == true) return;
+        if (_window.Monitor?.DeviceName != trigger.Monitor.DeviceName)
+        {
+            PlaceOn(trigger.Monitor);
+            RebuildTriggers();
+        }
+        _revealed = true;
+        _leaveGrace.Start();
+        EvaluateVisibility();
+    }
+
+    // ------------------------------------------------------------------ icons
+
+    /// <summary>Reads the open windows again and rebuilds the icon list (<paramref name="locationOnly"/>: only re-checks the auto-hide).</summary>
+    public void Refresh(bool locationOnly = false)
+    {
+        if (_window == null) return;
+        try
+        {
+            _windows = DemoWindows?.Invoke() ?? WindowEnumerator.GetAppWindows(Environment.ProcessId);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AppLogger.Warn("Dock window list failed", ex);
+        }
+        if (!locationOnly) _window.SetSlots(BuildSlots());
+        EvaluateVisibility();
+    }
+
+    private string? ResolveExe(string path)
+    {
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return null;
+        if (_shortcutTargets.TryGetValue(path, out var cached)) return cached;
+        var target = ShortcutResolver.TryGetTarget(path);
+        var exe = target != null && DockModel.IsProgram(target) ? target : null;
+        _shortcutTargets[path] = exe;
+        return exe;
+    }
+
+    private List<DockSlotData> BuildSlots()
+    {
+        var s = AppHost.Current.Settings;
+        var repo = AppHost.Current.Repository;
+        var items = repo.GetDockItems();
+        var running = _windows.Select(w => new DockRunningWindow(w.Handle, w.ExePath, w.Title, w.IsMinimized)).ToList();
+        var entries = DockModel.Merge(items, running, DemoWindows != null ? DemoForeground : DockHitTestHelper.Foreground(), ResolveExe, _runningOrder, s.DockShowRunning);
+        _runningOrder = DockModel.RunningOrder(entries);
+
+        var slots = new List<DockSlotData>();
+        if (s.DockShowThisPc)
+            slots.Add(new DockSlotData { Key = "builtin:thispc", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.ThisPc, Label = Loc.T("S.Dock.ThisPc"), IconPath = VirtualItems.ThisPc });
+        if (s.DockShowLaunchpad && LaunchpadAvailable)
+            slots.Add(new DockSlotData { Key = "builtin:launchpad", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Launchpad, Label = Loc.T("S.Dock.Launchpad") });
+        if (s.DockShowCalendar)
+            slots.Add(new DockSlotData { Key = "builtin:calendar", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Calendar, Label = DateTime.Today.ToString("D", System.Globalization.CultureInfo.CurrentUICulture) });
+        foreach (var e in entries)
+        {
+            var label = e.Pinned?.Alias is { Length: > 0 } alias ? alias
+                : e.Pinned != null ? DisplayName(e.Pinned.Path)
+                : e.Windows.Count == 1 ? e.Windows[0].Title : DisplayName(e.ExePath ?? "");
+            slots.Add(new DockSlotData
+            {
+                Key = e.Pinned != null ? "pin:" + e.Pinned.Id : "run:" + e.ExePath,
+                Kind = DockSlotKind.App, Label = label, IconPath = e.LaunchPath, Entry = e, Item = e.Pinned,
+            });
+        }
+        if (s.DockShowDashboard)
+        {
+            var badge = DockBadge.Text(BadgeCount());
+            slots.Add(new DockSlotData { Key = "builtin:dashboard", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Dashboard, Label = Loc.T("S.Tray.OpenDashboard"), Badge = badge });
+        }
+        if (s.DockShowSearch)
+            slots.Add(new DockSlotData { Key = "builtin:search", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Search, Label = Loc.F("S.Dock.Search", s.HotkeySearch) });
+
+        var right = new List<DockSlotData>();
+        var tabs = repo.GetAllTabs().ToDictionary(t => t.Id);
+        foreach (var item in items.Where(i => i.IsStack))
+        {
+            string label;
+            string? icon = null;
+            if (item.Kind == DockItemKind.TabStack)
+            {
+                if (!tabs.TryGetValue(item.TabId, out var tab)) continue;
+                label = item.Alias ?? tab.Name;
+            }
+            else
+            {
+                label = item.Alias ?? DisplayName(item.Path);
+                icon = item.Path;
+            }
+            right.Add(new DockSlotData { Key = "stack:" + item.Id, Kind = DockSlotKind.Stack, Label = label, IconPath = icon, Item = item });
+        }
+        if (s.DockShowRecycleBin)
+            right.Add(new DockSlotData { Key = "builtin:recycle", Kind = DockSlotKind.RecycleBin, Label = Loc.T("S.Virtual.RecycleBin"), IconPath = VirtualItems.RecycleBin });
+        if (right.Count > 0)
+        {
+            slots.Add(new DockSlotData { Key = "separator", Kind = DockSlotKind.Separator });
+            slots.AddRange(right);
+        }
+        return slots;
+    }
+
+    /// <summary>
+    /// Sandbox walkthrough only: stands in for the open windows, so screenshots never show the programs or window
+    /// titles of the computer they are taken on.
+    /// </summary>
+    internal static Func<IReadOnlyList<AppWindowInfo>>? DemoWindows { get; set; }
+
+    internal static IntPtr DemoForeground { get; set; }
+
+    /// <summary>The launchpad tile shows once the launchpad window exists.</summary>
+    public static bool LaunchpadAvailable { get; set; }
+
+    private static int BadgeCount()
+    {
+        var due = CountdownCalculator.DueSoon(AppHost.Current.Repository.GetAllCountdowns(), DateTime.Today).Count;
+        return due + (AppHost.Current.BackgroundTidy?.PendingCount ?? 0);
+    }
+
+    private static string DisplayName(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        var trimmed = path.TrimEnd('\\', '/');
+        var name = Path.GetFileNameWithoutExtension(trimmed);
+        return string.IsNullOrEmpty(name) ? trimmed : name;
+    }
+
+    private void ScheduleMidnight()
+    {
+        _midnight.Stop();
+        _midnight.Interval = DockCalendar.UntilMidnight(DateTime.Now) + TimeSpan.FromSeconds(1);
+        _midnight.Start();
+    }
+
+    // ------------------------------------------------------------------ visibility
+
+    /// <summary>Slides the dock in or out, and arms the edge strips when it is away.</summary>
+    public void EvaluateVisibility()
+    {
+        if (_window?.Monitor is not { } monitor) return;
+        var s = AppHost.Current.Settings;
+        var quiet = AppHost.Current.Quiet?.IsQuiet == true;
+        var reserved = DockGeometry.ReservedArea(_window.Placement, s.DockEdge, monitor.DpiScale > 0 ? monitor.DpiScale : 1);
+        var states = _windows
+            .Where(w => DesktopLayerHelper.IsShown(w.Handle))
+            .Select(w => new DockWindowState(w.Bounds, w.IsMinimized, DockHitTestHelper.IsMaximized(w.Handle)));
+        var hide = DockAutoHidePolicy.ShouldHide(new DockHideInput(s.DockVisibility, quiet, IsEngaged, _revealed), reserved, monitor.Bounds, states);
+        if (quiet) _window.HideNow();
+        else _window.SlideTo(!hide);
+        foreach (var t in _triggers)
+            t.Arm(!quiet && (hide || t.Monitor.DeviceName != monitor.DeviceName));
+    }
+
+    // ------------------------------------------------------------------ clicks
+
+    private void OnSlotInvoked(DockSlotData slot, MouseButton button)
+    {
+        try
+        {
+            Invoke(slot, button);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AppLogger.Warn("Dock action failed", ex);
+            ToastService.ShowInfo(Loc.T("S.Toast.ErrorTitle"), ex.Message);
+        }
+    }
+
+    private void Invoke(DockSlotData slot, MouseButton button)
+    {
+        switch (slot.Kind)
+        {
+            case DockSlotKind.BuiltIn:
+                InvokeBuiltIn(slot.BuiltIn);
+                return;
+            case DockSlotKind.RecycleBin:
+                ShellActions.Launch(VirtualItems.RecycleBin);
+                return;
+            case DockSlotKind.Stack:
+                if (OpenStack != null && _window != null) OpenStack(slot, _window.ScreenRectOf(slot));
+                else OpenStackFolder(slot);
+                return;
+            case DockSlotKind.App when slot.Entry is { } entry:
+                if (button == MouseButton.Middle)
+                {
+                    LaunchNew(slot, entry, admin: false);
+                    return;
+                }
+                switch (DockModel.ClickAction(entry))
+                {
+                    case DockClickAction.Launch:
+                        LaunchNew(slot, entry, admin: false);
+                        break;
+                    case DockClickAction.Activate:
+                        DockHitTestHelper.Activate(entry.Windows[0].Handle);
+                        break;
+                    case DockClickAction.Minimize:
+                        DockHitTestHelper.Minimize(entry.Windows[0].Handle);
+                        break;
+                    case DockClickAction.CycleNext:
+                        if (DockModel.NextWindow(entry.Windows, DockHitTestHelper.Foreground()) is { } next) DockHitTestHelper.Activate(next.Handle);
+                        break;
+                }
+                return;
+        }
+    }
+
+    private void LaunchNew(DockSlotData slot, DockEntry entry, bool admin)
+    {
+        var path = entry.LaunchPath;
+        if (string.IsNullOrWhiteSpace(path)) return;
+        ShellActions.Launch(path, forceAdmin: admin || (entry.Pinned?.RunAsAdmin ?? false));
+        AppHost.Current.RecordUsage(path);
+        _window?.Bounce(slot.Key);
+    }
+
+    private void InvokeBuiltIn(DockBuiltIn builtIn)
+    {
+        switch (builtIn)
+        {
+            case DockBuiltIn.ThisPc:
+                ShellActions.Launch(VirtualItems.ThisPc);
+                break;
+            case DockBuiltIn.Launchpad:
+                LaunchpadRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case DockBuiltIn.Calendar:
+                DashboardLauncher.Show(DashboardPage.Notes);
+                break;
+            case DockBuiltIn.Dashboard:
+                DashboardLauncher.Show();
+                break;
+            case DockBuiltIn.Search:
+                AppHost.Current.Search?.Toggle();
+                break;
+        }
+    }
+
+    /// <summary>The rocket tile was clicked.</summary>
+    public event EventHandler? LaunchpadRequested;
+
+    public static void OpenStackFolder(DockSlotData slot)
+    {
+        if (slot.Item is not { } item) return;
+        if (item.Kind == DockItemKind.FolderStack) ShellActions.OpenFolder(item.Path);
+        else DashboardLauncher.Show(DashboardPage.Shelves);
+    }
+
+    // ------------------------------------------------------------------ menus
+
+    private void OnContextMenu(DockSlotData? slot)
+    {
+        var m = new MenuBuilder();
+        if (slot != null) BuildMenu(m, slot);
+        m.Item("S.Dock.Settings", "\uE713", () => DashboardLauncher.Show(DashboardPage.Dock));
+        m.Item("S.Dock.TurnOff", "\uE711", () =>
+        {
+            AppHost.Current.Settings.DockEnabled = false;
+            AppHost.Current.SaveSettings();
+        });
+        _menuOpen = true;
+        EvaluateVisibility();
+        m.Open(null, () =>
+        {
+            _menuOpen = false;
+            _leaveGrace.Start();
+        });
+    }
+
+    private void BuildMenu(MenuBuilder m, DockSlotData slot)
+    {
+        var repo = AppHost.Current.Repository;
+        switch (slot.Kind)
+        {
+            case DockSlotKind.App when slot.Entry is { } entry:
+            {
+                var path = entry.LaunchPath;
+                var offline = !File.Exists(path) && !Directory.Exists(path);
+                m.Item(entry.IsRunning ? "S.Dock.NewWindow" : "S.Common.Open", "\uE8A7", () => LaunchNew(slot, entry, false), !offline);
+                m.Item("S.Item.RunAsAdmin", "\uE7EF", () => LaunchNew(slot, entry, true), !offline && !Directory.Exists(path));
+                if (entry.Pinned is { } pinned)
+                {
+                    m.Check("S.Dock.AlwaysAdmin", pinned.RunAsAdmin, () =>
+                    {
+                        pinned.RunAsAdmin = !pinned.RunAsAdmin;
+                        repo.UpdateDockItem(pinned);
+                    });
+                    m.Item("S.Dock.Unpin", "\uE77A", () => repo.DeleteDockItem(pinned.Id));
+                }
+                else
+                {
+                    m.Item("S.Dock.Pin", "\uE718", () => repo.InsertDockItem(new DockItem { Kind = DockItemKind.App, Path = path }), !offline);
+                }
+                m.Item("S.Item.Reveal", "\uE838", () => ShellActions.Reveal(path), !offline);
+                if (entry.IsRunning)
+                {
+                    m.Separator();
+                    m.Item("S.Dock.CloseAll", "\uE8BB", () =>
+                    {
+                        foreach (var w in entry.Windows) DockHitTestHelper.GentleClose(w.Handle);
+                    }, headerOverride: Loc.F("S.Dock.CloseAllCount", entry.Windows.Count));
+                }
+                m.Separator();
+                return;
+            }
+            case DockSlotKind.Stack when slot.Item is { } item:
+                if (item.Kind == DockItemKind.FolderStack)
+                    m.Item("S.Dock.OpenFolder", "\uE838", () => ShellActions.OpenFolder(item.Path), Directory.Exists(item.Path));
+                else
+                    m.Item("S.Dock.OpenShelves", "\uE8F1", () => DashboardLauncher.Show(DashboardPage.Shelves));
+                m.Item("S.Dock.RemoveStack", "\uE74D", () => repo.DeleteDockItem(item.Id));
+                m.Separator();
+                return;
+            case DockSlotKind.RecycleBin:
+                m.Item("S.Common.Open", "\uE8A7", () => ShellActions.Launch(VirtualItems.RecycleBin));
+                m.Item("S.Virtual.EmptyRecycleBin", "\uE74D", () =>
+                {
+                    ShelfCommands.EmptyRecycleBin(null);
+                    RefreshRecycleBin();
+                });
+                m.Separator();
+                return;
+            case DockSlotKind.BuiltIn when slot.BuiltIn == DockBuiltIn.Calendar:
+                m.Item("S.Dock.DateSettings", "\uE787", () => ProcessLauncher.Open("ms-settings:dateandtime"));
+                m.Separator();
+                return;
+        }
+    }
+
+    /// <summary>Re-reads whether the Recycle Bin is empty and swaps its dock icon.</summary>
+    public void RefreshRecycleBin()
+    {
+        if (_window == null) return;
+        Task.Run(VirtualShellItems.QueryRecycleBin).ContinueWith(t =>
+        {
+            if (t.IsFaulted || !t.Result.Known) return;
+            var full = t.Result.Items > 0;
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                IconService.RecycleBinFull = full;
+                _window?.RefreshIcon(VirtualItems.RecycleBin);
+            });
+        }, TaskScheduler.Default);
+    }
+
+    // ------------------------------------------------------------------ drag and drop
+
+    private void OnFilesDropped(DockSlotData? target, int index, bool stacksSection, IReadOnlyList<string> files)
+    {
+        switch (target?.Kind)
+        {
+            case DockSlotKind.RecycleBin:
+                ShelfCommands.RecycleDropped(files, Array.Empty<long>());
+                RefreshRecycleBin();
+                return;
+            case DockSlotKind.App when target.Entry is { } entry && !Directory.Exists(entry.LaunchPath)
+                                       && DockModel.IsPinnable(entry.LaunchPath, false):
+                ShellActions.LaunchToolWithFiles(entry.LaunchPath, files, entry.Pinned?.RunAsAdmin ?? false);
+                _window?.Bounce(target.Key);
+                return;
+        }
+        var repo = AppHost.Current.Repository;
+        var added = 0;
+        var refused = new List<string>();
+        repo.RunInTransaction(() =>
+        {
+            foreach (var path in files)
+            {
+                var isDirectory = Directory.Exists(path);
+                if (!isDirectory && !File.Exists(path)) continue;
+                if (stacksSection && isDirectory)
+                {
+                    repo.InsertDockItem(new DockItem { Kind = DockItemKind.FolderStack, Path = path }, index + added++);
+                }
+                else if (DockModel.IsPinnable(path, isDirectory))
+                {
+                    if (repo.IsPinnedToDock(path)) continue;
+                    repo.InsertDockItem(new DockItem { Kind = DockItemKind.App, Path = path }, index + added++);
+                }
+                else refused.Add(Path.GetFileName(path));
+            }
+        });
+        if (refused.Count > 0) ToastService.ShowInfo(Loc.T("S.Dock.NotPinnable"), string.Join("\n", refused.Take(3)));
+    }
+
+    private void OnReordered(DockSlotData slot, int index)
+    {
+        if (slot.Item is not { } moved) return;
+        var repo = AppHost.Current.Repository;
+        var all = repo.GetDockItems();
+        var section = all.Where(i => i.IsStack == moved.IsStack).Select(i => i.Id).ToList();
+        var reordered = DockModel.Move(section, section.IndexOf(moved.Id), index);
+        var others = all.Where(i => i.IsStack != moved.IsStack).Select(i => i.Id);
+        repo.ReorderDockItems(moved.IsStack ? others.Concat(reordered).ToList() : reordered.Concat(others).ToList());
+    }
+
+    private void OnDraggedOut(DockSlotData slot)
+    {
+        if (slot.Item is not { } item) return;
+        AppHost.Current.Repository.DeleteDockItem(item.Id);
+        ToastService.Show(Loc.T("S.Dock.Removed"), slot.Label, new[]
+        {
+            new ToastAction(Loc.T("S.Toast.Undo"), () => AppHost.Current.Repository.InsertDockItem(new DockItem
+            {
+                Kind = item.Kind, Path = item.Path, TabId = item.TabId, Alias = item.Alias, RunAsAdmin = item.RunAsAdmin,
+            })),
+        }, TimeSpan.FromSeconds(4));
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        if (!_started) return;
+        var host = AppHost.Current;
+        host.SettingsChanged -= OnSettingsChanged;
+        host.Repository.DockChanged -= OnDockChanged;
+        ThemeService.ThemeChanged -= OnThemeChanged;
+        Loc.LanguageChanged -= OnLanguageChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        ViewModels.CountdownEvents.Changed -= OnBadgeSourceChanged;
+    }
+}

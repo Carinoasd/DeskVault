@@ -291,6 +291,7 @@ public static class DemoSteps
         DiagnosticsCapture.Steps.Add(("v11_dark_shelves_cards", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Shelves, 640)));
         DiagnosticsCapture.Steps.Add(("v11_dark_settings_about", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Settings, 5000)));
         DiagnosticsCapture.Steps.Add(("v11_dark_workspaces", () => Views.DashboardLauncher.Show(Views.DashboardPage.Workspaces)));
+        DockDemoSteps.Register();
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
     }
 

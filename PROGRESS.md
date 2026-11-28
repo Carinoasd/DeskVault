@@ -601,3 +601,26 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 
 - `SourceAuditTests.NativeHooksAndListeners_AreReleasedOnEveryExitPath`：安裝 Hook 的檔案由 3 個變成 4 個，全部配對解除並登記 `ExitResources`；`NoInjection_OnlyLowLevelAndOutOfContextHooks` 涵蓋新 Hook。
 - `DockWin32AuditTests`（5 項）：DWM 縮圖只能透過封裝註冊且必定登記退出清單；生命週期 Hook 全部為 out-of-context＋跳過自己的程序、去抖、退出解除；**整個產品不得呼叫 `SHAppBarMessage`／`ABM_SETSTATE`／`FindWindow("Shell_TrayWnd")`／`TerminateProcess`／`Process.Kill`**，`Shell_TrayWnd` 只能出現在既有的兩個「排除工作列」比對清單裡；關閉視窗只用 `WM_CLOSE`；`HTTRANSPARENT` 與負座標；預覽卡片等比例與螢幕夾限。
+
+## Phase 3：`DockWindow` 本體（玻璃膠囊、波浪放大、動態日曆、拖放、智慧自動隱藏）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **608 / 608 通過**；沙盒煙霧測試（`tools/smoke.ps1 -Fresh -ExtraArgs --demo,--only,…dock_*`）截圖確認淺色經典玻璃、深邃暗黑玻璃、深色極簡平貼、左側停靠與波浪放大皆正確渲染，結束碼 0。
+
+### 新增檔案
+
+- `Views/DockWindow.cs`：`AllowsTransparency="True"`、`Topmost`、不搶焦點（`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`）的工具視窗。膠囊靠螢幕邊繪製（圓角 18、距邊 8 DIP、1 px 頂部微光漸層邊框），上方預留至少 135 DIP 透明空間給放大圖示與氣泡標籤；`WM_NCHITTEST` 只把膠囊（以及指標在 Dock 上時的放大區）視為實體，其餘回傳 `HTTRANSPARENT`。
+  - **波浪放大**：`MouseMove` 只算一次目標排列（`DockMagnification.Layout` 寫進預先配置的陣列），`CompositionTarget.Rendering` 以指數平滑逐幀逼近，只改 `ScaleTransform`／`TranslateTransform` 與膠囊長度；收斂後立即退訂。逐幀程式碼不建立任何物件、不呼叫任何 Win32、沒有任何 `Effect`（稽核測試鎖定；WPF 相依屬性指派本身的裝箱除外）。滑過圖示之間的空隙不會「掉出」Dock：指標在 Dock 上時放大區會鋪一層 alpha=1 的感應底。
+  - 底／左／右三邊；三種樣式（經典玻璃隨深淺主題、深邃暗黑玻璃、極簡平貼）；圖示太多時自動縮小，最大放大時也不超出螢幕。
+  - 懸停膠囊氣泡標籤（名稱改變時才重新量測）、啟動時的彈跳動畫、執行中小圓點（目前前景視窗的圓點加寬為小橫條）、右上角紅色數字徽章。
+  - 拖放：外部 `.exe/.lnk/.url/.bat/.cmd/.ps1/.msc/.rdp`／資料夾拖進中段立即釘選（顯示插入位置），資料夾拖到右段變成資料夾堆疊；Dock 內拖曳重新排序（寫入 SQLite）；拖出 Dock 超過 60 DIP 放開即取消釘選（附撤銷通知）；把檔案拖到程式圖示上直接帶參數開啟；拖到 Dock 資源回收筒走既有的 `RecycleDropGuard`＋撤銷通知流程。
+  - 滑出／收回：內容以 180 ms 緩動滑向螢幕邊後隱藏視窗（不移到螢幕外，所以不會跑到相鄰螢幕）。
+- `Views/DockIcons.cs`：純向量內建圖示——火箭啟動台、動態日曆（紅色色條顯示「11月」／「NOV」、中央粗體日期）、搜尋、收納盒分頁堆疊；畫在 64×64 再放進 Viewbox，放大不糊。
+- `Views/DockEdgeTrigger.cs`：只和 Dock 一樣長的 2 px 透明感應條（邊緣其他部分留給 Windows 工作列自己的自動隱藏），停留 120 ms 或拖檔進入即滑出 Dock；路過會短暫讓開，不擋點擊；沒有全域滑鼠 Hook。
+- `Services/DockService.cs`：Dock 開關（**預設關閉**；引導精靈完成前不啟動）、預設堆疊播種（收納盒「暫存收件匣」分頁、下載、桌面歸檔）、`WindowLifecycleWatcher` 事件去抖後重建圖示（釘選＋執行中合併、捷徑解析快取）、智慧自動隱藏判斷（`DockAutoHidePolicy`）、全螢幕免打擾時 Dock 與感應條完全靜默、多螢幕（僅主螢幕／跟隨滑鼠：每個螢幕一條感應條，在哪個螢幕碰邊 Dock 就移過去）、跨午夜更新日曆、徽章（即將到期提醒＋背景整理建議的檔案數）、左鍵（啟動並彈跳／聚焦還原／已在前景則最小化／多視窗輪流切換）、中鍵開新實例、右鍵選單（開啟或新視窗、以系統管理員執行、總是以系統管理員執行、釘選／取消釘選、開啟檔案所在位置、關閉全部視窗〔`WM_CLOSE`〕、堆疊與資源回收筒〔確認後清空〕、Dock 設定、關閉 Dock）。
+- `Services/DockTheme.cs`：Dock、氣泡、徽章、日曆、啟動台、預覽卡的深／淺色調色盤。
+- `Services/DockDemoSteps.cs`：沙盒走查步驟；**截圖用虛擬的執行中視窗**，絕不列出拍攝電腦上真正開著的程式或視窗標題。
+- 其他：`AppHost` 啟動／退出 Dock；`BackgroundTidyService.PendingCount`；`DiagnosticsCapture` 為 Dock 畫上桌布漸層底；`EnsureDefaultDockItems` 改為各區段為空時才播種。三語字典新增 17 個 `S.Dock.*`。
+
+### 新增測試（`DockAppAuditTests`，4 項）
+
+Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都 ≥ 4.5:1；預覽視窗配色必須不透明；穿透點擊與 135 DIP 頭頂空間；動畫只在移動時訂閱、逐幀程式碼不得 `new`／LINQ／Win32 查詢、整個 Dock 不得使用陰影或模糊特效；啟動、免打擾、退出與沙盒截圖保護的接線。

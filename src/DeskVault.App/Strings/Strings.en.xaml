@@ -695,4 +695,21 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Backup.FileType">DeskVault backup</sys:String>
     <sys:String x:Key="S.Backup.RestoreFileConfirm">Restore from “{0}”?</sys:String>
     <sys:String x:Key="S.Backup.Busy">Another restore is waiting for confirmation</sys:String>
+    <sys:String x:Key="S.Dock.ThisPc">This PC</sys:String>
+    <sys:String x:Key="S.Dock.Launchpad">Launchpad</sys:String>
+    <sys:String x:Key="S.Dock.Search">Quick search ({0})</sys:String>
+    <sys:String x:Key="S.Dock.Settings">Dock settings…</sys:String>
+    <sys:String x:Key="S.Dock.TurnOff">Turn off the dock</sys:String>
+    <sys:String x:Key="S.Dock.NewWindow">New window</sys:String>
+    <sys:String x:Key="S.Dock.AlwaysAdmin">Always run as administrator</sys:String>
+    <sys:String x:Key="S.Dock.Unpin">Unpin from the dock</sys:String>
+    <sys:String x:Key="S.Dock.Pin">Pin to the dock</sys:String>
+    <sys:String x:Key="S.Dock.CloseAll">Close all windows</sys:String>
+    <sys:String x:Key="S.Dock.CloseAllCount">Close all windows ({0})</sys:String>
+    <sys:String x:Key="S.Dock.OpenFolder">Open in File Explorer</sys:String>
+    <sys:String x:Key="S.Dock.OpenShelves">Open desktop shelves</sys:String>
+    <sys:String x:Key="S.Dock.RemoveStack">Remove stack from the dock</sys:String>
+    <sys:String x:Key="S.Dock.DateSettings">Date and time settings</sys:String>
+    <sys:String x:Key="S.Dock.NotPinnable">Only programs, shortcuts and folders can be pinned</sys:String>
+    <sys:String x:Key="S.Dock.Removed">Removed from the dock</sys:String>
 </ResourceDictionary>

@@ -4,7 +4,7 @@ using DeskVault.App.Views.Pages;
 
 namespace DeskVault.App.Views;
 
-public enum DashboardPage { Shelves, Tidy, Notes, Workspaces, Duplicates, Radar, History, Settings }
+public enum DashboardPage { Shelves, Tidy, Notes, Workspaces, Duplicates, Radar, History, Settings, Dock }
 
 /// <summary>Start11 / Windows 11 Settings style Fluent control panel with seven pages.</summary>
 public partial class DashboardWindow

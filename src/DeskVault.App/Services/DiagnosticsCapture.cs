@@ -69,6 +69,13 @@ public static class DiagnosticsCapture
         timer.Start();
     }
 
+    private static Brush DockBackdrop()
+    {
+        var b = new LinearGradientBrush(Color.FromRgb(0x0B, 0x1E, 0x4D), Color.FromRgb(0x1B, 0x5F, 0xD6), 70);
+        b.Freeze();
+        return b;
+    }
+
     public static void CaptureAll(string prefix)
     {
         if (TargetFolder == null) return;
@@ -84,7 +91,8 @@ public static class DiagnosticsCapture
             var dv = new DrawingVisual();
             using (var ctx = dv.RenderOpen())
             {
-                var bg = w.Background is SolidColorBrush { Color.A: > 0 } ? w.Background : Brushes.White;
+                // The dock is transparent around its capsule: shown over a wallpaper-like gradient instead of white.
+                Brush bg = w is Views.DockWindow ? DockBackdrop() : w.Background is SolidColorBrush { Color.A: > 0 } ? w.Background : Brushes.White;
                 ctx.DrawRectangle(bg, null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                 ctx.DrawRectangle(new VisualBrush(w) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
                     null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));

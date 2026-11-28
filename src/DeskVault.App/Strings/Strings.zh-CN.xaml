@@ -695,4 +695,21 @@
     <sys:String x:Key="S.Backup.FileType">DeskVault 完整备份</sys:String>
     <sys:String x:Key="S.Backup.RestoreFileConfirm">要从“{0}”还原吗？</sys:String>
     <sys:String x:Key="S.Backup.Busy">已有一个还原正在等待确认</sys:String>
+    <sys:String x:Key="S.Dock.ThisPc">此电脑</sys:String>
+    <sys:String x:Key="S.Dock.Launchpad">启动台</sys:String>
+    <sys:String x:Key="S.Dock.Search">极速搜索（{0}）</sys:String>
+    <sys:String x:Key="S.Dock.Settings">Dock 设置…</sys:String>
+    <sys:String x:Key="S.Dock.TurnOff">关闭浮动 Dock</sys:String>
+    <sys:String x:Key="S.Dock.NewWindow">打开新窗口</sys:String>
+    <sys:String x:Key="S.Dock.AlwaysAdmin">总是以管理员身份运行</sys:String>
+    <sys:String x:Key="S.Dock.Unpin">从 Dock 取消固定</sys:String>
+    <sys:String x:Key="S.Dock.Pin">固定到 Dock</sys:String>
+    <sys:String x:Key="S.Dock.CloseAll">关闭全部窗口</sys:String>
+    <sys:String x:Key="S.Dock.CloseAllCount">关闭全部窗口（{0}）</sys:String>
+    <sys:String x:Key="S.Dock.OpenFolder">在文件资源管理器中打开</sys:String>
+    <sys:String x:Key="S.Dock.OpenShelves">打开桌面收纳盒设置</sys:String>
+    <sys:String x:Key="S.Dock.RemoveStack">从 Dock 移除堆叠</sys:String>
+    <sys:String x:Key="S.Dock.DateSettings">日期和时间设置</sys:String>
+    <sys:String x:Key="S.Dock.NotPinnable">只能固定程序、快捷方式与文件夹</sys:String>
+    <sys:String x:Key="S.Dock.Removed">已从 Dock 移除</sys:String>
 </ResourceDictionary>

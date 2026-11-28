@@ -41,6 +41,10 @@ public static class DockHitTestHelper
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
     /// <summary>
     /// For a window procedure hook: when <paramref name="msg"/> is WM_NCHITTEST and the screen point in
     /// <paramref name="lParam"/> is not on a solid part (<paramref name="isSolid"/> gets physical screen pixels),
@@ -85,4 +89,6 @@ public static class DockHitTestHelper
     public static IntPtr Foreground() => GetForegroundWindow();
 
     public static bool IsMinimized(IntPtr hwnd) => hwnd != IntPtr.Zero && IsIconic(hwnd);
+
+    public static bool IsMaximized(IntPtr hwnd) => hwnd != IntPtr.Zero && IsZoomed(hwnd);
 }

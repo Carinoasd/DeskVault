@@ -695,4 +695,21 @@
     <sys:String x:Key="S.Backup.FileType">DeskVault 完整備份</sys:String>
     <sys:String x:Key="S.Backup.RestoreFileConfirm">要從「{0}」還原嗎？</sys:String>
     <sys:String x:Key="S.Backup.Busy">已有一個還原正在等待確認</sys:String>
+    <sys:String x:Key="S.Dock.ThisPc">本機</sys:String>
+    <sys:String x:Key="S.Dock.Launchpad">啟動台</sys:String>
+    <sys:String x:Key="S.Dock.Search">極速搜尋（{0}）</sys:String>
+    <sys:String x:Key="S.Dock.Settings">Dock 設定…</sys:String>
+    <sys:String x:Key="S.Dock.TurnOff">關閉浮動 Dock</sys:String>
+    <sys:String x:Key="S.Dock.NewWindow">開啟新視窗</sys:String>
+    <sys:String x:Key="S.Dock.AlwaysAdmin">總是以系統管理員執行</sys:String>
+    <sys:String x:Key="S.Dock.Unpin">從 Dock 取消釘選</sys:String>
+    <sys:String x:Key="S.Dock.Pin">釘選到 Dock</sys:String>
+    <sys:String x:Key="S.Dock.CloseAll">關閉全部視窗</sys:String>
+    <sys:String x:Key="S.Dock.CloseAllCount">關閉全部視窗（{0}）</sys:String>
+    <sys:String x:Key="S.Dock.OpenFolder">在檔案總管開啟</sys:String>
+    <sys:String x:Key="S.Dock.OpenShelves">開啟桌面收納盒設定</sys:String>
+    <sys:String x:Key="S.Dock.RemoveStack">從 Dock 移除堆疊</sys:String>
+    <sys:String x:Key="S.Dock.DateSettings">日期和時間設定</sys:String>
+    <sys:String x:Key="S.Dock.NotPinnable">只能釘選程式、捷徑與資料夾</sys:String>
+    <sys:String x:Key="S.Dock.Removed">已從 Dock 移除</sys:String>
 </ResourceDictionary>

@@ -1387,8 +1387,10 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         if (GetValue("dock_seeded") == "1") return false;
         RunInTransaction(() =>
         {
-            if (GetDockItems().Count == 0)
-                foreach (var item in defaults) InsertDockItem(item);
+            // Each default goes in only when its section (programs or stacks) is still empty.
+            var existing = GetDockItems();
+            foreach (var item in defaults)
+                if (!existing.Any(d => d.IsStack == item.IsStack)) InsertDockItem(item);
             SetValue("dock_seeded", "1");
         });
         return true;
