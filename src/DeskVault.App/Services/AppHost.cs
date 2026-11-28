@@ -74,13 +74,17 @@ public sealed class AppHost : IDisposable
 
     /// <summary>
     /// Single gate for every archive-root creation: creates it (private ACL outside the profile) or
-    /// refuses folders that are reparse points or owned by another account.
+    /// refuses folders that are reparse points or owned by another account (also on any ancestor).
+    /// <paramref name="managed"/>: DeskVault generated the path, so loose permissions are reset to private.
+    /// <paramref name="confirmShared"/>: a user-chosen folder that other accounts can access needs a yes from the user.
     /// </summary>
-    public bool TryEnsureArchiveRoot(string path, bool notify)
+    public bool TryEnsureArchiveRoot(string path, bool notify, bool managed = false, bool confirmShared = false)
     {
         try
         {
-            PrivateFolder.Ensure(path);
+            var trust = PrivateFolder.Ensure(path, managed);
+            if (trust == FolderTrust.SharedAccess && confirmShared)
+                return Views.InputDialog.Confirm(Loc.T("S.Set.SharedFolderConfirm"), Loc.F("S.Set.SharedFolderDetail", path), Loc.T("S.Common.OK"));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)

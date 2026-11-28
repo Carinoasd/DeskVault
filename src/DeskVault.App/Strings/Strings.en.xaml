@@ -422,6 +422,9 @@
     <sys:String x:Key="S.Set.About">About</sys:String>
     <sys:String x:Key="S.Set.OpenData">Data folder</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">Logs folder</sys:String>
+    <sys:String x:Key="S.Set.SharedFolderConfirm">Other accounts can access this folder. Use it for archives anyway?</sys:String>
+    <sys:String x:Key="S.Set.SharedFolderDetail">{0}
+Other users of this PC may be able to read archived screenshots and documents. DeskVault does not change the permissions of folders you choose.</sys:String>
 
     <!-- Background archive -->
     <sys:String x:Key="S.Tidy.SuggestTitle">Time to tidy the desktop</sys:String>

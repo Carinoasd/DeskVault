@@ -422,6 +422,9 @@
     <sys:String x:Key="S.Set.About">关于</sys:String>
     <sys:String x:Key="S.Set.OpenData">数据文件夹</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">日志文件夹</sys:String>
+    <sys:String x:Key="S.Set.SharedFolderConfirm">其他账户也能访问这个文件夹，仍要用来存放归档吗？</sys:String>
+    <sys:String x:Key="S.Set.SharedFolderDetail">{0}
+这台电脑的其他用户可能读到归档进去的截图与文档。DeskVault 不会更改您自选文件夹的权限。</sys:String>
 
     <!-- 后台归档 -->
     <sys:String x:Key="S.Tidy.SuggestTitle">桌面该整理了</sys:String>

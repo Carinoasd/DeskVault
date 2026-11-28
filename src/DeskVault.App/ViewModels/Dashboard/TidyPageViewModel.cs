@@ -140,7 +140,7 @@ public sealed partial class TidyPageViewModel : ObservableObject
     {
         var folder = InputDialog.PickFolder(ArchiveRoot);
         if (folder == null) return;
-        if (!AppHost.Current.TryEnsureArchiveRoot(folder, notify: true)) return;
+        if (!AppHost.Current.TryEnsureArchiveRoot(folder, notify: true, confirmShared: true)) return;
         ArchiveRoot = folder;
         AppHost.Current.Settings.ArchiveRoot = folder;
         Save();
