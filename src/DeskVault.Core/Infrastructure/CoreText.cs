@@ -88,6 +88,9 @@ public static class CoreText
         ["Cat.Inbox"] = new("暫存收件匣", "暂存收件箱", "Inbox"),
         ["Cat.Common"] = new("常用", "常用", "Favorites"),
 
+        ["Virtual.RecycleBin"] = new("資源回收筒", "回收站", "Recycle Bin"),
+        ["Virtual.ThisPc"] = new("此電腦", "此电脑", "This PC"),
+
         ["Box.Default"] = new("桌面收納盒", "桌面收纳盒", "Desktop Shelf"),
         ["Box.New"] = new("新收納盒", "新收纳盒", "New Shelf"),
         ["Tab.New"] = new("新分頁", "新分页", "New Tab"),

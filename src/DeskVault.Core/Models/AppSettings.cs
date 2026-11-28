@@ -45,6 +45,30 @@ public sealed class AppSettings
 
     public bool OnboardingCompleted { get; set; }
 
+    // ---- 1.1: desktop intake
+    /// <summary>New files and shortcuts on the desktop are added to a box automatically.</summary>
+    public bool AutoIntakeEnabled { get; set; } = true;
+    public IntakeStrategy AutoIntakeStrategy { get; set; } = IntakeStrategy.Smart;
+    /// <summary>A reference to a file deleted from the local user desktop is removed (never for other locations).</summary>
+    public bool AutoIntakeRemoveDeleted { get; set; } = true;
+
+    // ---- 1.1: desktop behaviour
+    /// <summary>Win+D / "Show desktop" leaves the boxes and notes visible.</summary>
+    public bool KeepVisibleOnShowDesktop { get; set; } = true;
+    /// <summary>Double-clicking empty wallpaper hides / shows every box and note.</summary>
+    public bool DoubleClickDesktopToggle { get; set; } = true;
+
+    // ---- 1.1: clipboard history (drop shelf)
+    public bool ClipboardHistoryEnabled { get; set; } = true;
+    public bool ClipboardCaptureImages { get; set; } = true;
+    public bool ClipboardPaused { get; set; }
+    /// <summary>Unpinned entries kept; pinned snippets are never pruned.</summary>
+    public int ClipboardMaxItems { get; set; } = 50;
+
+    // ---- 1.1: updates
+    public bool AutoCheckUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheck { get; set; }
+
     public bool IsTidyPaused(DateTime now) => TidyPausedUntil is { } until && until > now;
 
     public AppSettings Clone()

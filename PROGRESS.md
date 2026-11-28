@@ -202,3 +202,35 @@
 - `App.xaml.cs`：`ExitApplication` 改走 `ExitGuard`；`OnExit` 的內容抽成可重入一次的 `CleanUp()`；退出期間 Dispatcher 回報的例外交給 `ExitGuard.ShutdownFailed`，不再被吞掉而讓程式停在半關閉狀態。
 - 測試：`ExitGuardTests`（正常關閉、關閉丟例外、關閉卡住、清理失敗、重複要求與退出前的錯誤回報）；`SourceAuditTests.ExitApplication_IsGuarded`。
 - 端對端重現：沙盒中讓 1.0.3 執行時把 exe 改名並在原路徑放上 1.0.2，結束時 WPF 丟出與 1.0.0 事件相同的 `FileNotFoundException: System.Diagnostics.Tracing`，保底機制完成清理並結束（結束碼 0）。
+
+---
+
+# v1.1 全面升級（分支 `feat/v1.1-power-upgrade`）
+
+> 規格來源：`claude_deskvault_v1_1_spec.md`（v1.1 規格書）。每個 Phase 都實際執行 `dotnet build`（0 警告 0 錯誤）與 `dotnet test`（全數通過）後才提交。基線：`master` 1.0.3，184 / 184 通過。
+
+## Phase A：Core 模型、SQLite v2 無損遷移與純邏輯引擎 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln` 0 警告 0 錯誤；`dotnet test` **327 / 327 通過**（新增 143 項，含 Theory 案例）。
+
+### SQLite Schema v2（`SchemaMigrations.CurrentVersion = 2`）
+
+- 只新增、不改寫：`items.kind`（系統虛擬項目）、`boxes.view_mode`（格狀／緊湊列表）、`tabs.unread`（未讀徽章），新表 `clipboard_history`、`workspaces`、`workspace_entries`。全部在單一交易內完成；已存在的欄位（中斷過的升級）會被跳過。
+- 升級前自動以 SQLite 線上備份把舊版資料庫存到 `backups\deskvault-v1-<時間>.db`（只在真的升級時做一次）。
+- 1.0.x 的設定 JSON 沒有 1.1 的鍵：反序列化時保留原值，新開關一律取預設值（自動入盒、Win+D 保持可見、雙擊桌布、剪貼簿歷史、每日檢查更新皆預設開啟）。
+
+### 新增 Core 模組
+
+- `Shelves/DesktopIntake`：新桌面項目的智慧歸類（工具／資料夾依關鍵字分類，未命中與一般檔案進「暫存收件匣」）或統一進收件匣；忽略下載中／Office 暫存／`desktop.ini`／已在任何盒子的路徑；分類分頁三語名稱都認得。`SqliteRepository.IntakeIntoShelves` 會先找任何可見虛擬盒中的同名分頁，否則在收件匣所在的盒子新增分頁，並累加徽章。
+- 本機桌面刪除同步 `MayRemoveVanished`：只限**直接位於個人桌面且在本機固定磁碟**的參照；網路路徑、外接／卸除式磁碟、子資料夾與其他位置一律維持斷鏈灰顯保護。
+- `Models.VirtualItems`：`virtual://recycle-bin`、`virtual://this-pc`，任何 `virtual://` 參照都不會被當成檔案開啟、搬移或回收。
+- `Layout/ShelfSelection`（Ctrl 切換、Shift 範圍、Ctrl+Shift 追加、Ctrl+A、Esc，錨點行為與檔案總管一致）與 `ItemOrdering.MoveBlock`（整批拖曳保持顯示順序，不受點選順序影響）；`PlaceItems` 跨分頁整批移動時也保持來源順序。
+- `Workspaces/WorkspaceSafety`：網址只接受含主機、無帳密的 `http(s)`；路徑必須是完整本機或 UNC 路徑（拒絕 `shell:`、`ms-settings:`、`\?\`、`\.\`、ADS）；批次檔／捷徑的參數拒絕 `% ! ^ " & | < > ( )` 與換行；視窗歸位優先回原螢幕，螢幕不在時以 `ScreenClamp` 拉回可見範圍。
+- `Backup/FullBackup`：`.deskvault`（標準 ZIP）＝ SQLite 線上備份＋釘選剪貼簿圖片＋`manifest.json`（格式版本、建立時間、DeskVault 版本、Schema 版本、每個檔案的 SHA-256 與大小）。還原前完整驗證：只允許 `manifest.json`／`deskvault.db`／`clip_cache/<安全名稱>.png`，拒絕 `..`、反斜線、磁碟代號、根路徑、子資料夾（Zip-Slip），所有項目都必須宣告且存在，大小上限、逐檔 SHA-256、格式與 Schema 版本相容、SQLite `integrity_check`，任何一步失敗都不留下暫存檔。`SqliteRepository.RestoreFrom` 以線上備份覆寫後再升級到目前 Schema。
+- `Updates/*`：`SemVersion`（含預發行版排序）、GitHub 最新 Release 解析、下載網址白名單（僅 `github.com/Carinoasd/DeskVault/releases/download/` 與 `objects.githubusercontent.com`／`release-assets.githubusercontent.com`，必須 https、預設埠、無帳密，**每一次重新導向都重新檢查**）、預期 SHA-256（資產 `digest`、`SHA256SUMS.txt`、Release 說明三個來源必須一致；沒有或互相矛盾就不自動安裝）、64 位元 PE 檢查（`MZ`、`PE\0\0`、AMD64、1 MB～400 MB）、每日最多檢查一次、純 ASCII 的更新腳本（所有路徑都經環境變數傳入，中文使用者資料夾也安全；重新驗證雜湊、備份舊 exe、逐位元比對、失敗即回滾並重新啟動舊版）。
+- `Clipboard/ClipboardPolicy`：`ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore` 一律跳過；`CanIncludeInClipboardHistory`／`CanUploadToCloudClipboard` 為 0 或讀不到時也跳過；空白與超大文字不記錄；拼音首字母搜尋。儲存層合併重複、只修剪未釘選項目並回報要刪除的圖片檔。
+- `Infrastructure/ExitResources`：Hook、剪貼簿監聽器與計時器的統一登記處，正常退出與 `ExitGuard` 保底（含看門狗執行緒）都會逐一釋放，每個資源只釋放一次、單一失敗不影響其他。
+
+### 新增測試
+
+`MigrationTests`（真實 1.0.x 資料庫逐表逐欄比對、升級前備份只做一次、欄位已存在、新欄位往返、全新資料庫）、`BackupTests`（備份→還原、v1 備份還原後升級、9 種 Zip-Slip／非法名稱、未宣告項目、雜湊／大小竄改、格式與 Schema 版本、非 DeskVault 資料庫、非 ZIP）、`UpdateTests`（SemVer、白名單 15 例、雜湊來源與衝突、PE 檢查、每日一次、假 GitHub 伺服器的重新導向／錯誤雜湊／非 exe）、`IntakeTests`、`SelectionTests`、`WorkspaceTests`、`ClipboardTests`、`ExitResourcesTests`（含 UI 執行緒與看門狗執行緒同時釋放的競態）。

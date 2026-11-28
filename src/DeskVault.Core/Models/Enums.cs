@@ -44,3 +44,16 @@ public enum CountdownSeverity { Normal = 0, Warning = 1, Critical = 2 }
 public enum NoteSection { Memo = 0, Todo = 1, Countdown = 2 }
 
 public enum DuplicateKeepStrategy { Newest = 0, ShortestPath = 1 }
+
+/// <summary>Grid of large icons (default) or a compact one-line list.</summary>
+public enum BoxViewMode { Grid = 0, List = 1 }
+
+/// <summary>A stored path, or one of the built-in shell items (never a real path).</summary>
+public enum ShelfItemKind { Path = 0, RecycleBin = 1, ThisPc = 2 }
+
+/// <summary>Where new desktop entries go: by smart category, or always into the inbox tab.</summary>
+public enum IntakeStrategy { Smart = 0, Inbox = 1 }
+
+public enum WorkspaceEntryKind { Program = 0, Folder = 1, Url = 2 }
+
+public enum ClipKind { Text = 0, Image = 1 }

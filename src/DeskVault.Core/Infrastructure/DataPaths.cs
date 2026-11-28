@@ -23,6 +23,12 @@ public static class DataPaths
     public static string DatabasePath => Path.Combine(AppDataDir, "deskvault.db");
     public static string LogsDir => Ensure(Path.Combine(AppDataDir, "logs"));
     public static string IconCacheDir => Ensure(Path.Combine(AppDataDir, "iconcache"));
+    /// <summary>PNG images of clipboard history entries.</summary>
+    public static string ClipCacheDir => Ensure(Path.Combine(AppDataDir, "clip_cache"));
+    /// <summary>Automatic safety copies (before a schema upgrade or a restore).</summary>
+    public static string BackupsDir => Ensure(Path.Combine(AppDataDir, "backups"));
+    /// <summary>Verified update downloads and the update helper script.</summary>
+    public static string UpdatesDir => Ensure(Path.Combine(AppDataDir, "updates"));
     /// <summary>Scratch space for temporary zips; lives inside DESKVAULT_HOME when sandboxed.</summary>
     public static string TempDir
     {

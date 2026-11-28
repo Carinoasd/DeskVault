@@ -28,7 +28,30 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
             Pooling = false,
         }.ToString();
         using var c = Open();
+        var version = SchemaMigrations.GetVersion(c);
+        if (version > SchemaMigrations.CurrentVersion)
+            AppLogger.Warn($"Database schema {version} is newer than this version ({SchemaMigrations.CurrentVersion}); unknown columns are left untouched.");
+        // A safety copy of an older database before it is upgraded (the upgrade itself only adds tables and columns).
+        if (version >= 1 && version < SchemaMigrations.CurrentVersion) SaveCopyBeforeUpgrade(c, version);
         SchemaMigrations.Migrate(c);
+    }
+
+    private void SaveCopyBeforeUpgrade(SqliteConnection source, int version)
+    {
+        try
+        {
+            var dir = Path.Combine(Path.GetDirectoryName(DatabasePath) ?? ".", "backups");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, $"deskvault-v{version}-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+            using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+            target.Open();
+            source.BackupDatabase(target);
+            AppLogger.Info($"Database v{version} saved to {file} before the upgrade to v{SchemaMigrations.CurrentVersion}.");
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            AppLogger.Warn("Pre-upgrade database copy failed", ex);
+        }
     }
 
     public string DatabasePath { get; }
@@ -147,10 +170,10 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         Id = r.GetInt64(0), Name = r.GetString(1), Mode = (BoxMode)r.GetInt32(2), PortalPath = r.IsDBNull(3) ? null : r.GetString(3),
         X = r.GetDouble(4), Y = r.GetDouble(5), Width = r.GetDouble(6), Height = r.GetDouble(7),
         IsCollapsed = r.GetInt32(8) != 0, AutoCollapse = r.GetInt32(9) != 0, IsLocked = r.GetInt32(10) != 0,
-        IsVisible = r.GetInt32(11) != 0, ActiveTabId = r.GetInt64(12), SortOrder = r.GetInt32(13),
+        IsVisible = r.GetInt32(11) != 0, ActiveTabId = r.GetInt64(12), SortOrder = r.GetInt32(13), ViewMode = (BoxViewMode)r.GetInt32(14),
     };
 
-    private const string BoxCols = "id,name,mode,portal_path,x,y,w,h,collapsed,auto_collapse,locked,visible,active_tab_id,sort_order";
+    private const string BoxCols = "id,name,mode,portal_path,x,y,w,h,collapsed,auto_collapse,locked,visible,active_tab_id,sort_order,view_mode";
 
     public List<ShelfBox> GetBoxes() => Query($"SELECT {BoxCols} FROM boxes ORDER BY sort_order, id", MapBox);
 
@@ -160,14 +183,14 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         ("$name", b.Name), ("$mode", (int)b.Mode), ("$pp", b.PortalPath), ("$x", b.X), ("$y", b.Y), ("$w", b.Width), ("$h", b.Height),
         ("$c", b.IsCollapsed ? 1 : 0), ("$ac", b.AutoCollapse ? 1 : 0), ("$l", b.IsLocked ? 1 : 0), ("$v", b.IsVisible ? 1 : 0),
-        ("$at", b.ActiveTabId), ("$so", b.SortOrder), ("$id", b.Id),
+        ("$at", b.ActiveTabId), ("$so", b.SortOrder), ("$vm", (int)b.ViewMode), ("$id", b.Id),
     };
 
     public long InsertBox(ShelfBox box)
     {
         if (box.SortOrder == 0) box.SortOrder = (int)(Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM boxes", r => r.GetInt64(0)).First());
-        box.Id = Insert("INSERT INTO boxes(name,mode,portal_path,x,y,w,h,collapsed,auto_collapse,locked,visible,active_tab_id,sort_order) " +
-                        "VALUES($name,$mode,$pp,$x,$y,$w,$h,$c,$ac,$l,$v,$at,$so)", BoxArgs(box));
+        box.Id = Insert("INSERT INTO boxes(name,mode,portal_path,x,y,w,h,collapsed,auto_collapse,locked,visible,active_tab_id,sort_order,view_mode) " +
+                        "VALUES($name,$mode,$pp,$x,$y,$w,$h,$c,$ac,$l,$v,$at,$so,$vm)", BoxArgs(box));
         RaiseShelvesChanged();
         return box.Id;
     }
@@ -175,7 +198,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public void UpdateBox(ShelfBox box, bool notify = true)
     {
         Exec("UPDATE boxes SET name=$name,mode=$mode,portal_path=$pp,x=$x,y=$y,w=$w,h=$h,collapsed=$c,auto_collapse=$ac,locked=$l," +
-             "visible=$v,active_tab_id=$at,sort_order=$so WHERE id=$id", BoxArgs(box));
+             "visible=$v,active_tab_id=$at,sort_order=$so,view_mode=$vm WHERE id=$id", BoxArgs(box));
         if (notify) RaiseShelvesChanged();
     }
 
@@ -191,12 +214,33 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         RaiseShelvesChanged();
     }
 
-    private static ShelfTab MapTab(SqliteDataReader r) => new() { Id = r.GetInt64(0), BoxId = r.GetInt64(1), Name = r.GetString(2), SortOrder = r.GetInt32(3) };
+    private static ShelfTab MapTab(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(0), BoxId = r.GetInt64(1), Name = r.GetString(2), SortOrder = r.GetInt32(3), UnreadCount = r.GetInt32(4),
+    };
+
+    private const string TabCols = "id,box_id,name,sort_order,unread";
 
     public List<ShelfTab> GetTabs(long boxId) =>
-        Query("SELECT id,box_id,name,sort_order FROM tabs WHERE box_id=$b ORDER BY sort_order, id", MapTab, ("$b", boxId));
+        Query($"SELECT {TabCols} FROM tabs WHERE box_id=$b ORDER BY sort_order, id", MapTab, ("$b", boxId));
 
-    public List<ShelfTab> GetAllTabs() => Query("SELECT id,box_id,name,sort_order FROM tabs ORDER BY box_id, sort_order, id", MapTab);
+    public List<ShelfTab> GetAllTabs() => Query($"SELECT {TabCols} FROM tabs ORDER BY box_id, sort_order, id", MapTab);
+
+    /// <summary>Badge on a tab that received entries on its own (desktop intake).</summary>
+    public void AddTabUnread(long tabId, int count)
+    {
+        if (count <= 0) return;
+        Exec("UPDATE tabs SET unread=unread+$n WHERE id=$id", ("$n", count), ("$id", tabId));
+        RaiseShelvesChanged();
+    }
+
+    /// <summary>The tab was opened (or one of its items clicked): the badge goes away.</summary>
+    public bool ClearTabUnread(long tabId)
+    {
+        var n = Exec("UPDATE tabs SET unread=0 WHERE id=$id AND unread<>0", ("$id", tabId));
+        if (n > 0) RaiseShelvesChanged();
+        return n > 0;
+    }
 
     public long InsertTab(ShelfTab tab)
     {
@@ -253,8 +297,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         if (item.SortOrder == 0)
             item.SortOrder = (int)Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM items WHERE tab_id=$t", r => r.GetInt64(0), ("$t", item.TabId)).First();
-        item.Id = Insert("INSERT INTO items(tab_id,path,alias,run_as_admin,custom_opener,custom_opener_admin,sort_order,added_at) " +
-                         "VALUES($t,$p,$a,$r,$co,$coa,$s,$d)",
+        item.Id = Insert("INSERT INTO items(tab_id,path,alias,run_as_admin,custom_opener,custom_opener_admin,sort_order,added_at,kind) " +
+                         "VALUES($t,$p,$a,$r,$co,$coa,$s,$d,$k)", ("$k", (int)item.Kind),
             ("$t", item.TabId), ("$p", item.Path), ("$a", item.Alias), ("$r", item.RunAsAdmin ? 1 : 0), ("$co", item.CustomOpener),
             ("$coa", item.CustomOpenerAsAdmin ? 1 : 0), ("$s", item.SortOrder), ("$d", D(item.AddedAt)));
         if (notify) RaiseShelvesChanged();
@@ -263,7 +307,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
 
     public void UpdateItem(ShelfItem item)
     {
-        Exec("UPDATE items SET tab_id=$t,path=$p,alias=$a,run_as_admin=$r,custom_opener=$co,custom_opener_admin=$coa,sort_order=$s WHERE id=$id",
+        Exec("UPDATE items SET tab_id=$t,path=$p,alias=$a,run_as_admin=$r,custom_opener=$co,custom_opener_admin=$coa,sort_order=$s,kind=$k WHERE id=$id", ("$k", (int)item.Kind),
             ("$t", item.TabId), ("$p", item.Path), ("$a", item.Alias), ("$r", item.RunAsAdmin ? 1 : 0), ("$co", item.CustomOpener),
             ("$coa", item.CustomOpenerAsAdmin ? 1 : 0), ("$s", item.SortOrder), ("$id", item.Id));
         RaiseShelvesChanged();
@@ -313,10 +357,12 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         var byPath = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in target) byPath.TryAdd(t.Path, t.Id);
         var placed = new List<long>();
-        foreach (var id in itemIds)
+        // A multi-selection from another tab keeps the order it had there, whatever order it was clicked in.
+        var items = itemIds.Distinct().Select(GetItem).OfType<ShelfItem>()
+            .OrderBy(i => i.TabId == tabId ? 0 : 1).ThenBy(i => i.TabId).ThenBy(i => i.SortOrder).ThenBy(i => i.Id).ToList();
+        foreach (var item in items)
         {
-            var item = GetItem(id);
-            if (item == null) continue;
+            var id = item.Id;
             if (item.TabId == tabId)
             {
                 placed.Add(id);
@@ -347,7 +393,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         }
         if (placed.Count == 0) return;
         // The gap refers to the tab as it was measured; ids that came from elsewhere are inserted exactly there.
-        WriteItemOrder(ItemOrdering.Move(target.Select(i => i.Id).ToList(), placed, gap));
+        // A multi-selection keeps its display order however it was clicked.
+        WriteItemOrder(ItemOrdering.MoveBlock(target.Select(i => i.Id).ToList(), placed, gap));
         RaiseShelvesChanged();
     }
 
@@ -743,6 +790,350 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
+        }
+    }
+
+    // ----------------------------------------------------------------- desktop intake
+
+    /// <summary>Every path stored in any box (virtual references excluded).</summary>
+    public HashSet<string> GetAllItemPaths() =>
+        Query("SELECT path FROM items", r => r.GetString(0)).Where(p => !VirtualItems.IsVirtual(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Adds new desktop entries to the shelves: each goes to the tab named after its category in any visible virtual
+    /// box (the first one in box order), or to a new tab of that name in the home box (the one holding the inbox tab,
+    /// else the first visible virtual box). The receiving tabs get a badge. Paths already in any box are skipped.
+    /// </summary>
+    /// <returns>Number of entries added per tab id (empty when there is no virtual box).</returns>
+    public Dictionary<long, int> IntakeIntoShelves(IReadOnlyList<Shelves.IntakeDecision> decisions)
+    {
+        var added = new Dictionary<long, int>();
+        if (decisions.Count == 0) return added;
+        var boxes = GetBoxes().Where(b => b.IsVisible && b.Mode == BoxMode.Virtual).ToList();
+        if (boxes.Count == 0) return added;
+        var order = boxes.Select((b, i) => (b.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var tabs = GetAllTabs().Where(t => order.ContainsKey(t.BoxId)).OrderBy(t => order[t.BoxId]).ThenBy(t => t.SortOrder).ThenBy(t => t.Id).ToList();
+        var home = Shelves.DesktopIntake.FindCategoryTab(tabs, Rules.AutoCategorizer.Inbox)?.BoxId ?? boxes[0].Id;
+        var known = GetAllItemPaths();
+        foreach (var d in decisions)
+        {
+            if (!known.Add(d.Path)) continue;
+            var tab = Shelves.DesktopIntake.FindCategoryTab(tabs, d.CategoryKey);
+            if (tab == null)
+            {
+                tab = new ShelfTab { BoxId = home, Name = CoreText.Get(d.CategoryKey) };
+                tab.Id = Insert("INSERT INTO tabs(box_id,name,sort_order,unread) VALUES($b,$n,(SELECT COALESCE(MAX(sort_order),0)+1 FROM tabs WHERE box_id=$b),0)",
+                    ("$b", home), ("$n", tab.Name));
+                tabs.Add(tab);
+            }
+            InsertItem(new ShelfItem { TabId = tab.Id, Path = d.Path, AddedAt = DateTime.Now }, notify: false);
+            added[tab.Id] = added.GetValueOrDefault(tab.Id) + 1;
+        }
+        foreach (var (tabId, n) in added) Exec("UPDATE tabs SET unread=unread+$n WHERE id=$id", ("$n", n), ("$id", tabId));
+        if (added.Count > 0) RaiseShelvesChanged();
+        return added;
+    }
+
+    /// <summary>Removes the references to <paramref name="path"/> from every box. Returns the number removed.</summary>
+    public int RemoveReferencesEverywhere(string path)
+    {
+        var n = Exec("DELETE FROM items WHERE path=$p COLLATE NOCASE", ("$p", path));
+        if (n > 0) RaiseShelvesChanged();
+        return n;
+    }
+
+    public void SetBoxViewMode(long boxId, BoxViewMode mode)
+    {
+        Exec("UPDATE boxes SET view_mode=$m WHERE id=$id", ("$m", (int)mode), ("$id", boxId));
+        RaiseShelvesChanged();
+    }
+
+    // ----------------------------------------------------------------- clipboard history
+
+    public event EventHandler? ClipboardChanged;
+
+    private static ClipEntry MapClip(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(0), Kind = (ClipKind)r.GetInt32(1), Text = r.IsDBNull(2) ? null : r.GetString(2), ImageFile = r.IsDBNull(3) ? null : r.GetString(3),
+        ImageWidth = r.GetInt32(4), ImageHeight = r.GetInt32(5), Hash = r.GetString(6), IsPinned = r.GetInt32(7) != 0,
+        CreatedAt = PD(r.GetString(8)), LastUsedAt = PD(r.GetString(9)),
+    };
+
+    private const string ClipCols = "id,kind,text,image_file,image_w,image_h,hash,pinned,created_at,last_used_at";
+
+    /// <summary>Pinned snippets first, then the most recently used.</summary>
+    public List<ClipEntry> GetClips() =>
+        Query($"SELECT {ClipCols} FROM clipboard_history ORDER BY pinned DESC, last_used_at DESC, id DESC", MapClip);
+
+    public ClipEntry? GetClip(long id) => Query($"SELECT {ClipCols} FROM clipboard_history WHERE id=$id", MapClip, ("$id", id)).FirstOrDefault();
+
+    /// <summary>
+    /// Records a clipboard entry. A repeat of an existing entry (same hash) only moves it to the top. Unpinned entries
+    /// beyond <paramref name="maxUnpinned"/> are removed; the image files of removed entries are returned for deletion.
+    /// </summary>
+    public (ClipEntry Entry, IReadOnlyList<string> RemovedImages) AddClip(ClipEntry entry, int maxUnpinned)
+    {
+        var removed = new List<string>();
+        ClipEntry result;
+        lock (_writeGate)
+        {
+            var existing = Query($"SELECT {ClipCols} FROM clipboard_history WHERE hash=$h ORDER BY id LIMIT 1", MapClip, ("$h", entry.Hash)).FirstOrDefault();
+            if (existing != null)
+            {
+                existing.LastUsedAt = DateTime.Now;
+                Exec("UPDATE clipboard_history SET last_used_at=$d WHERE id=$id", ("$d", D(existing.LastUsedAt)), ("$id", existing.Id));
+                // The new image file is a duplicate of the stored one.
+                if (entry.ImageFile != null && !string.Equals(entry.ImageFile, existing.ImageFile, StringComparison.OrdinalIgnoreCase)) removed.Add(entry.ImageFile);
+                result = existing;
+            }
+            else
+            {
+                entry.Id = Insert("INSERT INTO clipboard_history(kind,text,image_file,image_w,image_h,hash,pinned,created_at,last_used_at) VALUES($k,$t,$i,$w,$hh,$h,$p,$c,$u)",
+                    ("$k", (int)entry.Kind), ("$t", entry.Text), ("$i", entry.ImageFile), ("$w", entry.ImageWidth), ("$hh", entry.ImageHeight),
+                    ("$h", entry.Hash), ("$p", entry.IsPinned ? 1 : 0), ("$c", D(entry.CreatedAt)), ("$u", D(entry.LastUsedAt)));
+                result = entry;
+            }
+            removed.AddRange(PruneClips(maxUnpinned));
+        }
+        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        return (result, removed);
+    }
+
+    /// <summary>Keeps the newest <paramref name="maxUnpinned"/> unpinned entries; returns the image files of the removed ones.</summary>
+    public IReadOnlyList<string> PruneClips(int maxUnpinned)
+    {
+        var stale = Query($"SELECT {ClipCols} FROM clipboard_history WHERE pinned=0 ORDER BY last_used_at DESC, id DESC LIMIT -1 OFFSET $n", MapClip,
+            ("$n", Math.Max(0, maxUnpinned)));
+        if (stale.Count == 0) return Array.Empty<string>();
+        InTransaction(run =>
+        {
+            foreach (var s in stale) run("DELETE FROM clipboard_history WHERE id=$id", new (string, object?)[] { ("$id", s.Id) });
+        });
+        return stale.Where(s => s.ImageFile != null).Select(s => s.ImageFile!).ToList();
+    }
+
+    public void SetClipPinned(long id, bool pinned)
+    {
+        Exec("UPDATE clipboard_history SET pinned=$p WHERE id=$id", ("$p", pinned ? 1 : 0), ("$id", id));
+        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void TouchClip(long id)
+    {
+        Exec("UPDATE clipboard_history SET last_used_at=$d WHERE id=$id", ("$d", D(DateTime.Now)), ("$id", id));
+        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Deletes one entry; returns its image file (if any) for deletion.</summary>
+    public string? DeleteClip(long id)
+    {
+        var clip = GetClip(id);
+        if (clip == null) return null;
+        Exec("DELETE FROM clipboard_history WHERE id=$id", ("$id", id));
+        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        return clip.ImageFile;
+    }
+
+    /// <summary>"Clear": removes every unpinned entry and returns their image files.</summary>
+    public IReadOnlyList<string> ClearUnpinnedClips()
+    {
+        var removed = PruneClips(0);
+        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        return removed;
+    }
+
+    /// <summary>Image files still referenced (the clip cache keeps only these).</summary>
+    public HashSet<string> GetClipImageFiles() =>
+        Query("SELECT image_file FROM clipboard_history WHERE image_file IS NOT NULL", r => r.GetString(0)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    public HashSet<string> GetPinnedClipImageFiles() =>
+        Query("SELECT image_file FROM clipboard_history WHERE image_file IS NOT NULL AND pinned=1", r => r.GetString(0)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // ----------------------------------------------------------------- workspaces
+
+    public event EventHandler? WorkspacesChanged;
+
+    private static WorkspaceEntry MapWorkspaceEntry(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(0), ProfileId = r.GetInt64(1), Kind = (WorkspaceEntryKind)r.GetInt32(2), Target = r.GetString(3),
+        Arguments = r.IsDBNull(4) ? null : r.GetString(4), RunAsAdmin = r.GetInt32(5) != 0, FocusExisting = r.GetInt32(6) != 0,
+        Bounds = r.IsDBNull(7) || r.IsDBNull(8) || r.IsDBNull(9) || r.IsDBNull(10) ? null : new PixelRect(r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10)),
+        Monitor = r.IsDBNull(11) ? null : r.GetString(11), SortOrder = r.GetInt32(12),
+    };
+
+    private const string WorkspaceEntryCols = "id,workspace_id,kind,target,arguments,run_as_admin,focus_existing,x,y,w,h,monitor,sort_order";
+
+    public List<WorkspaceProfile> GetWorkspaces()
+    {
+        var profiles = Query("SELECT id,name,color,sort_order FROM workspaces ORDER BY sort_order, id", r => new WorkspaceProfile
+        {
+            Id = r.GetInt64(0), Name = r.GetString(1), Color = r.GetString(2), SortOrder = r.GetInt32(3),
+        });
+        var entries = Query($"SELECT {WorkspaceEntryCols} FROM workspace_entries ORDER BY workspace_id, sort_order, id", MapWorkspaceEntry).ToLookup(e => e.ProfileId);
+        foreach (var p in profiles) p.Entries = entries[p.Id].ToList();
+        return profiles;
+    }
+
+    public WorkspaceProfile? GetWorkspace(long id) => GetWorkspaces().FirstOrDefault(p => p.Id == id);
+
+    /// <summary>Inserts or updates a profile together with its whole entry list (in one transaction).</summary>
+    public long SaveWorkspace(WorkspaceProfile profile)
+    {
+        lock (_writeGate)
+        {
+            using var c = Open();
+            using var tx = c.BeginTransaction();
+            SqliteCommand Cmd(string sql)
+            {
+                var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = sql;
+                return cmd;
+            }
+            if (profile.Id == 0)
+            {
+                using var ins = Cmd("INSERT INTO workspaces(name,color,sort_order) VALUES($n,$c,(SELECT COALESCE(MAX(sort_order),0)+1 FROM workspaces)); SELECT last_insert_rowid();");
+                ins.Parameters.AddWithValue("$n", profile.Name);
+                ins.Parameters.AddWithValue("$c", profile.Color);
+                profile.Id = Convert.ToInt64(ins.ExecuteScalar());
+            }
+            else
+            {
+                using var upd = Cmd("UPDATE workspaces SET name=$n,color=$c WHERE id=$id");
+                upd.Parameters.AddWithValue("$n", profile.Name);
+                upd.Parameters.AddWithValue("$c", profile.Color);
+                upd.Parameters.AddWithValue("$id", profile.Id);
+                upd.ExecuteNonQuery();
+            }
+            using (var del = Cmd("DELETE FROM workspace_entries WHERE workspace_id=$id"))
+            {
+                del.Parameters.AddWithValue("$id", profile.Id);
+                del.ExecuteNonQuery();
+            }
+            var order = 0;
+            foreach (var e in profile.Entries)
+            {
+                e.ProfileId = profile.Id;
+                e.SortOrder = ++order;
+                using var ins = Cmd("INSERT INTO workspace_entries(workspace_id,kind,target,arguments,run_as_admin,focus_existing,x,y,w,h,monitor,sort_order) " +
+                                    "VALUES($p,$k,$t,$a,$r,$f,$x,$y,$w,$h,$m,$s); SELECT last_insert_rowid();");
+                ins.Parameters.AddWithValue("$p", e.ProfileId);
+                ins.Parameters.AddWithValue("$k", (int)e.Kind);
+                ins.Parameters.AddWithValue("$t", e.Target);
+                ins.Parameters.AddWithValue("$a", N(e.Arguments));
+                ins.Parameters.AddWithValue("$r", e.RunAsAdmin ? 1 : 0);
+                ins.Parameters.AddWithValue("$f", e.FocusExisting ? 1 : 0);
+                ins.Parameters.AddWithValue("$x", N(e.Bounds?.X));
+                ins.Parameters.AddWithValue("$y", N(e.Bounds?.Y));
+                ins.Parameters.AddWithValue("$w", N(e.Bounds?.Width));
+                ins.Parameters.AddWithValue("$h", N(e.Bounds?.Height));
+                ins.Parameters.AddWithValue("$m", N(e.Monitor));
+                ins.Parameters.AddWithValue("$s", e.SortOrder);
+                e.Id = Convert.ToInt64(ins.ExecuteScalar());
+            }
+            tx.Commit();
+        }
+        WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        return profile.Id;
+    }
+
+    public void DeleteWorkspace(long id)
+    {
+        InTransaction(run =>
+        {
+            run("DELETE FROM workspace_entries WHERE workspace_id=$id", new (string, object?)[] { ("$id", id) });
+            run("DELETE FROM workspaces WHERE id=$id", new (string, object?)[] { ("$id", id) });
+        });
+        WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ReorderWorkspaces(IReadOnlyList<long> orderedIds)
+    {
+        InTransaction(run =>
+        {
+            for (var i = 0; i < orderedIds.Count; i++) run("UPDATE workspaces SET sort_order=$s WHERE id=$id", new (string, object?)[] { ("$s", i + 1), ("$id", orderedIds[i]) });
+        });
+        WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ----------------------------------------------------------------- hot backup / restore
+
+    public int SchemaVersion
+    {
+        get
+        {
+            using var c = Open();
+            return SchemaMigrations.GetVersion(c);
+        }
+    }
+
+    /// <summary>Consistent copy of the live database (SQLite online backup), safe while DeskVault keeps running.</summary>
+    public void BackupTo(string targetFile)
+    {
+        if (File.Exists(targetFile)) File.Delete(targetFile);
+        lock (_writeGate)
+        {
+            using var source = Open();
+            using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = targetFile, Pooling = false }.ToString());
+            target.Open();
+            source.BackupDatabase(target);
+            using var cmd = target.CreateCommand();
+            // The copy is a single self-contained file (no -wal / -shm next to it).
+            cmd.CommandText = "PRAGMA journal_mode=DELETE;";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Replaces the whole live database with <paramref name="sourceFile"/> (validated beforehand: integrity check and a
+    /// schema no newer than this version), then upgrades it to the current schema. Every listener is told to reload.
+    /// </summary>
+    public void RestoreFrom(string sourceFile)
+    {
+        var check = InspectDatabaseFile(sourceFile);
+        if (!check.IsValid) throw new InvalidDataException(check.Error);
+        lock (_writeGate)
+        {
+            using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sourceFile, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            source.Open();
+            using var target = Open();
+            source.BackupDatabase(target);
+            SchemaMigrations.Migrate(target);
+        }
+        RaiseShelvesChanged();
+        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public readonly record struct DatabaseCheck(bool IsValid, int SchemaVersion, string? Error);
+
+    /// <summary>Opens a database file read-only: SQLite integrity check, DeskVault tables present, schema not newer than this version.</summary>
+    public static DatabaseCheck InspectDatabaseFile(string file)
+    {
+        if (!File.Exists(file)) return new DatabaseCheck(false, 0, "Database file missing.");
+        try
+        {
+            using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            c.Open();
+            var version = SchemaMigrations.GetVersion(c);
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "PRAGMA integrity_check";
+                if (!string.Equals(cmd.ExecuteScalar() as string, "ok", StringComparison.OrdinalIgnoreCase))
+                    return new DatabaseCheck(false, version, "Database integrity check failed.");
+            }
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('settings','boxes','tabs','items','notes','rules')";
+                if (Convert.ToInt32(cmd.ExecuteScalar()) != 6) return new DatabaseCheck(false, version, "Not a DeskVault database.");
+            }
+            if (version < 1 || version > SchemaMigrations.CurrentVersion)
+                return new DatabaseCheck(false, version, $"Unsupported database schema version {version}.");
+            return new DatabaseCheck(true, version, null);
+        }
+        catch (SqliteException ex)
+        {
+            return new DatabaseCheck(false, 0, ex.Message);
         }
     }
 

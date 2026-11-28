@@ -1,0 +1,305 @@
+using DeskVault.Core.Clipboard;
+using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
+using DeskVault.Core.Storage;
+using DeskVault.Core.Workspaces;
+
+namespace DeskVault.Core.Tests;
+
+/// <summary>Workspace launcher: only safe URLs, paths and arguments; placement back onto a connected monitor; storage.</summary>
+public class WorkspaceTests : IDisposable
+{
+    private readonly Sandbox _sb = new();
+
+    public void Dispose() => _sb.Dispose();
+
+    [Theory]
+    [InlineData("https://example.com/path?q=1#x", true)]
+    [InlineData("http://10.0.0.5:8080/", true)]
+    [InlineData("  https://example.com  ", true)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("file:///C:/Windows/System32/calc.exe", false)]
+    [InlineData("ftp://example.com/", false)]
+    [InlineData("ms-settings:display", false)]
+    [InlineData("https://user:pass@example.com/", false)]
+    [InlineData("https://exa mple.com/", false)]
+    [InlineData("https://example.com/\" & calc", false)]
+    [InlineData("https://example.com/\r\nx", false)]
+    [InlineData("example.com", false)]
+    [InlineData("", false)]
+    public void Urls(string url, bool ok) => Assert.Equal(ok, WorkspaceSafety.IsAllowedUrl(url, out _));
+
+    [Fact]
+    public void Urls_TooLong_AreRefused() => Assert.False(WorkspaceSafety.IsAllowedUrl("https://example.com/" + new string('a', 3000), out _));
+
+    [Theory]
+    [InlineData(@"C:\Tools\app.exe", "--profile \"Work 1\" -v", true)]
+    [InlineData(@"C:\Tools\app.exe", "a\r\nb", false)]
+    [InlineData(@"C:\Tools\app.exe", "a\0b", false)]
+    [InlineData(@"C:\Tools\run.bat", "-v 1 --name x", true)]
+    [InlineData(@"C:\Tools\run.bat", "x & calc", false)]
+    [InlineData(@"C:\Tools\run.cmd", "%PATH%", false)]
+    [InlineData(@"C:\Tools\run.cmd", "x | y", false)]
+    [InlineData(@"C:\Tools\tool.lnk", "x > out.txt", false)]
+    [InlineData(@"C:\Windows\System32\cmd.exe", "/c calc", true)]
+    [InlineData(@"C:\Windows\System32\cmd.exe", "/c calc & notepad", false)]
+    [InlineData(@"C:\Tools\app.exe", "", true)]
+    public void Arguments(string target, string args, bool ok) => Assert.Equal(ok, WorkspaceSafety.AreArgumentsSafe(target, args));
+
+    [Theory]
+    [InlineData(@"C:\Tools\app.exe", true)]
+    [InlineData(@"\\server\share\tool.exe", true)]
+    [InlineData(@"D:\專案資料", true)]
+    [InlineData(@"app.exe", false)]
+    [InlineData(@"..\app.exe", false)]
+    [InlineData(@"shell:startup", false)]
+    [InlineData(@"ms-settings:", false)]
+    [InlineData(@"https://example.com", false)]
+    [InlineData(@"\\?\C:\Tools\app.exe", false)]
+    [InlineData(@"\\.\PhysicalDrive0", false)]
+    [InlineData(@"C:\Tools\app.exe:hidden", false)]
+    [InlineData("C:\\Tools\\\"app.exe", false)]
+    [InlineData("virtual://recycle-bin", false)]
+    public void Paths(string path, bool ok) => Assert.Equal(ok, WorkspaceSafety.IsPlainPath(path));
+
+    [Fact]
+    public void Validate_PerKind()
+    {
+        Assert.Null(WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = "https://example.com" }));
+        Assert.Equal("S.Ws.Invalid.Url", WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = @"C:\x.exe" }));
+        Assert.Null(WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Folder, Target = @"C:\Projects" }));
+        Assert.Equal("S.Ws.Invalid.Path", WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Folder, Target = "https://example.com" }));
+        Assert.Equal("S.Ws.Invalid.Args", WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\a.bat", Arguments = "&calc" }));
+        Assert.Null(WorkspaceSafety.Validate(new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\a.exe", Arguments = "-x" }));
+        Assert.Equal("S.Ws.Invalid.Path", WorkspaceSafety.Validate(new WorkspaceEntry { Kind = (WorkspaceEntryKind)99, Target = @"C:\a.exe" }));
+    }
+
+    [Fact]
+    public void Placement_ReturnsToTheSameMonitor_OrStaysOnScreen()
+    {
+        var left = new MonitorDescriptor(@"\\.\DISPLAY1", new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1040), true, 1);
+        var right = new MonitorDescriptor(@"\\.\DISPLAY2", new PixelRect(1920, 0, 2560, 1440), new PixelRect(1920, 0, 2560, 1400), false, 1.25);
+        var onRight = new PixelRect(2000, 100, 800, 600);
+        Assert.Equal(onRight, WorkspaceSafety.Place(onRight, @"\\.\DISPLAY2", new[] { left, right }));
+        // The right monitor was unplugged: pulled onto the remaining one.
+        var placed = WorkspaceSafety.Place(onRight, @"\\.\DISPLAY2", new[] { left });
+        Assert.True(placed.Right <= 1920 && placed.Bottom <= 1040 && placed.X >= 0);
+        // Hanging over the bottom edge of its monitor: fitted inside.
+        var low = WorkspaceSafety.Place(new PixelRect(100, 900, 800, 600), @"\\.\DISPLAY1", new[] { left, right });
+        Assert.True(low.Bottom <= 1040);
+        Assert.Equal(onRight, WorkspaceSafety.Place(onRight, null, Array.Empty<MonitorDescriptor>()));
+    }
+
+    [Fact]
+    public void Workspaces_AreStored_WithTheirEntries()
+    {
+        var repo = new SqliteRepository(Path.Combine(_sb.Root, "w.db"));
+        var changed = 0;
+        repo.WorkspacesChanged += (_, _) => changed++;
+        var dev = new WorkspaceProfile
+        {
+            Name = "開發模式", Color = "#0F7B0F",
+            Entries =
+            {
+                new WorkspaceEntry { Kind = WorkspaceEntryKind.Program, Target = @"C:\Tools\code.exe", Arguments = "--new-window", RunAsAdmin = true,
+                    FocusExisting = false, Bounds = new PixelRect(10, 20, 800, 600), Monitor = @"\\.\DISPLAY1" },
+                new WorkspaceEntry { Kind = WorkspaceEntryKind.Folder, Target = @"D:\Projects" },
+                new WorkspaceEntry { Kind = WorkspaceEntryKind.Url, Target = "https://github.com" },
+            },
+        };
+        repo.SaveWorkspace(dev);
+        var net = new WorkspaceProfile { Name = "網管巡檢" };
+        repo.SaveWorkspace(net);
+
+        var all = repo.GetWorkspaces();
+        Assert.Equal(new[] { "開發模式", "網管巡檢" }, all.Select(w => w.Name));
+        var code = all[0].Entries[0];
+        Assert.Equal((WorkspaceEntryKind.Program, "--new-window", true, false), (code.Kind, code.Arguments, code.RunAsAdmin, code.FocusExisting));
+        Assert.Equal(new PixelRect(10, 20, 800, 600), code.Bounds);
+        Assert.Equal(@"\\.\DISPLAY1", code.Monitor);
+        Assert.Null(all[0].Entries[1].Bounds);
+        Assert.True(all[0].Entries[1].FocusExisting);
+        Assert.Equal(new[] { 1, 2, 3 }, all[0].Entries.Select(e => e.SortOrder));
+
+        // Saving again replaces the entry list.
+        dev.Entries.RemoveAt(0);
+        dev.Name = "Dev";
+        repo.SaveWorkspace(dev);
+        var reloaded = repo.GetWorkspace(dev.Id)!;
+        Assert.Equal(("Dev", 2), (reloaded.Name, reloaded.Entries.Count));
+
+        repo.ReorderWorkspaces(new[] { net.Id, dev.Id });
+        Assert.Equal(new[] { "網管巡檢", "Dev" }, repo.GetWorkspaces().Select(w => w.Name));
+        repo.DeleteWorkspace(dev.Id);
+        Assert.Equal(new[] { "網管巡檢" }, repo.GetWorkspaces().Select(w => w.Name));
+        Assert.True(changed >= 5);
+    }
+}
+
+/// <summary>Clipboard history: private content is never recorded; repeats merge; pinned snippets are never pruned.</summary>
+public class ClipboardTests : IDisposable
+{
+    private readonly Sandbox _sb = new();
+
+    public void Dispose() => _sb.Dispose();
+
+    private static uint? NoFlags(string _) => null;
+
+    [Fact]
+    public void PasswordManagerFormats_AreNeverRecorded()
+    {
+        Assert.Equal(ClipSkipReason.PrivateFormat, ClipboardPolicy.Check(new[] { "CF_UNICODETEXT", ClipboardPolicy.ExcludeFormat }, NoFlags));
+        Assert.Equal(ClipSkipReason.PrivateFormat, ClipboardPolicy.Check(new[] { "Clipboard Viewer Ignore", "CF_TEXT" }, NoFlags));
+        Assert.Equal(ClipSkipReason.PrivateFormat, ClipboardPolicy.Check(new[] { "excludeclipboardcontentfrommonitorprocessing" }, NoFlags));
+    }
+
+    [Fact]
+    public void HistoryOptOutFlags_AreRespected()
+    {
+        uint? Flags(string name) => name == ClipboardPolicy.CanIncludeInHistoryFormat ? 0u : 1u;
+        Assert.Equal(ClipSkipReason.ExcludedFromHistory, ClipboardPolicy.Check(new[] { "CF_UNICODETEXT", ClipboardPolicy.CanIncludeInHistoryFormat }, Flags));
+        Assert.Equal(ClipSkipReason.None, ClipboardPolicy.Check(new[] { ClipboardPolicy.CanIncludeInHistoryFormat }, _ => 1u));
+        Assert.Equal(ClipSkipReason.ExcludedFromHistory, ClipboardPolicy.Check(new[] { ClipboardPolicy.CanUploadFormat }, _ => 0u));
+        // Present but unreadable: treated as private.
+        Assert.Equal(ClipSkipReason.ExcludedFromHistory, ClipboardPolicy.Check(new[] { ClipboardPolicy.CanIncludeInHistoryFormat }, NoFlags));
+        Assert.Equal(ClipSkipReason.None, ClipboardPolicy.Check(new[] { "CF_UNICODETEXT", "HTML Format" }, NoFlags));
+    }
+
+    [Fact]
+    public void TextRules_Preview_AndSearch()
+    {
+        Assert.Equal(ClipSkipReason.Empty, ClipboardPolicy.CheckText("  \r\n\t"));
+        Assert.Equal(ClipSkipReason.TooLarge, ClipboardPolicy.CheckText(new string('x', ClipboardPolicy.MaxTextLength + 1)));
+        Assert.Equal(ClipSkipReason.None, ClipboardPolicy.CheckText("ssh root@10.0.0.5"));
+        Assert.Equal("a b c", ClipboardPolicy.Preview("  a\r\n  b\tc  "));
+        Assert.Equal("abc…", ClipboardPolicy.Preview("abcdef", 3));
+
+        var snippet = new ClipEntry { Kind = ClipKind.Text, Text = "常用指令 ssh root@10.0.0.5" };
+        Assert.True(ClipboardPolicy.Matches(snippet, "ROOT"));
+        Assert.True(ClipboardPolicy.Matches(snippet, "cyzl"));
+        Assert.True(ClipboardPolicy.Matches(snippet, ""));
+        Assert.False(ClipboardPolicy.Matches(snippet, "zzz"));
+        Assert.False(ClipboardPolicy.Matches(new ClipEntry { Kind = ClipKind.Image, ImageFile = "a.png" }, "a"));
+
+        Assert.Equal(ClipboardPolicy.HashText("x"), ClipboardPolicy.HashText("x"));
+        Assert.NotEqual(ClipboardPolicy.HashImage(new byte[] { 1, 2 }, 1, 2), ClipboardPolicy.HashImage(new byte[] { 1, 2 }, 2, 1));
+        var file = ClipboardPolicy.ImageFileName(ClipboardPolicy.HashImage(new byte[] { 9 }, 1, 1));
+        Assert.True(Backup.FullBackup.IsSafeClipName(file));
+        Assert.Equal(44, file.Length);
+        Assert.Equal(".png", ClipboardPolicy.ImageFileName("i:zz"));
+        Assert.Equal((5, 500, 50), (ClipboardPolicy.ClampMaxItems(1), ClipboardPolicy.ClampMaxItems(99999), ClipboardPolicy.ClampMaxItems(50)));
+    }
+
+    private static ClipEntry Text(string text, bool pinned = false) =>
+        new() { Kind = ClipKind.Text, Text = text, Hash = ClipboardPolicy.HashText(text), IsPinned = pinned };
+
+    [Fact]
+    public void History_MergesRepeats_PrunesUnpinned_KeepsPinned()
+    {
+        var repo = new SqliteRepository(Path.Combine(_sb.Root, "c.db"));
+        repo.AddClip(Text("pinned snippet", pinned: true), 2);
+        repo.AddClip(Text("one"), 2);
+        repo.AddClip(Text("two"), 2);
+        var (_, removed) = repo.AddClip(new ClipEntry { Kind = ClipKind.Image, ImageFile = "IMG1.png", Hash = "i:1", ImageWidth = 4, ImageHeight = 3 }, 2);
+        Assert.DoesNotContain("IMG1.png", removed);
+        // "one" fell out of the two unpinned slots.
+        Assert.Equal(new[] { "pinned snippet", null, "two" }, repo.GetClips().Select(c => c.Text));
+
+        // A repeat moves "two" to the top of the unpinned entries instead of adding a row.
+        Thread.Sleep(20);
+        var (again, _) = repo.AddClip(Text("two"), 2);
+        Assert.Equal("two", again.Text);
+        Assert.Equal(3, repo.GetClips().Count);
+        Assert.Equal("two", repo.GetClips()[1].Text);
+
+        // Pushing more text removes the image entry and reports its file for deletion.
+        var (_, removedImages) = repo.AddClip(Text("three"), 2);
+        Assert.Equal(new[] { "IMG1.png" }, removedImages);
+        Assert.Equal(new[] { "pinned snippet", "three", "two" }, repo.GetClips().Select(c => c.Text));
+
+        // Clearing keeps pinned snippets.
+        repo.AddClip(new ClipEntry { Kind = ClipKind.Image, ImageFile = "IMG2.png", Hash = "i:2" }, 10);
+        Assert.Equal(new[] { "IMG2.png" }, repo.ClearUnpinnedClips());
+        Assert.Equal(new[] { "pinned snippet" }, repo.GetClips().Select(c => c.Text));
+
+        var pinned = repo.GetClips().Single();
+        repo.SetClipPinned(pinned.Id, false);
+        Assert.False(repo.GetClip(pinned.Id)!.IsPinned);
+        Assert.Null(repo.DeleteClip(pinned.Id));
+        Assert.Empty(repo.GetClips());
+        Assert.Null(repo.DeleteClip(12345));
+    }
+
+    [Fact]
+    public void ImageFiles_AreTracked()
+    {
+        var repo = new SqliteRepository(Path.Combine(_sb.Root, "c2.db"));
+        repo.AddClip(new ClipEntry { Kind = ClipKind.Image, ImageFile = "A.png", Hash = "i:a", IsPinned = true }, 5);
+        repo.AddClip(new ClipEntry { Kind = ClipKind.Image, ImageFile = "B.png", Hash = "i:b" }, 5);
+        // The same image again under a new file name: the duplicate file is reported for deletion.
+        var (_, removed) = repo.AddClip(new ClipEntry { Kind = ClipKind.Image, ImageFile = "B2.png", Hash = "i:b" }, 5);
+        Assert.Equal(new[] { "B2.png" }, removed);
+        Assert.Equal(new[] { "A.png", "B.png" }, repo.GetClipImageFiles().OrderBy(f => f));
+        Assert.Equal(new[] { "A.png" }, repo.GetPinnedClipImageFiles());
+    }
+}
+
+/// <summary>Hooks, the clipboard listener and timers are released exactly once on every exit path.</summary>
+public class ExitResourcesTests
+{
+    [Fact]
+    public void ReleaseAll_RunsEveryRelease_Once_NewestFirst_EvenWhenOneFails()
+    {
+        var r = new ExitResources();
+        var log = new List<string>();
+        r.Register("mouse hook", () => log.Add("mouse"));
+        r.Register("clipboard listener", () => throw new InvalidOperationException("boom"));
+        r.Register("win event hook", () => log.Add("winevent"));
+        Assert.Equal(3, r.Count);
+        Assert.Equal(new[] { "mouse hook", "clipboard listener", "win event hook" }, r.Names);
+
+        Assert.Equal(3, r.ReleaseAll());
+        Assert.Equal(new[] { "winevent", "mouse" }, log);
+        Assert.Equal(0, r.Count);
+        Assert.Equal(0, r.ReleaseAll());
+    }
+
+    [Fact]
+    public void DisposingAToken_ReleasesEarly_AndNeverAgain()
+    {
+        var r = new ExitResources();
+        var calls = 0;
+        var token = r.Register("hook", () => calls++);
+        token.Dispose();
+        token.Dispose();
+        Assert.Equal((1, 0), (calls, r.Count));
+        Assert.Equal(0, r.ReleaseAll());
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void ConcurrentExitPaths_ReleaseOnlyOnce()
+    {
+        // Normal shutdown on the UI thread racing the watchdog thread of the guarded exit.
+        for (var round = 0; round < 50; round++)
+        {
+            var r = new ExitResources();
+            var calls = new int[20];
+            var tokens = Enumerable.Range(0, calls.Length).Select(i => r.Register("r" + i, () => Interlocked.Increment(ref calls[i]))).ToList();
+            var start = new ManualResetEventSlim();
+            var threads = new[]
+            {
+                new Thread(() => { start.Wait(); r.ReleaseAll(); }),
+                new Thread(() => { start.Wait(); r.ReleaseAll(); }),
+                new Thread(() => { start.Wait(); foreach (var t in tokens) t.Dispose(); }),
+            };
+            foreach (var t in threads) t.Start();
+            start.Set();
+            foreach (var t in threads) t.Join();
+            Assert.All(calls, c => Assert.Equal(1, c));
+        }
+    }
+
+    [Fact]
+    public void SharedRegistry_IsASingleton() => Assert.Same(ExitResources.Shared, ExitResources.Shared);
+}
