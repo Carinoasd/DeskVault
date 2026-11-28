@@ -66,6 +66,23 @@ public static class ThemeService
         Set("AccentButtonForegroundPointerOver", "#FFFFFF", "#FFFFFF");
         Set("AccentButtonForegroundPressed", "#F2F7FD", "#F2F7FD");
 
+        // Switches: WPF-UI's dark theme puts a black knob on its light accent. Both themes use the same bright blue
+        // track with a pure white knob (white on #1B75D0 is 4.7:1), so every switch in the dark dashboard matches.
+        Set("ToggleSwitchFillOn", "#005FB8", "#1B75D0");
+        Set("ToggleSwitchFillOnPointerOver", "#1A6FC2", "#1A6CC0");
+        Set("ToggleSwitchFillOnPressed", "#2A76BF", "#155DA8");
+        Set("ToggleSwitchStrokeOn", "#005FB8", "#1B75D0");
+        Set("ToggleSwitchStrokeOnPointerOver", "#1A6FC2", "#1A6CC0");
+        Set("ToggleSwitchStrokeOnPressed", "#2A76BF", "#155DA8");
+        Set("ToggleSwitchKnobFillOn", "#FFFFFF", "#FFFFFF");
+        Set("ToggleSwitchKnobFillOnPointerOver", "#FFFFFF", "#FFFFFF");
+        Set("ToggleSwitchKnobFillOnPressed", "#FFFFFF", "#FFFFFF");
+        // Check boxes follow the same pairing (WPF-UI draws a black tick on its light accent in the dark theme).
+        Set("CheckBoxCheckBackgroundFillChecked", "#005FB8", "#1B75D0");
+        Set("CheckBoxCheckBackgroundFillCheckedPointerOver", "#1A6FC2", "#1A6CC0");
+        Set("CheckBoxCheckBackgroundFillCheckedPressed", "#2A76BF", "#155DA8");
+        Set("CheckBoxCheckGlyphForeground", "#FFFFFF", "#FFFFFF");
+
         Set("DV.WindowBackground", "#F3F4F8", "#1C1E24");
         Set("DV.NavBackground", "#F3F4F8", "#1C1E24");
         Set("DV.CardBackground", "#FFFFFF", "#2B2F38");
@@ -77,7 +94,7 @@ public static class ThemeService
         Set("DV.OnAccent", "#FFFFFF", "#00131F");
         Set("DV.TextPrimary", "#1B1B1F", "#F3F4F6");
         Set("DV.TextSecondary", "#5F6672", "#B8BEC9");
-        Set("DV.TextTertiary", "#8A919E", "#8C929E");
+        Set("DV.TextTertiary", "#687080", "#9AA0AC");
         Set("DV.Divider", "#E7E9EE", "#33363D");
         Set("DV.NavSelected", "#E6E9EF", "#2C3038");
         Set("DV.NavHover", "#ECEEF2", "#262930");
@@ -87,10 +104,35 @@ public static class ThemeService
         Set("DV.WireAccent", "#7FA8D6", "#4C8FD6");
         Set("DV.WireDesk", "#B9CFE6", "#3B4C61");
         Set("DV.Danger", "#C42B1C", "#FF99A4");
-        Set("DV.Warning", "#D35400", "#FFB066");
+        Set("DV.Warning", "#B54700", "#FFB066");
         Set("DV.Success", "#0F7B0F", "#6CCB5F");
         Set("DV.Track", "#E5E7EB", "#3A3D45");
+
+        // Pop-ups that float above other programs (drop shelf, clipboard, drag ghost): about 96 % opaque with a clear
+        // outline, following the dashboard theme instead of the desktop glass, whose opacity can go down to 30 %.
+        Set("Popup.Background", "#F4F7F8FA", "#F420232A");
+        Set("Popup.Border", "#FFC9CED6", "#FF4A505C");
+        Set("Popup.Title", "#0F002040", "#14FFFFFF");
+        Set("Popup.Text", "#1B1B1F", "#F2F3F5");
+        Set("Popup.SubText", "#5F6672", "#AEB4BF");
+        Set("Popup.Hover", "#1A005FB8", "#24FFFFFF");
+        Set("Popup.Selected", "#2E005FB8", "#3AFFFFFF");
+        Set("Popup.Accent", "#005FB8", "#1B75D0");
+        Set("Popup.Input", "#FFFFFFFF", "#FF2B2F38");
         ThemeChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    private static readonly string[] PopupKeys = { "Background", "Border", "Title", "Text", "SubText", "Hover", "Selected", "Accent", "Input" };
+
+    /// <summary>
+    /// Gives a floating pop-up the pop-up palette: inside <paramref name="root"/> every "Glass.*" brush resolves to the
+    /// matching "Popup.*" brush of the current dashboard theme. Call again after <see cref="ThemeChanged"/>.
+    /// </summary>
+    public static void ApplyPopupPalette(FrameworkElement root)
+    {
+        var app = Application.Current.Resources;
+        foreach (var key in PopupKeys)
+            if (app["Popup." + key] is Brush brush) root.Resources["Glass." + key] = brush;
     }
 
     public static bool IsSystemDark()
@@ -106,6 +148,23 @@ public static class ThemeService
         }
     }
 
+    /// <summary>
+    /// Font size of the names in boxes (11–16) and the corner radius of boxes and notes (0–16 DIP), applied live.
+    /// Two lines of a name stay visible at every size.
+    /// </summary>
+    public static void ApplyBoxShape(double fontSize, double cornerRadius)
+    {
+        var res = Application.Current.Resources;
+        var size = Math.Clamp(fontSize, 11, 16);
+        var r = Math.Clamp(cornerRadius, 0, 16);
+        var inner = Math.Max(0, r - 1);
+        res["Glass.ItemFontSize"] = size;
+        res["Glass.ItemNameMaxHeight"] = Math.Ceiling(size * 2.67);
+        res["Glass.CornerRadius"] = new CornerRadius(r);
+        res["Glass.TitleCornerRadius"] = new CornerRadius(inner, inner, 0, 0);
+        res["Glass.TitleCornerRadiusCollapsed"] = new CornerRadius(inner);
+    }
+
     /// <summary>Glass brushes for boxes, notes and the drop shelf. <paramref name="opacity"/> is 0.3–1.</summary>
     public static void ApplyMaterial(BoxMaterial material, double opacity)
     {
@@ -114,6 +173,7 @@ public static class ThemeService
         switch (material)
         {
             case BoxMaterial.Dark:
+                res["Glass.Marquee"] = Brush(Color.FromArgb(0x38, 0x4C, 0xC2, 0xFF));
                 res["Glass.Background"] = Brush(Color.FromArgb(a, 0x1F, 0x22, 0x29));
                 res["Glass.Border"] = Brush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
@@ -125,6 +185,7 @@ public static class ThemeService
                 res["Glass.Input"] = Brush(Color.FromArgb(0x30, 0x00, 0x00, 0x00));
                 break;
             case BoxMaterial.Clear:
+                res["Glass.Marquee"] = Brush(Color.FromArgb(0x40, 0x8F, 0xD3, 0xFF));
                 res["Glass.Background"] = Brush(Color.FromArgb((byte)(a * 0.45), 0x10, 0x14, 0x1C));
                 res["Glass.Border"] = Brush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x33, 0x00, 0x00, 0x00));
@@ -136,6 +197,7 @@ public static class ThemeService
                 res["Glass.Input"] = Brush(Color.FromArgb(0x40, 0x00, 0x00, 0x00));
                 break;
             default:
+                res["Glass.Marquee"] = Brush(Color.FromArgb(0x30, 0x00, 0x5F, 0xB8));
                 res["Glass.Background"] = Brush(Color.FromArgb(a, 0xF7, 0xF8, 0xFA));
                 res["Glass.Border"] = Brush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x14, 0x00, 0x20, 0x40));

@@ -13,10 +13,16 @@ public static class CountdownCalculator
     public static CountdownSeverity Severity(CountdownItem item, DateTime today)
     {
         var days = DaysRemaining(item, today);
-        if (days <= CriticalDays) return CountdownSeverity.Critical;
-        if (days <= WarningDays) return CountdownSeverity.Warning;
+        if (days <= AlertDaysOf(item)) return CountdownSeverity.Critical;
+        if (days <= WarnDaysOf(item)) return CountdownSeverity.Warning;
         return CountdownSeverity.Normal;
     }
+
+    /// <summary>Days before the date when the item turns orange: its own setting, else <see cref="WarningDays"/>.</summary>
+    public static int WarnDaysOf(CountdownItem item) => item.WarnDays > 0 ? Math.Min(item.WarnDays, 3650) : WarningDays;
+
+    /// <summary>Days before the date when the item turns red (never more than the orange days).</summary>
+    public static int AlertDaysOf(CountdownItem item) => Math.Min(item.AlertDays > 0 ? item.AlertDays : CriticalDays, WarnDaysOf(item));
 
     /// <summary>Elapsed fraction of the current period (0..1).</summary>
     public static double Progress(CountdownItem item, DateTime today)

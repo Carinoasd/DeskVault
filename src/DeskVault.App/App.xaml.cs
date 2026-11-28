@@ -33,15 +33,21 @@ public partial class App
             : "." + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(home.ToLowerInvariant())))[..12];
         _mutex = new Mutex(true, MutexName + suffix, out var isFirst);
         _activateName = ActivateEventName + suffix;
+        _openPipeName = OpenRequestListener.PipeName(suffix);
+        // A .deskvault file (file association, or a file dropped on the exe) opens the restore confirmation.
+        var backupFile = Core.Backup.BackupFileAssociation.BackupArgument(e.Args);
         if (!isFirst)
         {
-            // Another DeskVault is running: ask it to show itself and quit.
-            try
+            // Another DeskVault is running: hand it the backup file, or ask it to show itself, and quit.
+            if (backupFile == null || !OpenRequestListener.TrySend(_openPipeName, backupFile))
             {
-                using var evt = EventWaitHandle.OpenExisting(_activateName);
-                evt.Set();
+                try
+                {
+                    using var evt = EventWaitHandle.OpenExisting(_activateName);
+                    evt.Set();
+                }
+                catch (WaitHandleCannotBeOpenedException) { }
             }
-            catch (WaitHandleCannotBeOpenedException) { }
             Shutdown();
             return;
         }
@@ -65,12 +71,34 @@ public partial class App
         Loc.Apply(settings.Language);
         ThemeService.ApplyTheme(settings.Theme);
         ThemeService.ApplyMaterial(settings.Material, settings.BoxOpacity);
+        ThemeService.ApplyBoxShape(settings.BoxFontSize, settings.BoxCornerRadius);
         _host.Repository.EnsureDefaultRules();
 
-        StartDesktop();
+        StartDesktop(backupFile);
         ListenForActivation();
+        _openRequests = new OpenRequestListener(_openPipeName, path => Dispatcher.BeginInvoke(() => OpenBackupFile(path)));
+        _openRequests.Start();
+        FullBackupCommands.RefreshAssociation();
         if (DataPaths.IsSandboxed && e.Args.Contains("--demo", StringComparer.OrdinalIgnoreCase)) DemoSteps.Register();
         DiagnosticsCapture.Schedule(Dispatcher);
+        if (DataPaths.IsSandboxed && int.TryParse(ArgValue(e.Args, "--leakcheck"), out var rounds)) LeakProbe.Schedule(Dispatcher, Math.Clamp(rounds, 1, 200));
+    }
+
+    private string _openPipeName = "";
+    private OpenRequestListener? _openRequests;
+
+    /// <summary>The pipe a second DeskVault hands a .deskvault file to (also used by the sandbox walkthrough).</summary>
+    public static string OpenPipeName => (Current as App)?._openPipeName ?? "";
+
+    /// <summary>A backup file from Explorer: the usual checks and restore confirmation, never a silent restore.</summary>
+    private static Task OpenBackupFile(string path)
+    {
+        if (!System.IO.File.Exists(path))
+        {
+            ToastService.ShowInfo(Loc.T("S.Backup.Rejected"), path);
+            return Task.CompletedTask;
+        }
+        return FullBackupCommands.OpenFromShellAsync(path);
     }
 
     private static string? ArgValue(string[] args, string name)
@@ -80,7 +108,7 @@ public partial class App
         return null;
     }
 
-    private void StartDesktop()
+    private void StartDesktop(string? backupFile)
     {
         var host = AppHost.Current;
         var firstRun = !host.Settings.OnboardingCompleted;
@@ -88,6 +116,17 @@ public partial class App
         DashboardLauncher.RegisterMenuHooks();
         Views.Pages.SettingsPage.OpenOnboarding = OnboardingWizard.ShowWizard;
         host.StartServices();
+        if (backupFile != null)
+        {
+            // Started for a backup: its restore confirmation comes first; on a new PC the welcome wizard follows only
+            // when the backup was not restored.
+            Dispatcher.BeginInvoke(async () =>
+            {
+                await OpenBackupFile(backupFile);
+                if (!AppHost.Current.Settings.OnboardingCompleted) OnboardingWizard.ShowWizard();
+            }, DispatcherPriority.ApplicationIdle);
+            return;
+        }
         if (firstRun) OnboardingWizard.ShowWizard();
         else host.Notes!.ShowStartupReminder(() => DashboardLauncher.Show(DashboardPage.Notes));
     }
@@ -152,15 +191,26 @@ public partial class App
         _exitGuard.Request();
     }
 
-    /// <summary>Watchdog path (any thread): shows the desktop icons again when DeskVault hid them.</summary>
+    /// <summary>
+    /// Watchdog path (any thread): removes every system hook and the clipboard listener, and shows the desktop icons
+    /// again when DeskVault hid them.
+    /// </summary>
     private static void RestoreNativeIconsDirectly()
     {
+        ReleaseNativeResources();
         if (AppHost.IsInitialized)
         {
             var s = AppHost.Current.Settings;
             if (s.RestoreIconsOnExit && s.NativeIconsHiddenByApp && !DataPaths.IsSandboxed) Win32.NativeIconToggle.SetIconsVisible(true);
         }
         AppLogger.Info("DeskVault stopped (forced)");
+    }
+
+    /// <summary>SetWinEventHook, WH_MOUSE_LL and AddClipboardFormatListener registrations (each released once).</summary>
+    private static void ReleaseNativeResources()
+    {
+        var released = ExitResources.Shared.ReleaseAll();
+        if (released > 0) AppLogger.Info($"Released {released} system hook(s) / listener(s)");
     }
 
     /// <summary>Everything a normal exit does; also run directly when WPF cannot finish its own shutdown.</summary>
@@ -176,6 +226,9 @@ public partial class App
         {
             AppLogger.Error("Shutdown error", ex);
         }
+        // Whatever the host could not dispose (or a failed shutdown skipped) is unhooked here.
+        _openRequests?.Dispose();
+        ReleaseNativeResources();
         AppLogger.Info("DeskVault stopped");
         _activateEvent?.Dispose();
         if (_mutex != null)

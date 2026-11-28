@@ -23,6 +23,12 @@ public interface IShelfLinker
     bool AddReference(long boxId, string path);
     bool RemoveReference(long boxId, string path);
     void Relink(string oldPath, string newPath);
+
+    /// <summary>
+    /// Runs several reference changes (and, when the same store keeps the history, the history batch) as one
+    /// transaction. The default simply runs them.
+    /// </summary>
+    void RunInTransaction(Action body) => body();
 }
 
 public interface IHistoryStore

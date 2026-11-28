@@ -54,6 +54,11 @@ public sealed class AppHost : IDisposable
     public BackgroundTidyService? BackgroundTidy { get; private set; }
     public TrayService? Tray { get; private set; }
     public LayoutService? Layout { get; private set; }
+    public DesktopIntakeService? DesktopIntake { get; private set; }
+    public DesktopBehaviorService? DesktopBehavior { get; private set; }
+    public ClipboardHistoryService? ClipboardHistory { get; private set; }
+    public UpdateService? Updates { get; private set; }
+    public QuietModeService? Quiet { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "DeskVault.exe");
@@ -70,6 +75,21 @@ public sealed class AppHost : IDisposable
     {
         Settings = settings;
         SaveSettings();
+    }
+
+    /// <summary>
+    /// Stores new settings together with <paramref name="alsoStore"/> (e.g. imported rules) in one transaction, then
+    /// switches to them; listeners hear about it after the commit, never while the database is held.
+    /// </summary>
+    public void ReplaceSettings(AppSettings settings, Action alsoStore)
+    {
+        Repository.RunInTransaction(() =>
+        {
+            Repository.SaveSettings(settings);
+            alsoStore();
+        });
+        Settings = settings;
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -134,6 +154,12 @@ public sealed class AppHost : IDisposable
         BackgroundTidy = new BackgroundTidyService();
         Tray = new TrayService(Messages);
         Hotkeys = new HotkeyService(Messages);
+        DesktopIntake = new DesktopIntakeService();
+        DesktopBehavior = new DesktopBehaviorService();
+        ClipboardHistory = new ClipboardHistoryService(Messages);
+        Updates = new UpdateService();
+        Quiet = new QuietModeService();
+        Quiet.Changed += (_, _) => DropShelf?.SetQuiet(Quiet.IsQuiet);
 
         NativeIcons.RecoverAfterCrash();
         NativeIcons.ApplyPreference();
@@ -143,10 +169,42 @@ public sealed class AppHost : IDisposable
         DropShelf.Start();
         Tray.Show();
         BackgroundTidy.Start();
+        DesktopIntake.Start();
+        DesktopBehavior.Start();
+        ClipboardHistory.Start();
+        Updates.Start();
+        Quiet.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
         Hotkeys.RegisterFromSettings();
+    }
+
+    /// <summary>
+    /// After a .deskvault restore: settings, language, theme, hotkeys, the drop shelf queue, boxes, notes and the
+    /// native icon switch follow the restored data. The icon state of this session is kept so exit restores correctly.
+    /// </summary>
+    public void ReloadAfterRestore(AppSettings previous)
+    {
+        var restored = Repository.LoadSettings();
+        restored.OnboardingCompleted = true;
+        restored.NativeIconsHiddenByApp = previous.NativeIconsHiddenByApp;
+        var hideIcons = restored.HideNativeIcons;
+        restored.HideNativeIcons = previous.HideNativeIcons;
+        // A backup may come from someone else: every restored workspace is confirmed before its first launch.
+        restored.UnreviewedWorkspaces = Repository.GetWorkspaces().Select(w => w.Id).ToList();
+        Settings = restored;
+        Loc.Apply(restored.Language);
+        ThemeService.ApplyTheme(restored.Theme);
+        ThemeService.ApplyMaterial(restored.Material, restored.BoxOpacity);
+        ThemeService.ApplyBoxShape(restored.BoxFontSize, restored.BoxCornerRadius);
+        SaveSettings();
+        if (hideIcons != previous.HideNativeIcons) NativeIcons.SetHideWhileRunning(hideIcons);
+        Hotkeys?.RegisterFromSettings();
+        DropShelf?.ReloadQueue();
+        Shelves?.RequestSync();
+        Notes?.Sync();
+        ViewModels.CountdownEvents.RaiseChanged();
     }
 
     /// <summary>Alt+H: shows / hides every box and note together.</summary>
@@ -165,6 +223,11 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        Quiet?.Dispose();
+        Updates?.Dispose();
+        ClipboardHistory?.Dispose();
+        DesktopBehavior?.Dispose();
+        DesktopIntake?.Dispose();
         Hotkeys?.Dispose();
         BackgroundTidy?.Dispose();
         Tray?.Dispose();

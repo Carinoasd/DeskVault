@@ -9,25 +9,35 @@ using DeskVault.Core.Models;
 
 namespace DeskVault.App.ViewModels.Dashboard;
 
-public sealed record BoxRow(ShelfBox Box, string Name, string Detail, bool IsPortal);
+public sealed record BoxRow(ShelfBox Box, string Name, string Detail, bool IsPortal)
+{
+    public bool IsListView => Box.ViewMode == BoxViewMode.List;
+}
 
 public sealed record SnapshotRow(LayoutSnapshot Snapshot, string Name, string Detail, bool MatchesCurrent);
 
 /// <summary>Dashboard page 1: desktop shelves.</summary>
-public sealed partial class ShelvesPageViewModel : ObservableObject
+public sealed partial class ShelvesPageViewModel : ObservableObject, IDisposable
 {
+    private readonly EventSubscriptions _events = new();
     private bool _loading;
 
     public ShelvesPageViewModel()
     {
         Load();
-        AppHost.Current.Repository.ShelvesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(LoadBoxes);
-        AppHost.Current.NativeIcons.Changed += (_, _) => SyncHideNativeIcons();
-        AppHost.Current.DesktopVisibilityChanged += (_, _) => DesktopVisible = AppHost.Current.DesktopWindowsVisible;
+        var host = AppHost.Current;
+        _events.Add(h => host.Repository.ShelvesChanged += h, h => host.Repository.ShelvesChanged -= h,
+            (_, _) => Application.Current?.Dispatcher.BeginInvoke(LoadBoxes));
+        _events.Add(h => host.NativeIcons.Changed += h, h => host.NativeIcons.Changed -= h, (_, _) => SyncHideNativeIcons());
+        _events.Add(h => host.DesktopVisibilityChanged += h, h => host.DesktopVisibilityChanged -= h,
+            (_, _) => DesktopVisible = host.DesktopWindowsVisible);
         // Material and the other appearance values can also be changed from a box menu or the settings page.
-        AppHost.Current.SettingsChanged += (_, _) => LoadSettingValues();
-        Loc.LanguageChanged += (_, _) => { LoadBoxes(); LoadSnapshots(); };
+        _events.Add(h => host.SettingsChanged += h, h => host.SettingsChanged -= h, (_, _) => LoadSettingValues());
+        _events.Add(h => Loc.LanguageChanged += h, h => Loc.LanguageChanged -= h, (_, _) => { LoadBoxes(); LoadSnapshots(); });
     }
+
+    /// <summary>The dashboard closed: no more reloads for this page.</summary>
+    public void Dispose() => _events.Dispose();
 
     public ObservableCollection<BoxRow> Boxes { get; } = new();
     public ObservableCollection<SnapshotRow> Snapshots { get; } = new();
@@ -36,12 +46,21 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     [ObservableProperty] private ShelfLayoutStyle _layoutStyle;
     [ObservableProperty] private BoxMaterial _material;
     [ObservableProperty] private double _opacityPercent;
+    [ObservableProperty] private double _boxFontSize;
+    [ObservableProperty] private double _boxCornerRadius;
     [ObservableProperty] private double _iconSize;
     [ObservableProperty] private bool _gridSnap;
     [ObservableProperty] private bool _lockLayout;
     [ObservableProperty] private bool _autoApplySnapshots;
     [ObservableProperty] private bool _hideNativeIcons;
     [ObservableProperty] private bool _desktopVisible;
+    [ObservableProperty] private bool _autoIntakeEnabled;
+    [ObservableProperty] private int _autoIntakeStrategyIndex;
+    [ObservableProperty] private bool _autoIntakeRemoveDeleted;
+    [ObservableProperty] private bool _keepVisibleOnShowDesktop;
+    [ObservableProperty] private bool _doubleClickDesktopToggle;
+    [ObservableProperty] private bool _showRecycleBin;
+    [ObservableProperty] private bool _showThisPc;
 
     public bool NativeIconsAvailable => AppHost.Current.NativeIcons.IsAvailable;
 
@@ -65,11 +84,18 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
             Material = s.Material;
             OpacityPercent = Math.Round(s.BoxOpacity * 100);
             IconSize = s.IconSize;
+            BoxFontSize = s.BoxFontSize;
+            BoxCornerRadius = s.BoxCornerRadius;
             GridSnap = s.GridSnap;
             LockLayout = s.LockLayout;
             AutoApplySnapshots = s.AutoApplySnapshots;
             HideNativeIcons = AppHost.Current.NativeIcons.HideWhileRunning;
             DesktopVisible = AppHost.Current.DesktopWindowsVisible;
+            AutoIntakeEnabled = s.AutoIntakeEnabled;
+            AutoIntakeStrategyIndex = (int)s.AutoIntakeStrategy;
+            AutoIntakeRemoveDeleted = s.AutoIntakeRemoveDeleted;
+            KeepVisibleOnShowDesktop = s.KeepVisibleOnShowDesktop;
+            DoubleClickDesktopToggle = s.DoubleClickDesktopToggle;
         }
         finally
         {
@@ -80,6 +106,11 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     private void LoadBoxes()
     {
         var repo = AppHost.Current.Repository;
+        var wasLoading = _loading;
+        _loading = true;
+        ShowRecycleBin = ShelfCommands.IsVirtualItemShown(ShelfItemKind.RecycleBin);
+        ShowThisPc = ShelfCommands.IsVirtualItemShown(ShelfItemKind.ThisPc);
+        _loading = wasLoading;
         var items = repo.GetAllItems().GroupBy(i => i.TabId).ToDictionary(g => g.Key, g => g.Count());
         Boxes.Clear();
         foreach (var b in repo.GetBoxes())
@@ -151,6 +182,26 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
         Save();
     }
 
+    /// <summary>Font size of the names in boxes, applied to every open box while the slider moves.</summary>
+    partial void OnBoxFontSizeChanged(double value)
+    {
+        if (_loading) return;
+        var s = AppHost.Current.Settings;
+        s.BoxFontSize = Math.Clamp(Math.Round(value), 11, 16);
+        ThemeService.ApplyBoxShape(s.BoxFontSize, s.BoxCornerRadius);
+        Save();
+    }
+
+    /// <summary>Corner radius of boxes and notes, applied live.</summary>
+    partial void OnBoxCornerRadiusChanged(double value)
+    {
+        if (_loading) return;
+        var s = AppHost.Current.Settings;
+        s.BoxCornerRadius = Math.Clamp(Math.Round(value), 0, 16);
+        ThemeService.ApplyBoxShape(s.BoxFontSize, s.BoxCornerRadius);
+        Save();
+    }
+
     partial void OnGridSnapChanged(bool value)
     {
         if (_loading) return;
@@ -170,6 +221,60 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
         if (_loading) return;
         AppHost.Current.Settings.AutoApplySnapshots = value;
         Save();
+    }
+
+    partial void OnAutoIntakeEnabledChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.AutoIntakeEnabled = value;
+        Save();
+    }
+
+    partial void OnAutoIntakeStrategyIndexChanged(int value)
+    {
+        if (_loading || value < 0) return;
+        AppHost.Current.Settings.AutoIntakeStrategy = (IntakeStrategy)value;
+        Save();
+    }
+
+    partial void OnAutoIntakeRemoveDeletedChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.AutoIntakeRemoveDeleted = value;
+        Save();
+    }
+
+    partial void OnKeepVisibleOnShowDesktopChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.KeepVisibleOnShowDesktop = value;
+        Save();
+    }
+
+    partial void OnDoubleClickDesktopToggleChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.DoubleClickDesktopToggle = value;
+        Save();
+    }
+
+    partial void OnShowRecycleBinChanged(bool value)
+    {
+        if (_loading) return;
+        ShelfCommands.SetVirtualItem(ShelfItemKind.RecycleBin, value);
+    }
+
+    partial void OnShowThisPcChanged(bool value)
+    {
+        if (_loading) return;
+        ShelfCommands.SetVirtualItem(ShelfItemKind.ThisPc, value);
+    }
+
+    [RelayCommand]
+    private void ToggleViewMode(BoxRow? row)
+    {
+        if (row == null || row.IsPortal) return;
+        ShelfCommands.SetViewMode(row.Box, row.IsListView ? BoxViewMode.Grid : BoxViewMode.List);
     }
 
     [RelayCommand] private void NewBox() => ShelfCommands.CreateBoxInteractive();

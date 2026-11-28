@@ -5,140 +5,148 @@
       xmlns:ctl="clr-namespace:DeskVault.App.Controls"
       xmlns:d="clr-namespace:DeskVault.App.ViewModels.Dashboard"
       xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32,20,32,32">
-            <ctl:PageHeader Title="{DynamicResource S.Nav.Tidy}" Subtitle="{DynamicResource S.Tidy.Question}" ShowSwitch="True" IsOn="{Binding TidyEnabled}" />
+    <StackPanel Margin="32,20,32,32">
+        <ctl:PageHeader Title="{DynamicResource S.Nav.Tidy}" Subtitle="{DynamicResource S.Tidy.Question}" ShowSwitch="True" IsOn="{Binding TidyEnabled}" />
+        <ctl:CleanupStatsCards Margin="0,0,0,12" />
 
-            <WrapPanel>
-                <ctl:SelectorCard GroupName="Mode" Title="{DynamicResource S.Tidy.Mode.Suggest}" Description="{DynamicResource S.Tidy.Mode.Suggest.Desc}"
-                                  Preview="{StaticResource WF.Tidy.Suggest}"
-                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Suggest}}" />
-                <ctl:SelectorCard GroupName="Mode" Title="{DynamicResource S.Tidy.Mode.Auto}" Description="{DynamicResource S.Tidy.Mode.Auto.Desc}"
-                                  Preview="{StaticResource WF.Tidy.Auto}"
-                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Auto}}" />
-                <ctl:SelectorCard GroupName="Mode" Title="{DynamicResource S.Tidy.Mode.Manual}" Description="{DynamicResource S.Tidy.Mode.Manual.Desc}"
-                                  Preview="{StaticResource WF.Tidy.Manual}"
-                                  IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Manual}}" />
-            </WrapPanel>
+        <WrapPanel>
+            <ctl:SelectorCard GroupName="Mode" Title="{DynamicResource S.Tidy.Mode.Suggest}" Description="{DynamicResource S.Tidy.Mode.Suggest.Desc}"
+                              Preview="{StaticResource WF.Tidy.Suggest}"
+                              IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Suggest}}" />
+            <ctl:SelectorCard GroupName="Mode" Title="{DynamicResource S.Tidy.Mode.Auto}" Description="{DynamicResource S.Tidy.Mode.Auto.Desc}"
+                              Preview="{StaticResource WF.Tidy.Auto}"
+                              IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Auto}}" />
+            <ctl:SelectorCard GroupName="Mode" Title="{DynamicResource S.Tidy.Mode.Manual}" Description="{DynamicResource S.Tidy.Mode.Manual.Desc}"
+                              Preview="{StaticResource WF.Tidy.Manual}"
+                              IsChecked="{Binding Mode, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:TidyMode.Manual}}" />
+        </WrapPanel>
 
-            <!-- Manual clean-up -->
-            <ui:CardControl Margin="0,8,0,8">
-                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Broom24" /></ui:CardControl.Icon>
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource S.Tidy.Preview}" Style="{StaticResource DV.Body}" />
-                        <TextBlock Text="{DynamicResource S.Tidy.Preview.Sub}" Style="{StaticResource DV.Caption}" />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal">
-                    <CheckBox Content="{DynamicResource S.Tidy.IgnoreCooldown}" IsChecked="{Binding IgnoreCooldown}" Margin="0,0,16,0" VerticalAlignment="Center" />
-                    <ui:Button Appearance="Primary" Content="{DynamicResource S.Tidy.PreviewButton}" Command="{Binding PreviewCleanupCommand}" />
-                </StackPanel>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,8">
-                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Archive24" /></ui:CardControl.Icon>
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource S.Tidy.ArchiveRoot}" Style="{StaticResource DV.Body}" />
-                        <TextBlock Text="{Binding ArchiveRoot}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal">
-                    <ui:Button Content="{DynamicResource S.Common.Open}" Command="{Binding OpenArchiveRootCommand}" Margin="0,0,8,0" />
-                    <ui:Button Content="{DynamicResource S.Common.Browse}" Command="{Binding BrowseArchiveRootCommand}" />
-                </StackPanel>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,8">
-                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Timer24" /></ui:CardControl.Icon>
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource S.Tidy.Pause}" Style="{StaticResource DV.Body}" />
-                        <TextBlock Text="{Binding PauseText}" Style="{StaticResource DV.Caption}" />
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal">
-                    <ui:Button Content="{DynamicResource S.Tidy.Pause1h}" Command="{Binding PauseHourCommand}" Margin="0,0,8,0" />
-                    <ui:Button Content="{DynamicResource S.Tidy.PauseToday}" Command="{Binding PauseTodayCommand}" Margin="0,0,8,0" />
-                    <ui:Button Content="{DynamicResource S.Tidy.Resume}" Command="{Binding ResumeCommand}" IsEnabled="{Binding IsPaused}" />
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- Watched folders -->
-            <ui:CardExpander Margin="0,0,0,8" ContentPadding="20,8" IsExpanded="False">
-                <ui:CardExpander.Icon><ui:SymbolIcon Symbol="FolderOpen24" /></ui:CardExpander.Icon>
-                <ui:CardExpander.Header>
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource S.Tidy.Watch}" Style="{StaticResource DV.Body}" />
-                        <TextBlock Text="{DynamicResource S.Tidy.Watch.Sub}" Style="{StaticResource DV.Caption}" />
-                    </StackPanel>
-                </ui:CardExpander.Header>
+        <!-- Manual clean-up -->
+        <ui:CardControl Margin="0,8,0,8">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Broom24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
                 <StackPanel>
-                    <ItemsControl ItemsSource="{Binding WatchFolders}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Style="{StaticResource DV.Row}">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource DV.IconButton}" Content="&#xE711;" ToolTip="{DynamicResource S.Common.Remove}"
-                                                Command="{Binding DataContext.RemoveWatchFolderCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                        <ui:SymbolIcon DockPanel.Dock="Left" Symbol="Folder24" Margin="0,0,12,0" Foreground="{DynamicResource DV.TextSecondary}" />
-                                        <TextBlock Text="{Binding}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    </DockPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
-                        <ui:Button Content="{DynamicResource S.Tidy.AddFolder}" Command="{Binding AddWatchFolderCommand}" Margin="0,0,8,0" />
-                        <ui:Button Content="{DynamicResource S.Tidy.AddDownloads}" Command="{Binding AddDownloadsCommand}" Margin="0,0,24,0" />
-                        <TextBlock Text="{DynamicResource S.Tidy.Interval}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ui:NumberBox Value="{Binding ScanInterval}" Minimum="1" Maximum="240" Width="130" MaxDecimalPlaces="0" SmallChange="1" />
-                    </StackPanel>
+                    <TextBlock Text="{DynamicResource S.Tidy.Preview}" Style="{StaticResource DV.Body}" />
+                    <TextBlock Text="{DynamicResource S.Tidy.Preview.Sub}" Style="{StaticResource DV.Caption}" />
                 </StackPanel>
-            </ui:CardExpander>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <CheckBox Content="{DynamicResource S.Tidy.IgnoreCooldown}" IsChecked="{Binding IgnoreCooldown}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <ui:Button Appearance="Primary" Content="{DynamicResource S.Tidy.PreviewButton}" Command="{Binding PreviewCleanupCommand}" />
+            </StackPanel>
+        </ui:CardControl>
 
-            <!-- Rules -->
-            <DockPanel Margin="0,18,0,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ui:Button Content="{DynamicResource S.Rule.Reset}" Command="{Binding ResetPresetsCommand}" Margin="0,0,8,0">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowReset24" /></ui:Button.Icon>
-                    </ui:Button>
-                    <ui:Button Appearance="Primary" Content="{DynamicResource S.Rule.Add}" Command="{Binding AddRuleCommand}">
-                        <ui:Button.Icon><ui:SymbolIcon Symbol="Add24" /></ui:Button.Icon>
-                    </ui:Button>
+        <!-- Rule test box: which rule wins for a file name, size and age, and where the file would go -->
+        <ui:CardExpander x:Name="RuleTestCard" Margin="0,0,0,8" ContentPadding="20,12">
+            <ui:CardExpander.Icon><ui:FontIcon Glyph="&#xE9D5;" FontFamily="Segoe MDL2 Assets" /></ui:CardExpander.Icon>
+            <ui:CardExpander.Header>
+                <TextBlock Text="{DynamicResource S.RuleTest.Title}" Style="{StaticResource DV.Body}" />
+            </ui:CardExpander.Header>
+            <ctl:RuleTestBox x:Name="RuleTest" />
+        </ui:CardExpander>
+
+        <ui:CardControl Margin="0,0,0,8">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Archive24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource S.Tidy.ArchiveRoot}" Style="{StaticResource DV.Body}" />
+                    <TextBlock Text="{Binding ArchiveRoot}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
-                <TextBlock Text="{DynamicResource S.Tidy.Rules}" Style="{StaticResource DV.SectionTitle}" Margin="0" VerticalAlignment="Center" />
-            </DockPanel>
-            <ItemsControl x:Name="RuleList" ItemsSource="{Binding Rules}" AllowDrop="True" Drop="OnRuleDrop" DragOver="OnRuleDragOver">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type d:RuleRow}">
-                        <Border Style="{StaticResource DV.Card}" Padding="8,10,16,10" Tag="{Binding}">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Left" Text="&#xE76F;" FontFamily="Segoe MDL2 Assets" FontSize="14" Cursor="SizeAll"
-                                           Foreground="{DynamicResource DV.TextTertiary}" VerticalAlignment="Center" Margin="4,0,10,0"
-                                           PreviewMouseLeftButtonDown="OnRuleGripDown" MouseMove="OnRuleGripMove" ToolTip="{DynamicResource S.Rule.DragToReorder}" />
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE70E;" ToolTip="{DynamicResource S.Rule.MoveUp}"
-                                            Command="{Binding DataContext.MoveRuleUpCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE70D;" ToolTip="{DynamicResource S.Rule.MoveDown}"
-                                            Command="{Binding DataContext.MoveRuleDownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE70F;" ToolTip="{DynamicResource S.Common.Edit}"
-                                            Command="{Binding DataContext.EditRuleCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE74D;" ToolTip="{DynamicResource S.Common.Delete}" Margin="0,0,12,0"
-                                            Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                    <ui:ToggleSwitch IsChecked="{Binding Enabled}" />
-                                </StackPanel>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                               ToolTip="{Binding Summary}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ui:Button Content="{DynamicResource S.Common.Open}" Command="{Binding OpenArchiveRootCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="{DynamicResource S.Common.Browse}" Command="{Binding BrowseArchiveRootCommand}" />
+            </StackPanel>
+        </ui:CardControl>
+
+        <ui:CardControl Margin="0,0,0,8">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Timer24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource S.Tidy.Pause}" Style="{StaticResource DV.Body}" />
+                    <TextBlock Text="{Binding PauseText}" Style="{StaticResource DV.Caption}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ui:Button Content="{DynamicResource S.Tidy.Pause1h}" Command="{Binding PauseHourCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="{DynamicResource S.Tidy.PauseToday}" Command="{Binding PauseTodayCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="{DynamicResource S.Tidy.Resume}" Command="{Binding ResumeCommand}" IsEnabled="{Binding IsPaused}" />
+            </StackPanel>
+        </ui:CardControl>
+
+        <!-- Watched folders -->
+        <ui:CardExpander Margin="0,0,0,8" ContentPadding="20,8" IsExpanded="False">
+            <ui:CardExpander.Icon><ui:SymbolIcon Symbol="FolderOpen24" /></ui:CardExpander.Icon>
+            <ui:CardExpander.Header>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource S.Tidy.Watch}" Style="{StaticResource DV.Body}" />
+                    <TextBlock Text="{DynamicResource S.Tidy.Watch.Sub}" Style="{StaticResource DV.Caption}" />
+                </StackPanel>
+            </ui:CardExpander.Header>
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding WatchFolders}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource DV.Row}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource DV.IconButton}" Content="&#xE711;" ToolTip="{DynamicResource S.Common.Remove}"
+                                            Command="{Binding DataContext.RemoveWatchFolderCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                    <ui:SymbolIcon DockPanel.Dock="Left" Symbol="Folder24" Margin="0,0,12,0" Foreground="{DynamicResource DV.TextSecondary}" />
+                                    <TextBlock Text="{Binding}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
+                    <ui:Button Content="{DynamicResource S.Tidy.AddFolder}" Command="{Binding AddWatchFolderCommand}" Margin="0,0,8,0" />
+                    <ui:Button Content="{DynamicResource S.Tidy.AddDownloads}" Command="{Binding AddDownloadsCommand}" Margin="0,0,24,0" />
+                    <TextBlock Text="{DynamicResource S.Tidy.Interval}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ui:NumberBox Value="{Binding ScanInterval}" Minimum="1" Maximum="240" Width="130" MaxDecimalPlaces="0" SmallChange="1" />
+                </StackPanel>
+            </StackPanel>
+        </ui:CardExpander>
+
+        <!-- Rules -->
+        <DockPanel Margin="0,18,0,8">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ui:Button Content="{DynamicResource S.Rule.Reset}" Command="{Binding ResetPresetsCommand}" Margin="0,0,8,0">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowReset24" /></ui:Button.Icon>
+                </ui:Button>
+                <ui:Button Appearance="Primary" Content="{DynamicResource S.Rule.Add}" Command="{Binding AddRuleCommand}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="Add24" /></ui:Button.Icon>
+                </ui:Button>
+            </StackPanel>
+            <TextBlock Text="{DynamicResource S.Tidy.Rules}" Style="{StaticResource DV.SectionTitle}" Margin="0" VerticalAlignment="Center" />
+        </DockPanel>
+        <ItemsControl x:Name="RuleList" ItemsSource="{Binding Rules}" AllowDrop="True" Drop="OnRuleDrop" DragOver="OnRuleDragOver">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type d:RuleRow}">
+                    <Border Style="{StaticResource DV.Card}" Padding="8,10,16,10" Tag="{Binding}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE76F;" FontFamily="Segoe MDL2 Assets" FontSize="14" Cursor="SizeAll"
+                                       Foreground="{DynamicResource DV.TextTertiary}" VerticalAlignment="Center" Margin="4,0,10,0"
+                                       PreviewMouseLeftButtonDown="OnRuleGripDown" MouseMove="OnRuleGripMove" ToolTip="{DynamicResource S.Rule.DragToReorder}" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource DV.IconButton}" Content="&#xE70E;" ToolTip="{DynamicResource S.Rule.MoveUp}"
+                                        Command="{Binding DataContext.MoveRuleUpCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource DV.IconButton}" Content="&#xE70D;" ToolTip="{DynamicResource S.Rule.MoveDown}"
+                                        Command="{Binding DataContext.MoveRuleDownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource DV.IconButton}" Content="&#xE70F;" ToolTip="{DynamicResource S.Common.Edit}"
+                                        Command="{Binding DataContext.EditRuleCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource DV.IconButton}" Content="&#xE74D;" ToolTip="{DynamicResource S.Common.Delete}" Margin="0,0,12,0"
+                                        Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                <ui:ToggleSwitch IsChecked="{Binding Enabled}" />
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Summary}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                           ToolTip="{Binding Summary}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
 </Page>

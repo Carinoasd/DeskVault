@@ -47,7 +47,8 @@ public static class SettingsPorter
         }
         if (backup == null || backup.Version < 1 || backup.Version > FormatVersion)
             throw new InvalidDataException("Unsupported backup version.");
-        backup.Settings ??= new AppSettings();
+        backup.Settings = (backup.Settings ?? new AppSettings()).Normalize();
+        if (backup.Settings.ArchiveRoot.Length == 0) backup.Settings.ArchiveRoot = DataPaths.DefaultArchiveRoot;
         backup.Rules ??= new List<TidyRule>();
         backup.Settings.NativeIconsHiddenByApp = false;
         for (var i = 0; i < backup.Rules.Count; i++)

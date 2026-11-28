@@ -6,14 +6,14 @@
                         xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core"
                         Title="{Binding Title}">
     <Grid>
-        <Border CornerRadius="8" BorderThickness="1" Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
+        <Border CornerRadius="{DynamicResource Glass.CornerRadius}" BorderThickness="1" Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="32" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="7,7,0,0"
+                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="{DynamicResource Glass.TitleCornerRadius}"
                         MouseLeftButtonDown="OnTitleDown" MouseRightButtonUp="OnTitleRightClick">
                     <DockPanel Margin="10,0,4,0">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -24,7 +24,7 @@
                         </StackPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE70B;" FontFamily="{StaticResource IconFont}" FontSize="11"
                                    Foreground="{DynamicResource Glass.SubText}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <Border DockPanel.Dock="Right" CornerRadius="8" Padding="6,0" Height="16" Margin="4,0" Background="#FFD35400"
+                        <Border DockPanel.Dock="Right" CornerRadius="8" Padding="6,0" Height="16" Margin="4,0" Background="#FFB54700"
                                 Visibility="{Binding AttentionCount, Converter={StaticResource CountToVis}}" x:Name="AttentionBadge">
                             <TextBlock Text="{Binding AttentionCount}" Foreground="White" FontSize="10" VerticalAlignment="Center" />
                         </Border>
@@ -32,6 +32,9 @@
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                 </Border>
+                <!-- Colour strip along the top edge -->
+                <Border Height="4" VerticalAlignment="Top" IsHitTestVisible="False" CornerRadius="{DynamicResource Glass.TitleCornerRadius}"
+                        Background="{Binding ColorBrush}" Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}" />
 
                 <Grid x:Name="Body" Grid.Row="1">
                     <Grid.RowDefinitions>
@@ -70,7 +73,7 @@
                             </TextBlock>
                         </Button>
                         <ScrollViewer Style="{StaticResource GlassScrollViewer}">
-                            <ItemsControl ItemsSource="{Binding Checklist}">
+                            <ItemsControl x:Name="TodoList" ItemsSource="{Binding Checklist}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ChecklistItemViewModel}">
                                         <Border x:Name="Row" CornerRadius="4" Padding="4,3" Background="Transparent">
@@ -79,6 +82,12 @@
                                                         FontSize="9" Width="20" Height="20" Visibility="Hidden"
                                                         Command="{Binding DataContext.RemoveTodoCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                         CommandParameter="{Binding}" ToolTip="{DynamicResource S.Common.Delete}" />
+                                                <!-- Drag to re-order -->
+                                                <TextBlock x:Name="Grip" DockPanel.Dock="Left" Text="&#xE784;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                                           Width="14" Margin="0,3,2,0" VerticalAlignment="Top" Cursor="SizeNS" Visibility="Hidden" Background="Transparent"
+                                                           Foreground="{DynamicResource Glass.SubText}"
+                                                           PreviewMouseLeftButtonDown="OnTodoGripDown" MouseMove="OnTodoGripMove"
+                                                           MouseLeftButtonUp="OnTodoGripUp" LostMouseCapture="OnTodoGripLost" />
                                                 <CheckBox x:Name="Check" IsChecked="{Binding IsDone}" Style="{StaticResource GlassCheckBox}">
                                                     <TextBlock x:Name="Label" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"
                                                                Foreground="{DynamicResource Glass.Text}" />
@@ -89,6 +98,7 @@
                                             <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource Glass.Hover}" />
                                                 <Setter TargetName="RemoveButton" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="Grip" Property="Visibility" Value="Visible" />
                                             </Trigger>
                                             <DataTrigger Binding="{Binding IsDone}" Value="True">
                                                 <Setter TargetName="Label" Property="TextDecorations" Value="Strikethrough" />

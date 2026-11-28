@@ -20,6 +20,12 @@ public static class ToastService
             app.Dispatcher.BeginInvoke(() => Show(title, message, actions, duration));
             return;
         }
+        // Quiet mode: nothing pops up over a full-screen game, video or presentation (the history still has it all).
+        if (AppHost.IsInitialized && AppHost.Current.Quiet?.IsQuiet == true)
+        {
+            Core.Infrastructure.AppLogger.Info("Notification held back (quiet mode): " + title);
+            return;
+        }
         while (Open.Count >= MaxVisible) Open[0].FadeOut();
         var toast = new FloatingToastWindow(title, message, actions, duration);
         toast.Dismissed += (_, _) =>

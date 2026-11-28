@@ -185,6 +185,40 @@ public static class NoteCommands
         CountdownEvents.RaiseChanged();
     }
 
+    /// <summary>The coloured strip along the note's top edge.</summary>
+    public static void SetColor(StickyNote note, NoteColor color)
+    {
+        note.Color = color;
+        AppHost.Current.Repository.UpdateNote(note);
+        Resync(note);
+    }
+
+    /// <summary>Saves the note as a Markdown file (title, memo, to-do list with check boxes, dates with days left).</summary>
+    public static void ExportMarkdown(StickyNote note)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "Markdown (*.md)|*.md",
+            FileName = Core.Notes.NoteMarkdown.FileName(note, Loc.T("S.Md.Untitled")),
+            Title = Loc.T("S.Note.ExportMd"),
+        };
+        if (dlg.ShowDialog() != true) return;
+        var repo = AppHost.Current.Repository;
+        var labels = new Core.Notes.NoteMarkdownLabels(Loc.T("S.Md.Untitled"), Loc.T("S.Md.Checklist"), Loc.T("S.Md.Countdowns"),
+            Loc.T("S.Md.Today"), Loc.T("S.Md.DaysLeft"), Loc.T("S.Md.Overdue"));
+        var text = Core.Notes.NoteMarkdown.Export(note, repo.GetChecklist(note.Id), repo.GetCountdowns(note.Id), DateTime.Today, labels);
+        try
+        {
+            System.IO.File.WriteAllText(dlg.FileName, text, new System.Text.UTF8Encoding(false));
+            ToastService.ShowInfo(Loc.T("S.Note.Exported"), dlg.FileName);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Core.Infrastructure.AppLogger.Warn("Note export failed", ex);
+            ToastService.ShowInfo(Loc.T("S.Note.ExportFailed"), ex.Message);
+        }
+    }
+
     public static void SetAutoCollapse(StickyNote note, bool auto)
     {
         note.AutoCollapse = auto;

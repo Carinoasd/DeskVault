@@ -17,6 +17,7 @@ public sealed class SearchService
             new ShelfSearchSource(() => host.Repository.GetAllItems()),
             new DirectorySearchSource(() => new[] { DataPaths.UserDesktop, DataPaths.PublicDesktop }.Where(p => !string.IsNullOrWhiteSpace(p))),
             new ArchivedFilesSearchSource(() => host.Repository.GetArchivedPaths()),
+            new WorkspaceSearchSource(() => host.Repository.GetWorkspaces()),
         }, host.GetUsage);
     }
 

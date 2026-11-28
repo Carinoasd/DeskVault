@@ -39,6 +39,7 @@ public sealed partial class RuleEditorViewModel : ObservableObject
         Boxes = AppHost.Current.Repository.GetBoxes().Select(b => new Option<long>(b.Id, b.Name)).ToList();
         if (rule.Action.Type == RuleActionType.AddToBox && long.TryParse(rule.Action.Target, out var id)) _boxId = id;
         else _boxId = Boxes.FirstOrDefault()?.Value ?? 0;
+        HookDraftChanges();
     }
 
     public TidyRule Rule => _rule;
@@ -144,5 +145,45 @@ public sealed partial class RuleEditorViewModel : ObservableObject
         _rule.OverrideExtensionWhitelist = OverrideWhitelist;
         Error = null;
         return true;
+    }
+
+    /// <summary>The rule exactly as it is being edited (nothing saved or validated): what the test box evaluates.</summary>
+    public TidyRule Draft() => new()
+    {
+        Name = string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim(),
+        Enabled = true,
+        Match = MatchAll ? MatchMode.All : MatchMode.Any,
+        TargetKind = TargetKind,
+        Conditions = Conditions.Where(c => !string.IsNullOrWhiteSpace(c.Value)).Select(c => new RuleCondition(c.Field, c.Value.Trim())).ToList(),
+        Action = new RuleAction
+        {
+            Type = ActionType,
+            Target = ActionType switch
+            {
+                RuleActionType.MoveTo => ActionTarget.Trim(),
+                RuleActionType.AddToBox => BoxId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _ => "",
+            },
+            RenameTo = ShowRename && !string.IsNullOrWhiteSpace(RenameTo) ? RenameTo.Trim() : null,
+        },
+        CooldownDays = Math.Max(0, (int)Math.Round(CooldownDays)),
+        StopProcessing = StopProcessing,
+        ScopeFolder = string.IsNullOrWhiteSpace(ScopeFolder) ? null : ScopeFolder.Trim(),
+        OverrideExtensionWhitelist = OverrideWhitelist,
+    };
+
+    /// <summary>Raised whenever anything of the rule changes (fields, conditions), for the live test box.</summary>
+    public event EventHandler? DraftChanged;
+
+    private void HookDraftChanges()
+    {
+        PropertyChanged += (_, _) => DraftChanged?.Invoke(this, EventArgs.Empty);
+        void Hook(ConditionRowViewModel row) => row.PropertyChanged += (_, _) => DraftChanged?.Invoke(this, EventArgs.Empty);
+        foreach (var row in Conditions) Hook(row);
+        Conditions.CollectionChanged += (_, e) =>
+        {
+            foreach (var row in e.NewItems?.OfType<ConditionRowViewModel>() ?? Enumerable.Empty<ConditionRowViewModel>()) Hook(row);
+            DraftChanged?.Invoke(this, EventArgs.Empty);
+        };
     }
 }

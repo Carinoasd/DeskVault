@@ -22,6 +22,25 @@ public static class ItemOrdering
         return result;
     }
 
+    /// <summary>
+    /// Multi-select drag: moves a whole selection to <paramref name="gap"/>. The moved ids keep the order they have in
+    /// <paramref name="current"/> (whatever order they were clicked in); ids from elsewhere follow in the given order.
+    /// </summary>
+    public static List<long> MoveBlock(IReadOnlyList<long> current, IReadOnlyList<long> moving, int gap) =>
+        Move(current, InCurrentOrder(current, moving), gap);
+
+    /// <summary><paramref name="moving"/> sorted by position in <paramref name="current"/>; unknown ids last, in their given order.</summary>
+    public static List<long> InCurrentOrder(IReadOnlyList<long> current, IReadOnlyList<long> moving)
+    {
+        var index = new Dictionary<long, int>();
+        for (var i = 0; i < current.Count; i++) index.TryAdd(current[i], i);
+        return moving.Distinct()
+            .Select((id, i) => (id, key: index.TryGetValue(id, out var at) ? at : current.Count + i))
+            .OrderBy(x => x.key)
+            .Select(x => x.id)
+            .ToList();
+    }
+
     /// <summary>Index an item ends up at after <see cref="Move"/> with a single id (for optimistic UI updates).</summary>
     public static int TargetIndex(int currentIndex, int gap, int count)
     {

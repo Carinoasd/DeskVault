@@ -49,6 +49,20 @@ public sealed class MenuBuilder
     public MenuBuilder Check(string key, bool isChecked, Action action, bool enabled = true) =>
         Item(key, null, action, enabled, isChecked);
 
+    /// <summary>An item with a colour dot as its icon (colour tags).</summary>
+    public MenuBuilder ColorItem(string key, Brush? color, Action action, bool isChecked)
+    {
+        var mi = new MenuItem { Header = Loc.T(key), IsChecked = isChecked };
+        if (color != null)
+            mi.Icon = new System.Windows.Shapes.Ellipse
+            {
+                Width = 12, Height = 12, Fill = color, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            };
+        mi.Click += (_, _) => action();
+        _target.Items.Add(mi);
+        return this;
+    }
+
     /// <summary>One line of small, non-interactive text under the previous item.</summary>
     public MenuBuilder Note(string key)
     {

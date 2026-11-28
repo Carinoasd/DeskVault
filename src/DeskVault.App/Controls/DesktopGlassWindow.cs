@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using DeskVault.Core.Layout;
 using DeskVault.Core.Models;
@@ -38,6 +40,7 @@ public abstract class DesktopGlassWindow : Window
     private PixelRect _startBounds;
     private readonly DispatcherTimer _enterTimer;
     private readonly DispatcherTimer _leaveTimer;
+    private bool _aboveDesktop;
 
     protected DesktopGlassWindow()
     {
@@ -63,6 +66,33 @@ public abstract class DesktopGlassWindow : Window
             _leaveTimer.Stop();
             if (_hoverExpanded && !IsMouseOver && !_dragHover && !_dragging && _resizeEdges == ResizeEdges.None && !IsBusy) CollapseAfterHover();
         };
+        // Hidden (Alt+H, double click on the wallpaper): the next show starts on the desktop layer again.
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is false) _aboveDesktop = false;
+        };
+    }
+
+    /// <summary>True while "show desktop" is active and this window sits right above the desktop.</summary>
+    public bool IsAboveDesktop => _aboveDesktop;
+
+    /// <summary>
+    /// "Show desktop" (Win+D) brought the desktop in front of this window: show it again right above the desktop,
+    /// without activating it, until another program comes forward.
+    /// </summary>
+    public void ShowAboveDesktop()
+    {
+        if (_hwnd == IntPtr.Zero || !IsVisible) return;
+        _aboveDesktop = true;
+        DesktopLayerHelper.ShowAboveDesktop(_hwnd);
+    }
+
+    /// <summary>Another program came forward: back to the bottom of the z-order.</summary>
+    public void ReturnToDesktopLayer()
+    {
+        if (!_aboveDesktop) return;
+        _aboveDesktop = false;
+        if (_hwnd != IntPtr.Zero) DesktopLayerHelper.SendToBottom(_hwnd);
     }
 
     public IntPtr Handle => _hwnd;
@@ -91,6 +121,7 @@ public abstract class DesktopGlassWindow : Window
 
     public void Initialize(PixelRect bounds, bool collapsed)
     {
+        FinishRoll();
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
         _expandedBounds = bounds;
         _collapsed = collapsed;
@@ -108,7 +139,8 @@ public abstract class DesktopGlassWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        DesktopLayerHelper.HandleMessage(msg, lParam);
+        // While "show desktop" is active the window stays above the desktop instead of being forced to the bottom.
+        if (!_aboveDesktop) DesktopLayerHelper.HandleMessage(msg, lParam);
         return IntPtr.Zero;
     }
 
@@ -131,12 +163,13 @@ public abstract class DesktopGlassWindow : Window
     {
         if (_hwnd == IntPtr.Zero) return;
         DesktopLayerHelper.SetWindowBounds(_hwnd, VisibleBounds());
-        DesktopLayerHelper.SendToBottom(_hwnd);
+        if (!_aboveDesktop) DesktopLayerHelper.SendToBottom(_hwnd);
     }
 
     /// <summary>Moves/resizes from outside (layout styles, snapshots, monitor changes).</summary>
     public void SetBounds(PixelRect expanded, bool collapsed, bool persist)
     {
+        FinishRoll();
         _expandedBounds = expanded;
         _hoverExpanded = false;
         if (_collapsed != collapsed)
@@ -154,25 +187,92 @@ public abstract class DesktopGlassWindow : Window
 
     public void SetCollapsed(bool collapsed)
     {
+        var contentWasShown = !_collapsed || _hoverExpanded;
         _hoverExpanded = false;
         _collapsed = collapsed;
-        OnCollapsedVisualChanged(collapsed);
-        ApplyBounds();
         OnGeometryCommitted(_expandedBounds, _collapsed);
+        void Apply()
+        {
+            OnCollapsedVisualChanged(collapsed);
+            ApplyBounds();
+        }
+        // Rolling up a box that is only open while hovered, or opening one that is: nothing visible changes.
+        if (contentWasShown == !collapsed) Apply();
+        else AnimateRoll(collapsed, Apply);
     }
 
     private void ExpandTemporarily()
     {
         _hoverExpanded = true;
-        OnCollapsedVisualChanged(false);
-        ApplyBounds();
+        AnimateRoll(false, () =>
+        {
+            OnCollapsedVisualChanged(false);
+            ApplyBounds();
+        });
     }
 
     private void CollapseAfterHover()
     {
         _hoverExpanded = false;
-        OnCollapsedVisualChanged(true);
-        ApplyBounds();
+        AnimateRoll(true, () =>
+        {
+            OnCollapsedVisualChanged(true);
+            ApplyBounds();
+        });
+    }
+
+    // ------------------------------------------------------------- roll-up animation
+
+    private const int RollMilliseconds = 160;
+    private Action? _rollFinish;
+    private int _rollToken;
+
+    /// <summary>Applies the end state of a roll that is still animating.</summary>
+    private void FinishRoll()
+    {
+        var finish = _rollFinish;
+        _rollFinish = null;
+        finish?.Invoke();
+    }
+
+    /// <summary>
+    /// Rolls the window up to its title bar or down again with a short eased clip, never resizing the window on every
+    /// frame: rolling up shrinks the visible part and then the window; rolling down grows the window and then reveals
+    /// the content. Applied at once when the window is hidden or Windows' "animate controls and elements inside
+    /// windows" setting is off.
+    /// </summary>
+    private void AnimateRoll(bool collapse, Action applyState)
+    {
+        FinishRoll();
+        var root = Content as FrameworkElement;
+        if (root == null || !IsVisible || _hwnd == IntPtr.Zero || !SystemParameters.ClientAreaAnimation || root.ActualWidth <= 0)
+        {
+            applyState();
+            return;
+        }
+        var fullDip = Math.Max(CollapsedHeightDip, _expandedBounds.Height / ScaleAt(_expandedBounds));
+        var closed = new Rect(0, 0, root.ActualWidth, CollapsedHeightDip);
+        var open = new Rect(0, 0, root.ActualWidth, fullDip);
+        var radius = TryFindResource("Glass.CornerRadius") is CornerRadius r ? r.TopLeft : 8;
+        var clip = new RectangleGeometry(collapse ? open : closed, radius, radius);
+        root.Clip = clip;
+        if (!collapse) applyState();
+        var token = ++_rollToken;
+        _rollFinish = () =>
+        {
+            clip.BeginAnimation(RectangleGeometry.RectProperty, null);
+            root.Clip = null;
+            if (collapse) applyState();
+        };
+        var animation = new RectAnimation(collapse ? open : closed, collapse ? closed : open, TimeSpan.FromMilliseconds(RollMilliseconds))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        animation.Completed += (_, _) =>
+        {
+            if (token == _rollToken) FinishRoll();
+        };
+        clip.BeginAnimation(RectangleGeometry.RectProperty, animation);
     }
 
     protected override void OnMouseEnter(MouseEventArgs e)
@@ -233,14 +333,58 @@ public abstract class DesktopGlassWindow : Window
 
     // ------------------------------------------------------------- drag & resize
 
+    // Measured once when a move or resize starts: the other windows (magnet edges), the monitors (work areas) and
+    // the DPI scale. Mouse moves then only read the cursor and do arithmetic, with no monitor or window queries.
+    private PixelRect[] _gestureOthers = Array.Empty<PixelRect>();
+    private IReadOnlyList<MonitorDescriptor> _gestureMonitors = Array.Empty<MonitorDescriptor>();
+    private double _gestureScale = 1;
+    private MoveGesture? _move;
+    private ResizeGesture? _resize;
+
+    /// <summary>Smallest size a box or note can be resized to (DIP).</summary>
+    private const double MinResizeWidth = 180, MinResizeHeight = 120;
+
+    private void BeginGesture()
+    {
+        _startCursor = DesktopLayerHelper.GetCursorPosition();
+        _gestureOthers = OtherBounds?.Invoke().ToArray() ?? Array.Empty<PixelRect>();
+        _gestureMonitors = DesktopLayerHelper.GetMonitors();
+        _gestureScale = ScaleAt(_startBounds);
+        _move = _dragging ? new MoveGesture(_startBounds, _startCursor, _gestureOthers, GestureWorkArea, _gestureScale) : null;
+        _resize = _resizeEdges == ResizeEdges.None
+            ? null
+            : new ResizeGesture(_startBounds, _startCursor, _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
+                _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom), _gestureOthers, GestureWorkArea,
+                _gestureScale, MinResizeWidth, MinResizeHeight);
+    }
+
+    /// <summary>Work area of the monitor under the point, from the monitors measured when the gesture started.</summary>
+    private PixelRect GestureWorkArea(int x, int y)
+    {
+        MonitorDescriptor? nearest = null;
+        var best = double.MaxValue;
+        foreach (var m in _gestureMonitors)
+        {
+            var b = m.Bounds;
+            var dx = x < b.Left ? b.Left - x : x >= b.Right ? x - b.Right + 1 : 0;
+            var dy = y < b.Top ? b.Top - y : y >= b.Bottom ? y - b.Bottom + 1 : 0;
+            var distance = dx * dx + dy * dy;
+            if (distance >= best) continue;
+            best = distance;
+            nearest = m;
+            if (distance == 0) break;
+        }
+        return nearest?.WorkArea ?? WorkAreaAt(x, y);
+    }
+
     /// <summary>Starts moving the window (call from the title bar's MouseLeftButtonDown).</summary>
     public void BeginMove(MouseButtonEventArgs e)
     {
         if (IsLayoutLocked || e.ClickCount > 1) return;
         _dragging = true;
         _resizeEdges = ResizeEdges.None;
-        _startCursor = DesktopLayerHelper.GetCursorPosition();
         _startBounds = VisibleBounds();
+        BeginGesture();
         CaptureMouse();
         e.Handled = true;
     }
@@ -250,8 +394,8 @@ public abstract class DesktopGlassWindow : Window
         if (IsLayoutLocked || (_collapsed && !_hoverExpanded)) return;
         _resizeEdges = edges;
         _dragging = false;
-        _startCursor = DesktopLayerHelper.GetCursorPosition();
         _startBounds = _expandedBounds;
+        BeginGesture();
         CaptureMouse();
         e.Handled = true;
     }
@@ -261,41 +405,57 @@ public abstract class DesktopGlassWindow : Window
         base.OnMouseMove(e);
         if (!IsMouseCaptured || (!_dragging && _resizeEdges == ResizeEdges.None)) return;
         var (cx, cy) = DesktopLayerHelper.GetCursorPosition();
-        var dx = cx - _startCursor.X;
-        var dy = cy - _startCursor.Y;
-        var others = OtherBounds?.Invoke() ?? Array.Empty<PixelRect>();
-        var work = WorkAreaAt(cx, cy);
-        var scale = ScaleAt(_startBounds);
         if (_dragging)
         {
-            var proposed = _startBounds with { X = _startBounds.X + dx, Y = _startBounds.Y + dy };
-            var snapped = SnapCalculator.SnapMove(proposed, others, work, GridSnap, scale);
-            _expandedBounds = _expandedBounds with { X = snapped.X, Y = snapped.Y };
-            DesktopLayerHelper.SetWindowBounds(_hwnd, VisibleBounds());
+            // Pixel for pixel with the pointer (only the magnet holds it; the grid applies on release). Only the
+            // position changes: no size, no z-order, no DPI or monitor query, and only when it really moved.
+            if (_move?.MoveTo((cx, cy)) is not { } p) return;
+            _expandedBounds = _expandedBounds with { X = p.X, Y = p.Y };
+            DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);
+            return;
         }
-        else
-        {
-            var l = _startBounds.Left;
-            var t = _startBounds.Top;
-            var r = _startBounds.Right;
-            var b = _startBounds.Bottom;
-            if (_resizeEdges.HasFlag(ResizeEdges.Left)) l += dx;
-            if (_resizeEdges.HasFlag(ResizeEdges.Right)) r += dx;
-            if (_resizeEdges.HasFlag(ResizeEdges.Top)) t += dy;
-            if (_resizeEdges.HasFlag(ResizeEdges.Bottom)) b += dy;
-            var snapped = SnapCalculator.SnapEdges(new PixelRect(l, t, r - l, b - t),
-                _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
-                _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom),
-                others, work, GridSnap, scale, minWidth: 180, minHeight: 120);
-            _expandedBounds = snapped;
-            DesktopLayerHelper.SetWindowBounds(_hwnd, snapped);
-        }
+        // Resizing: the moving edges follow the pointer pixel for pixel (magnet and minimum size only; the grid
+        // applies on release), and the window is resized only when its bounds really change.
+        if (_resize?.ResizeTo((cx, cy)) is not { } bounds) return;
+        _expandedBounds = bounds;
+        DesktopLayerHelper.SetWindowBounds(_hwnd, bounds);
+    }
+
+    /// <summary>
+    /// The move ends: the window settles on the 8 px grid when grid snapping is on (the magnet still wins near an
+    /// edge or a neighbour). Nothing happens after a plain click.
+    /// </summary>
+    private void SettleMove()
+    {
+        var move = _move;
+        _move = null;
+        if (move?.Release(GridSnap) is not { } p) return;
+        _expandedBounds = _expandedBounds with { X = p.X, Y = p.Y };
+        DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);
+    }
+
+    /// <summary>The resize ends: the moved edges settle on the 8 px grid the same way (the magnet still wins).</summary>
+    private void SettleResize()
+    {
+        var resize = _resize;
+        _resize = null;
+        if (resize?.Release(GridSnap) is not { } bounds) return;
+        _expandedBounds = bounds;
+        DesktopLayerHelper.SetWindowBounds(_hwnd, bounds);
+    }
+
+    /// <summary>Settles whichever gesture is running (on release, or when the mouse capture is lost).</summary>
+    private void SettleGesture()
+    {
+        if (_dragging) SettleMove();
+        else if (_resizeEdges != ResizeEdges.None) SettleResize();
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
         if (!_dragging && _resizeEdges == ResizeEdges.None) return;
+        SettleGesture();
         _dragging = false;
         _resizeEdges = ResizeEdges.None;
         ReleaseMouseCapture();
@@ -303,7 +463,7 @@ public abstract class DesktopGlassWindow : Window
         var actual = DesktopLayerHelper.GetWindowBounds(_hwnd);
         _expandedBounds = _expandedBounds with { X = actual.X, Y = actual.Y, Width = actual.Width };
         if (!_collapsed || _hoverExpanded) _expandedBounds = _expandedBounds with { Height = actual.Height };
-        DesktopLayerHelper.SendToBottom(_hwnd);
+        if (!_aboveDesktop) DesktopLayerHelper.SendToBottom(_hwnd);
         OnGeometryCommitted(_expandedBounds, _collapsed);
     }
 
@@ -312,6 +472,7 @@ public abstract class DesktopGlassWindow : Window
         base.OnLostMouseCapture(e);
         if (_dragging || _resizeEdges != ResizeEdges.None)
         {
+            SettleGesture();
             _dragging = false;
             _resizeEdges = ResizeEdges.None;
             OnGeometryCommitted(_expandedBounds, _collapsed);

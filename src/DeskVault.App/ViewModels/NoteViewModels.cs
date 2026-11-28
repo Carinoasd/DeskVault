@@ -105,6 +105,25 @@ public sealed partial class StickyNoteViewModel : ObservableObject
     [ObservableProperty] private bool _isCollapsed;
     [ObservableProperty] private int _completedCount;
     [ObservableProperty] private int _attentionCount;
+    [ObservableProperty] private NoteColor _color;
+
+    public System.Windows.Media.Brush? ColorBrush => Controls.NoteColors.Brush(Color);
+
+    public bool HasColor => Color != NoteColor.None;
+
+    partial void OnColorChanged(NoteColor value)
+    {
+        OnPropertyChanged(nameof(ColorBrush));
+        OnPropertyChanged(nameof(HasColor));
+    }
+
+    /// <summary>The to-do list was re-ordered by dragging: the new order is saved.</summary>
+    public void SaveChecklistOrder()
+    {
+        var ids = Checklist.Select(c => c.Item.Id).ToList();
+        for (var i = 0; i < Checklist.Count; i++) Checklist[i].Item.SortOrder = i + 1;
+        AppHost.Current.Repository.ReorderChecklist(ids);
+    }
 
     public bool IsMemo => Section == NoteSection.Memo;
     public bool IsTodo => Section == NoteSection.Todo;
@@ -119,6 +138,7 @@ public sealed partial class StickyNoteViewModel : ObservableObject
         Title = note.Title;
         BodyText = note.BodyText;
         Section = note.ActiveSection;
+        Color = note.Color;
         ReloadChecklist();
         ReloadCountdowns();
         _loading = false;
@@ -157,10 +177,15 @@ public sealed partial class StickyNoteViewModel : ObservableObject
     public void Flush()
     {
         _saveTimer.Stop();
+        if (!_dirty && _dirtyChecks.Count == 0) return;
         var repo = AppHost.Current.Repository;
-        if (_dirty) repo.UpdateNote(Note);
+        // The note and every edited to-do item: one transaction.
+        repo.RunInTransaction(() =>
+        {
+            if (_dirty) repo.UpdateNote(Note);
+            foreach (var c in _dirtyChecks) repo.UpdateChecklistItem(c.Item);
+        });
         _dirty = false;
-        foreach (var c in _dirtyChecks) repo.UpdateChecklistItem(c.Item);
         _dirtyChecks.Clear();
     }
 

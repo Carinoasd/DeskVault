@@ -2,12 +2,16 @@ using Microsoft.Data.Sqlite;
 
 namespace DeskVault.Core.Storage;
 
-/// <summary>Versioned schema upgrades tracked with PRAGMA user_version.</summary>
+/// <summary>
+/// Versioned schema upgrades tracked with PRAGMA user_version. Every step only adds tables or columns with defaults,
+/// inside one transaction, so the boxes, tabs, items, notes, rules and history of an older database are kept as they are.
+/// </summary>
 public static class SchemaMigrations
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 4;
 
-    private static readonly string[] V1 =
+    /// <summary>The 1.0.x schema (exposed so tests can build a genuine 1.0.x database).</summary>
+    internal static readonly string[] V1 =
     {
         "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         @"CREATE TABLE IF NOT EXISTS boxes (
@@ -49,6 +53,47 @@ public static class SchemaMigrations
         @"CREATE TABLE IF NOT EXISTS drop_shelf (path TEXT PRIMARY KEY COLLATE NOCASE, added_at TEXT NOT NULL)",
     };
 
+    /// <summary>1.1: item kind, box view mode, tab unread badge, clipboard history and workspaces.</summary>
+    private static readonly (string Table, string Column, string Definition)[] V2Columns =
+    {
+        ("items", "kind", "INTEGER NOT NULL DEFAULT 0"),
+        ("boxes", "view_mode", "INTEGER NOT NULL DEFAULT 0"),
+        ("tabs", "unread", "INTEGER NOT NULL DEFAULT 0"),
+    };
+
+    private static readonly string[] V2Tables =
+    {
+        @"CREATE TABLE IF NOT EXISTS clipboard_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, kind INTEGER NOT NULL DEFAULT 0, text TEXT, image_file TEXT,
+            image_w INTEGER NOT NULL DEFAULT 0, image_h INTEGER NOT NULL DEFAULT 0, hash TEXT NOT NULL,
+            pinned INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, last_used_at TEXT NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS ix_clip_hash ON clipboard_history(hash)",
+        @"CREATE TABLE IF NOT EXISTS workspaces (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '#005FB8', sort_order INTEGER NOT NULL DEFAULT 0)",
+        @"CREATE TABLE IF NOT EXISTS workspace_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id INTEGER NOT NULL, kind INTEGER NOT NULL DEFAULT 0, target TEXT NOT NULL,
+            arguments TEXT, run_as_admin INTEGER NOT NULL DEFAULT 0, focus_existing INTEGER NOT NULL DEFAULT 1,
+            x REAL, y REAL, w REAL, h REAL, monitor TEXT, sort_order INTEGER NOT NULL DEFAULT 0)",
+        "CREATE INDEX IF NOT EXISTS ix_wsentries_ws ON workspace_entries(workspace_id)",
+        // Items that already were virtual references (none in 1.0.x) get their kind.
+        "UPDATE items SET kind = CASE lower(path) WHEN 'virtual://recycle-bin' THEN 1 WHEN 'virtual://this-pc' THEN 2 ELSE 0 END",
+    };
+
+    /// <summary>1.1 (later in the cycle): colour tags on shelf items.</summary>
+    private static readonly (string Table, string Column, string Definition)[] V3Columns =
+    {
+        ("items", "color", "INTEGER NOT NULL DEFAULT 0"),
+    };
+
+    /// <summary>1.1: note colour strips, per-countdown warning days, file sizes in the history (statistics).</summary>
+    private static readonly (string Table, string Column, string Definition)[] V4Columns =
+    {
+        ("notes", "color", "INTEGER NOT NULL DEFAULT 0"),
+        ("countdowns", "warn_days", "INTEGER NOT NULL DEFAULT 0"),
+        ("countdowns", "alert_days", "INTEGER NOT NULL DEFAULT 0"),
+        ("history_entries", "size", "INTEGER NOT NULL DEFAULT 0"),
+    };
+
     public static int GetVersion(SqliteConnection connection)
     {
         using var cmd = connection.CreateCommand();
@@ -61,22 +106,43 @@ public static class SchemaMigrations
         var version = GetVersion(connection);
         if (version >= CurrentVersion) return;
         using var tx = connection.BeginTransaction();
-        if (version < 1)
+        void Run(string sql)
         {
-            foreach (var sql in V1)
-            {
-                using var cmd = connection.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = sql;
-                cmd.ExecuteNonQuery();
-            }
-        }
-        using (var cmd = connection.CreateCommand())
-        {
+            using var cmd = connection.CreateCommand();
             cmd.Transaction = tx;
-            cmd.CommandText = $"PRAGMA user_version = {CurrentVersion}";
+            cmd.CommandText = sql;
             cmd.ExecuteNonQuery();
         }
+        if (version < 1)
+            foreach (var sql in V1) Run(sql);
+        if (version < 2)
+        {
+            foreach (var (table, column, definition) in V2Columns)
+                if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+            foreach (var sql in V2Tables) Run(sql);
+        }
+        if (version < 3)
+        {
+            foreach (var (table, column, definition) in V3Columns)
+                if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        }
+        if (version < 4)
+        {
+            foreach (var (table, column, definition) in V4Columns)
+                if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        }
+        Run($"PRAGMA user_version = {CurrentVersion}");
         tx.Commit();
+    }
+
+    private static bool HasColumn(SqliteConnection connection, SqliteTransaction tx, string table, string column)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"PRAGMA table_info({table})";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            if (string.Equals(r.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 }

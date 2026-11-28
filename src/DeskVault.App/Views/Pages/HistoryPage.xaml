@@ -4,81 +4,80 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:ctl="clr-namespace:DeskVault.App.Controls"
       xmlns:d="clr-namespace:DeskVault.App.ViewModels.Dashboard">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32,20,32,32">
-            <ctl:PageHeader Title="{DynamicResource S.Nav.History}" Subtitle="{DynamicResource S.Hist.Question}">
-                <ctl:PageHeader.ExtraContent>
-                    <StackPanel Orientation="Horizontal">
-                        <ui:Button Content="{DynamicResource S.Common.Refresh}" Command="{Binding RefreshCommand}" Margin="0,0,8,0">
-                            <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowClockwise24" /></ui:Button.Icon>
-                        </ui:Button>
-                        <ui:Button Content="{DynamicResource S.Hist.Clear}" Command="{Binding ClearHistoryCommand}" />
-                    </StackPanel>
-                </ctl:PageHeader.ExtraContent>
-            </ctl:PageHeader>
+    <StackPanel Margin="32,20,32,32">
+        <ctl:PageHeader Title="{DynamicResource S.Nav.History}" Subtitle="{DynamicResource S.Hist.Question}">
+            <ctl:PageHeader.ExtraContent>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Content="{DynamicResource S.Common.Refresh}" Command="{Binding RefreshCommand}" Margin="0,0,8,0">
+                        <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowClockwise24" /></ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Content="{DynamicResource S.Hist.Clear}" Command="{Binding ClearHistoryCommand}" />
+                </StackPanel>
+            </ctl:PageHeader.ExtraContent>
+        </ctl:PageHeader>
+        <ctl:CleanupStatsCards Margin="0,0,0,12" />
 
-            <TextBlock Text="{DynamicResource S.Hist.Empty}" Style="{StaticResource DV.Caption}" FontSize="14" Margin="0,8"
-                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+        <TextBlock Text="{DynamicResource S.Hist.Empty}" Style="{StaticResource DV.Caption}" FontSize="14" Margin="0,8"
+                   Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
 
-            <ItemsControl ItemsSource="{Binding Batches}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type d:HistoryBatchRow}">
-                        <ui:CardExpander Margin="0,0,0,8" ContentPadding="20,6">
-                            <ui:CardExpander.Icon>
-                                <ui:SymbolIcon x:Name="BatchIcon" Symbol="History24" />
-                            </ui:CardExpander.Icon>
-                            <ui:CardExpander.Header>
-                                <DockPanel>
-                                    <ui:Button DockPanel.Dock="Right" Content="{DynamicResource S.Toast.Undo}" Margin="12,0,8,0" IsEnabled="{Binding CanUndo}"
-                                               Command="{Binding DataContext.UndoBatchCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                    <Border DockPanel.Dock="Right" Style="{StaticResource DV.Tag}" Visibility="{Binding IsUndone, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="{DynamicResource S.Hist.Undone}" FontSize="11" Foreground="{DynamicResource DV.Accent}" />
+        <ItemsControl ItemsSource="{Binding Batches}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type d:HistoryBatchRow}">
+                    <ui:CardExpander Margin="0,0,0,8" ContentPadding="20,6">
+                        <ui:CardExpander.Icon>
+                            <ui:SymbolIcon x:Name="BatchIcon" Symbol="History24" />
+                        </ui:CardExpander.Icon>
+                        <ui:CardExpander.Header>
+                            <DockPanel>
+                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource S.Toast.Undo}" Margin="12,0,8,0" IsEnabled="{Binding CanUndo}"
+                                           Command="{Binding DataContext.UndoBatchCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                <Border DockPanel.Dock="Right" Style="{StaticResource DV.Tag}" Visibility="{Binding IsUndone, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{DynamicResource S.Hist.Undone}" FontSize="11" Foreground="{DynamicResource DV.Accent}" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Style="{StaticResource DV.Caption}">
+                                        <Run Text="{Binding When, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding SourceText, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Summary, Mode=OneWay}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                        </ui:CardExpander.Header>
+                        <ItemsControl ItemsSource="{Binding Entries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type d:HistoryEntryRow}">
+                                    <Border Style="{StaticResource DV.Row}">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource DV.IconButton}" Content="&#xE838;" ToolTip="{DynamicResource S.Item.Reveal}"
+                                                        Command="{Binding DataContext.RevealCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                                <Button Style="{StaticResource DV.IconButton}" Content="&#xE7A7;" ToolTip="{DynamicResource S.Hist.UndoOne}" IsEnabled="{Binding CanUndo}"
+                                                        Command="{Binding DataContext.UndoEntryCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                            <Border DockPanel.Dock="Left" Style="{StaticResource DV.Tag}" Width="64">
+                                                <TextBlock Text="{Binding OpText}" FontSize="11" Foreground="{DynamicResource DV.Accent}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center" Margin="6,0,8,0">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding From}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                <TextBlock Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                           Visibility="{Binding HasTo, Converter={StaticResource BoolToVis}}">
+                                                    <Run Text="→ " /><Run Text="{Binding To, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock x:Name="StatusLine" Text="{Binding StatusText}" Style="{StaticResource DV.Caption}" />
+                                            </StackPanel>
+                                        </DockPanel>
                                     </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Style="{StaticResource DV.Caption}">
-                                            <Run Text="{Binding When, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding SourceText, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Summary, Mode=OneWay}" />
-                                        </TextBlock>
-                                    </StackPanel>
-                                </DockPanel>
-                            </ui:CardExpander.Header>
-                            <ItemsControl ItemsSource="{Binding Entries}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type d:HistoryEntryRow}">
-                                        <Border Style="{StaticResource DV.Row}">
-                                            <DockPanel>
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE838;" ToolTip="{DynamicResource S.Item.Reveal}"
-                                                            Command="{Binding DataContext.RevealCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE7A7;" ToolTip="{DynamicResource S.Hist.UndoOne}" IsEnabled="{Binding CanUndo}"
-                                                            Command="{Binding DataContext.UndoEntryCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                                </StackPanel>
-                                                <Border DockPanel.Dock="Left" Style="{StaticResource DV.Tag}" Width="64">
-                                                    <TextBlock Text="{Binding OpText}" FontSize="11" Foreground="{DynamicResource DV.Accent}" HorizontalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel VerticalAlignment="Center" Margin="6,0,8,0">
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding From}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                                    <TextBlock Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                                               Visibility="{Binding HasTo, Converter={StaticResource BoolToVis}}">
-                                                        <Run Text="→ " /><Run Text="{Binding To, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                    <TextBlock x:Name="StatusLine" Text="{Binding StatusText}" Style="{StaticResource DV.Caption}" />
-                                                </StackPanel>
-                                            </DockPanel>
-                                        </Border>
-                                        <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding IsProblem}" Value="True">
-                                                <Setter TargetName="StatusLine" Property="Foreground" Value="{DynamicResource DV.Warning}" />
-                                            </DataTrigger>
-                                        </DataTemplate.Triggers>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ui:CardExpander>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                            <Setter TargetName="StatusLine" Property="Foreground" Value="{DynamicResource DV.Warning}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ui:CardExpander>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
 </Page>

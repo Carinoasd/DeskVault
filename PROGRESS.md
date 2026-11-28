@@ -202,3 +202,355 @@
 - `App.xaml.cs`：`ExitApplication` 改走 `ExitGuard`；`OnExit` 的內容抽成可重入一次的 `CleanUp()`；退出期間 Dispatcher 回報的例外交給 `ExitGuard.ShutdownFailed`，不再被吞掉而讓程式停在半關閉狀態。
 - 測試：`ExitGuardTests`（正常關閉、關閉丟例外、關閉卡住、清理失敗、重複要求與退出前的錯誤回報）；`SourceAuditTests.ExitApplication_IsGuarded`。
 - 端對端重現：沙盒中讓 1.0.3 執行時把 exe 改名並在原路徑放上 1.0.2，結束時 WPF 丟出與 1.0.0 事件相同的 `FileNotFoundException: System.Diagnostics.Tracing`，保底機制完成清理並結束（結束碼 0）。
+
+---
+
+# v1.1 全面升級（分支 `feat/v1.1-power-upgrade`）
+
+> 規格來源：`claude_deskvault_v1_1_spec.md`（v1.1 規格書）。每個 Phase 都實際執行 `dotnet build`（0 警告 0 錯誤）與 `dotnet test`（全數通過）後才提交。基線：`master` 1.0.3，184 / 184 通過。
+
+## Phase A：Core 模型、SQLite v2 無損遷移與純邏輯引擎 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln` 0 警告 0 錯誤；`dotnet test` **327 / 327 通過**（新增 143 項，含 Theory 案例）。
+
+### SQLite Schema v2（`SchemaMigrations.CurrentVersion = 2`）
+
+- 只新增、不改寫：`items.kind`（系統虛擬項目）、`boxes.view_mode`（格狀／緊湊列表）、`tabs.unread`（未讀徽章），新表 `clipboard_history`、`workspaces`、`workspace_entries`。全部在單一交易內完成；已存在的欄位（中斷過的升級）會被跳過。
+- 升級前自動以 SQLite 線上備份把舊版資料庫存到 `backups\deskvault-v1-<時間>.db`（只在真的升級時做一次）。
+- 1.0.x 的設定 JSON 沒有 1.1 的鍵：反序列化時保留原值，新開關一律取預設值（自動入盒、Win+D 保持可見、雙擊桌布、剪貼簿歷史、每日檢查更新皆預設開啟）。
+
+### 新增 Core 模組
+
+- `Shelves/DesktopIntake`：新桌面項目的智慧歸類（工具／資料夾依關鍵字分類，未命中與一般檔案進「暫存收件匣」）或統一進收件匣；忽略下載中／Office 暫存／`desktop.ini`／已在任何盒子的路徑；分類分頁三語名稱都認得。`SqliteRepository.IntakeIntoShelves` 會先找任何可見虛擬盒中的同名分頁，否則在收件匣所在的盒子新增分頁，並累加徽章。
+- 本機桌面刪除同步 `MayRemoveVanished`：只限**直接位於個人桌面且在本機固定磁碟**的參照；網路路徑、外接／卸除式磁碟、子資料夾與其他位置一律維持斷鏈灰顯保護。
+- `Models.VirtualItems`：`virtual://recycle-bin`、`virtual://this-pc`，任何 `virtual://` 參照都不會被當成檔案開啟、搬移或回收。
+- `Layout/ShelfSelection`（Ctrl 切換、Shift 範圍、Ctrl+Shift 追加、Ctrl+A、Esc，錨點行為與檔案總管一致）與 `ItemOrdering.MoveBlock`（整批拖曳保持顯示順序，不受點選順序影響）；`PlaceItems` 跨分頁整批移動時也保持來源順序。
+- `Workspaces/WorkspaceSafety`：網址只接受含主機、無帳密的 `http(s)`；路徑必須是完整本機或 UNC 路徑（拒絕 `shell:`、`ms-settings:`、`\?\`、`\.\`、ADS）；批次檔／捷徑的參數拒絕 `% ! ^ " & | < > ( )` 與換行；視窗歸位優先回原螢幕，螢幕不在時以 `ScreenClamp` 拉回可見範圍。
+- `Backup/FullBackup`：`.deskvault`（標準 ZIP）＝ SQLite 線上備份＋釘選剪貼簿圖片＋`manifest.json`（格式版本、建立時間、DeskVault 版本、Schema 版本、每個檔案的 SHA-256 與大小）。還原前完整驗證：只允許 `manifest.json`／`deskvault.db`／`clip_cache/<安全名稱>.png`，拒絕 `..`、反斜線、磁碟代號、根路徑、子資料夾（Zip-Slip），所有項目都必須宣告且存在，大小上限、逐檔 SHA-256、格式與 Schema 版本相容、SQLite `integrity_check`，任何一步失敗都不留下暫存檔。`SqliteRepository.RestoreFrom` 以線上備份覆寫後再升級到目前 Schema。
+- `Updates/*`：`SemVersion`（含預發行版排序）、GitHub 最新 Release 解析、下載網址白名單（僅 `github.com/Carinoasd/DeskVault/releases/download/` 與 `objects.githubusercontent.com`／`release-assets.githubusercontent.com`，必須 https、預設埠、無帳密，**每一次重新導向都重新檢查**）、預期 SHA-256（資產 `digest`、`SHA256SUMS.txt`、Release 說明三個來源必須一致；沒有或互相矛盾就不自動安裝）、64 位元 PE 檢查（`MZ`、`PE\0\0`、AMD64、1 MB～400 MB）、每日最多檢查一次、純 ASCII 的更新腳本（所有路徑都經環境變數傳入，中文使用者資料夾也安全；重新驗證雜湊、備份舊 exe、逐位元比對、失敗即回滾並重新啟動舊版）。
+- `Clipboard/ClipboardPolicy`：`ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore` 一律跳過；`CanIncludeInClipboardHistory`／`CanUploadToCloudClipboard` 為 0 或讀不到時也跳過；空白與超大文字不記錄；拼音首字母搜尋。儲存層合併重複、只修剪未釘選項目並回報要刪除的圖片檔。
+- `Infrastructure/ExitResources`：Hook、剪貼簿監聽器與計時器的統一登記處，正常退出與 `ExitGuard` 保底（含看門狗執行緒）都會逐一釋放，每個資源只釋放一次、單一失敗不影響其他。
+
+### 新增測試
+
+`MigrationTests`（真實 1.0.x 資料庫逐表逐欄比對、升級前備份只做一次、欄位已存在、新欄位往返、全新資料庫）、`BackupTests`（備份→還原、v1 備份還原後升級、9 種 Zip-Slip／非法名稱、未宣告項目、雜湊／大小竄改、格式與 Schema 版本、非 DeskVault 資料庫、非 ZIP）、`UpdateTests`（SemVer、白名單 15 例、雜湊來源與衝突、PE 檢查、每日一次、假 GitHub 伺服器的重新導向／錯誤雜湊／非 exe）、`IntakeTests`、`SelectionTests`、`WorkspaceTests`、`ClipboardTests`、`ExitResourcesTests`（含 UI 執行緒與看門狗執行緒同時釋放的競態）。
+
+## Phase B：Win32 層（`Win+D` 喚回、桌布雙擊、系統虛擬項目、剪貼簿監聽、視窗枚舉）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **335 / 335 通過**（新增 8 項）。
+
+### 新增檔案（`src/DeskVault.Win32/`）
+
+- `DesktopForegroundWatcher`：`SetWinEventHook(EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)`，程序外 Hook、不載入任何 DLL 到其他程序，回呼在 UI 執行緒；分辨前景是桌面（`Progman`／`WorkerW`）或其他程式。
+- `DesktopLayerHelper.IsBelow`／`ShowAboveDesktop`：只有在「桌面視窗位於收納盒之上」（顯示桌面模式）時，才以 `ShowWindow(SW_SHOWNOACTIVATE)` 與 `SetWindowPos(HWND_TOP, SWP_NOACTIVATE)` 把盒子放到桌面正上方（一般層、非最上層），一般點一下桌面不會觸發；之後任何程式被啟用都會照常蓋過它。規格寫的 `HWND_BOTTOM` 在顯示桌面模式下仍會留在被拉到前面的桌面底下，所以改成「回到桌面正上方、切回其他程式時立刻送回最底層」。
+- `DesktopDoubleClickDetector`：`WH_MOUSE_LL` 掛在**獨立背景執行緒**（自有訊息迴圈，UI 忙碌也不會拖慢系統滑鼠）；回呼只用 `DoubleClickTracker`（Core）比對 `GetDoubleClickTime()` 與 4 px 位移，再交給 UI 執行緒判斷。
+- `DesktopHitTest`：只用視窗類別判斷是否點在桌面本身（命中 `SysListView32`／`SHELLDLL_DefView`／`Progman`／`WorkerW`，且最上層視窗必須是 `Progman`／`WorkerW`，程式內的清單檢視不算），不對 Explorer 發送任何訊息、不讀寫其他程序記憶體。
+- `VirtualShellItems`：資源回收筒空／滿與「此電腦」的實際圖示（先讀使用者自訂的桌面圖示，再讀類別預設，最後用系統庫存圖示）、`SHQueryRecycleBin`、`explorer.exe shell:RecycleBinFolder`／`shell:MyComputerFolder`、`SHEmptyRecycleBin`（只在 DeskVault 自己的確認框之後呼叫）。
+- `ClipboardMonitor`：`AddClipboardFormatListener` 掛在既有的 `MessageWindow`（零輪詢）；讀取時以原生 API 先列出格式名稱並套用 `ClipboardPolicy`，私密內容在讀取任何資料前就跳過；純文字寫回剪貼簿。
+- `WindowEnumerator`：列出一般可見應用程式視窗（排除隱藏／Cloaked／有擁有者／工具視窗／殼層類別／DeskVault 自身／無法識別執行檔者），取得執行檔、位置、螢幕；還原並以 `SetWindowPos` 歸位。`ShortcutResolver`：唯讀讀取 `.lnk` 目標。
+- `ShellIconExtractor.FromIcon`、`GetTypeName`（快速預覽用的類型名稱）。
+
+### 退出保底
+
+- 三種 Hook／監聽器都在建構時登記進 `ExitResources.Shared`，`Dispose` 與保底路徑共用同一個只會執行一次的釋放動作。
+- `App.CleanUp()`（正常退出、以及 WPF 關閉失敗時的完整清理）與 `ExitGuard` 看門狗的緊急清理都呼叫 `ExitResources.Shared.ReleaseAll()`。
+
+### 新增測試
+
+- `ExitResourcesTests`：關閉流程丟例外時完整清理會解除全部 Hook；關閉卡住時由看門狗執行緒解除。
+- `DoubleClickTrackerTests`：時間／距離門檻、中斷、計時器溢位。
+- `SourceAuditTests`：每個安裝 Hook／監聽器的檔案都有對應解除並登記 `ExitResources`，`CleanUp` 與看門狗路徑都會釋放；全專案禁止 `CreateRemoteThread`／`WriteProcessMemory`／`VirtualAllocEx`／`LVM_*` 等注入式 API，`SetWindowsHookEx` 只允許低階 Hook，`SetWinEventHook` 必須是程序外並略過自身；剪貼簿讀取器必須先做隱私判斷才讀取內容。
+
+## Phase C：`ShelfBoxWindow` 全面升級（自動入盒、系統圖示、多選、緊湊列表、盒內過濾）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **336 / 336 通過**（新增 `RecycleDropGuard` 測試）。沙盒煙霧測試（`tools/smoke.ps1 -Fresh -ExtraArgs --demo`）結束碼 0，日誌記錄「Desktop intake: 3 new item(s)」，截圖確認：未讀徽章（「遠端 & 網管 1」「暫存收件匣 2」）、資源回收筒與此電腦的系統圖示、多選藍框與拖曳殘影數量角標「3」、緊湊列表、拼音首字母篩選（`bj` → 報價單.pdf）、主控台新設定卡片。
+
+### 桌面自動入盒與未讀徽章
+
+- `Services/DesktopIntakeService`：監看個人桌面與公用桌面頂層（1.5 秒防抖）。新檔案／捷徑依「智慧歸類」或「統一進入收件匣」加入收納盒（`SqliteRepository.IntakeIntoShelves`）；桌面上改名的項目以 `Relink` 保留原位；個人本機桌面的檔案被刪除時移除參照（外接、網路、子資料夾與其他路徑維持斷鏈灰顯）。不在啟動時大量掃描，只處理新事件。
+- 分頁標籤顯示未讀計數；只有一個分頁時改顯示在盒子標題旁。切換到該分頁、點該分頁標籤或點擊其中項目即歸零。
+
+### 系統虛擬項目
+
+- 收納盒「…」選單與主控台可一鍵加入／移除「資源回收筒」「此電腦」，顯示系統實際圖示；回收筒每 4 秒在背景執行緒查詢一次（只在畫面上有回收筒時），空／滿變化才換圖示。
+- 回收筒右鍵：開啟、清空（**一律先跳 DeskVault 自己的危險確認框**，顯示項目數與大小，確認後才 `SHEmptyRecycleBin`）。
+- 拖檔到回收筒圖示中央：外部檔案或資料夾映射項目直接送進系統資源回收桶（附一鍵撤銷通知）；盒內參照會先確認「原始檔案也會移到回收桶」，成功後一併移除參照。磁碟根目錄、桌面、使用者資料夾、系統資料夾、歸檔根目錄、資料夾映射根目錄以及它們的上層一律拒絕（`Core/Shelves/RecycleDropGuard`）。
+- 虛擬項目不會被拖出成檔案、不會被灰顯為離線、在極速搜尋中也能直接開啟。
+
+### 多選與整批拖曳
+
+- `Ctrl`＋點擊切換、`Shift`＋點擊範圍、`Ctrl+Shift` 追加範圍、`Ctrl+A` 全選目前顯示的項目、`Esc` 清除；藍色選取底框。點空白處清除選取，一般點擊仍是開啟。
+- 拖曳已選取的項目會整批拖曳：同分頁排序（`ItemOrdering.MoveBlock`，畫面立即更新）、移到其他分頁或盒子（按住 Ctrl 為複製）、拖出到檔案總管／聊天視窗／暫存架（標準檔案清單，參照仍只允許複製／連結）、拖到資料夾或回收筒。`DragGhostWindow` 右上角顯示數量角標。
+- 多選右鍵批次選單：移至分頁、釘選豁免（全部切換）、複製路徑、從盒子移除（只移除參照，不刪原檔）；資料夾映射盒改為「移至資源回收桶」（沿用既有確認框）。
+
+### 緊湊列表與盒內即時過濾
+
+- 每個盒子可切換「格狀圖示／緊湊列表」（20 px 圖示＋單行檔名，依盒子寬度平均分欄），`boxes.view_mode` 持久化，切換後自動重算貼合高度；收納盒「…」選單與主控台盒子清單皆可切換。
+- 收納盒有焦點時直接打字、`Ctrl+F` 或標題列放大鏡按鈕會平滑展開篩選列，以 `SearchMatcher`（子字串、拼音首字母、全拼；排除寬鬆模糊比對）即時過濾目前分頁；`Enter` 開啟第一個結果，`Esc` 或 × 關閉並恢復全部顯示。篩選中拖入的項目一律加在分頁最後，不會插錯位置。
+
+### `Win+D` 與雙擊桌布
+
+- `Services/DesktopBehaviorService`：兩個開關各自掛載／卸載 Hook（關閉設定立即解除）。`Win+D` 時只把被桌面蓋住的盒子與便箋帶回桌面正上方，切回任何程式立刻送回最底層（`DesktopGlassWindow.ShowAboveDesktop`／`ReturnToDesktopLayer`）。雙擊桌布：只有點在桌面本身才處理；桌面圖示可見時，以 UI Automation（唯讀的協助工具 API）確認不是點在圖示上，才切換隱藏／顯示全部盒子與便箋。
+- 主控台「桌面收納盒」頁新增「自動入盒與桌面行為」：自動入盒（含歸類策略）、本機桌面刪除同步、`Win + D` 保持可見、雙擊桌面隱藏／顯示、系統項目勾選（皆預設開啟，依介面守則只有標題與開關）。
+
+## Phase D：空白鍵快速預覽（`QuickPreviewWindow`）＋ 暫存架剪貼簿分頁 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **342 / 342 通過**（新增 `PreviewTests` 6 項）。沙盒煙霧測試結束碼 0，截圖確認：文字（`nginx.conf`，UTF-8、345 B）、圖片（1600 × 900 像素，限縮解碼）、其他檔案（PDF 類型、位置、大小、修改時間、計算 SHA-256）三種預覽，以及剪貼簿歷史分頁（釘選片段置頂、圖片縮圖、搜尋 `ssh`）。
+
+### 快速預覽
+
+- `Core/Preview/PreviewClassifier`：依副檔名分類（圖片 `.png/.jpg/.jpeg/.webp/.gif/.bmp/.ico`；文字與程式碼 `.txt/.md/.json/.xml/.yaml/.yml/.ini/.cfg/.conf/.log/.bat/.cmd/.ps1/.sh/.cs/.py/.js/.ts/.sql/.csv` 與 `hosts`）；文字**最多讀 256 KB**，截斷處不切壞多位元組字元；編碼依序判斷 BOM、嚴格 UTF-8、系統 ANSI 字碼頁（Big5／GBK…）；資料夾項目計數有上限；SHA-256 串流計算可取消。
+- `Views/QuickPreviewWindow`：無邊框浮動視窗、跟隨淺／深色主題，置中於游標所在螢幕。圖片以 `DecodePixelWidth`（上限 1600 px）解碼並顯示解析度與大小；文字以等寬字型唯讀顯示，超過 256 KB 顯示「僅預覽前 256 KB」，提供「複製內容」「開啟原檔」；其他檔案與資料夾顯示高畫質圖示、類型、位置、大小（資料夾為項目數）、修改時間，以及「計算 SHA-256」「開啟」。`Space`／`Esc` 關閉，`←/→`、`↑/↓` 切換相鄰項目，失去焦點即關閉；讀取與解碼都在背景執行緒，快速切換不會互相覆蓋。
+- 觸發：收納盒（單一選取項目或滑鼠所在項目按 `Space`、右鍵「快速預覽」）、暫存架（滑鼠所在項目按 `Space`、右鍵選單）、`Alt+Q`（用方向鍵選到結果後按 `Space`，或 `Tab` 動作列的「預覽」；打字時空白鍵仍是空格，預覽關閉後回到搜尋列）。
+
+### 暫存架雙分頁與剪貼簿歷史
+
+- `DropShelfWindow` 頂部改為 `[檔案暫存架 | 剪貼簿歷史]`；檔案拖曳碰邊喚出一律停在檔案分頁且不搶焦點，`Alt+W` 喚出時才取得鍵盤（搜尋框、`Space` 預覽）。
+- `Services/ClipboardHistoryService`：`ClipboardMonitor` 掛在既有 `MessageWindow`，只在功能開啟時掛載；暫停時完全不開啟剪貼簿。私密內容在讀取前就略過（日誌只記「已略過」不記內容）。文字存 SQLite；圖片縮到最長邊 1920 px、轉 PNG 存 `%LocalAppData%\DeskVault\clip_cache\`，修剪、清空、刪除時一併刪除不再被引用的圖片，啟動時清掉孤兒檔。DeskVault 自己寫回剪貼簿的內容以序號辨識，不會重複記錄。**沙盒執行一律不讀真實剪貼簿**（示範資料直接寫入沙盒資料庫）。
+- 剪貼簿分頁：即時搜尋（子字串＋拼音）、點一下寫回剪貼簿（文字一律以純文字寫回）、釘選常用片段（永遠置頂、不被修剪）、刪除、一鍵清空未釘選、暫停記錄開關；功能關閉時顯示「開啟剪貼簿歷史」按鈕。
+- 主控台「便箋與暫存架」頁新增「剪貼簿歷史」：記錄開關（自動略過密碼管理器內容）、記錄截圖與圖片、未釘選保留上限（10～200，預設 50，調低立即修剪）、檢視剪貼簿歷史。
+
+## Phase E：工作場景啟動器、`.deskvault` 完整備份 UI、GitHub 更新器、深色 `ToggleSwitch`、授權與贊助 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **346 / 346 通過**（新增工作場景搜尋、深色開關對比度、授權合規稽核）。
+
+### 工作場景啟動器
+
+- 主控台側邊欄新增「工作場景」頁（色標、名稱、程式／資料夾／網址數、啟動、編輯、刪除）。編輯器可新增程式（含參數、系統管理員、已開啟時聚焦）、資料夾、網址，或「擷取目前視窗」（`WindowEnumerator` 列出一般程式視窗，勾選後記錄執行檔、精確位置與螢幕），並可上下排序、清除已記錄的位置；儲存前逐項通過 `WorkspaceSafety` 檢查。
+- `Services/WorkspaceLauncher`：依序開啟；網址只用 `http(s)`；程式參數走安全護欄；「已開啟時聚焦」會把既有視窗還原並帶到前景，而不是再開一份；新視窗出現後（最多等 15 秒）以 `SetWindowPos` 歸位，位置先經 `WorkspaceSafety.Place`（回原螢幕，不在就以 `ScreenClamp` 拉回可見範圍）。捷徑會先讀出目標程式再比對視窗。
+- 啟動入口：主控台、系統列「工作場景」子選單、收納盒「…」選單、`Alt+Q`（`WorkspaceSearchSource`，輸入名稱或拼音首字母直接命中，排序優先於一般項目）。
+
+### 完整備份與還原（設定與備份頁）
+
+- 「建立完整備份…」：背景執行 `FullBackup.Create`（SQLite 線上備份、釘選剪貼簿圖片、`manifest.json`）。
+- 「從完整備份還原…」：先在背景完整驗證（Zip-Slip、宣告清單、大小、SHA-256、格式／Schema 版本、SQLite 完整性），失敗即告知「未做任何變更」；確認後先把目前資料另存到 `%LocalAppData%\DeskVault\backups\pre-restore-<時間>.deskvault`，再 `RestoreFrom`、複製剪貼簿圖片，`AppHost.ReloadAfterRestore` 重新套用設定、語言、主題、快捷鍵、暫存架佇列、盒子、便箋與原生圖示開關，並重新開啟主控台讓每一頁都重新載入。
+
+### GitHub 更新檢查器
+
+- 「關於」卡片新增「檢查更新」，另有「啟動時自動檢查更新（每日最多一次）」開關（預設開啟，啟動 20 秒後在背景檢查，有新版只跳通知不打斷）。
+- 更新對話框顯示新版號與 Release 說明摘要，提供「開啟 GitHub 下載頁」（只會開 DeskVault 自己的 Releases 頁）與「自動下載並更新重啟」。後者只在已發布的單一執行檔版本啟用（沙盒與開發版一律停用）：取得 `SHA256SUMS.txt`（若有）→ 三個來源的 SHA-256 必須一致 → `UpdateClient` 下載（每次重新導向都檢查網域）→ 雜湊與 64 位元 PE 驗證 → 寫出純 ASCII 的 `apply-update.cmd`、以環境變數傳入路徑、隱藏啟動 → `ExitGuard` 正常退出 → 腳本等待程序結束、再驗一次雜湊、備份舊 exe、替換、逐位元比對、重新啟動；任何失敗都還原舊 exe 並重新啟動舊版。下次啟動會通知更新結果，並清掉已用完的下載檔。
+- 腳本實際演練（scratchpad 內的中文路徑資料夾，以系統內建 exe 的副本代替）：成功替換＋保留備份、雜湊不符不動檔案、目標唯讀時回滾保留舊版、缺少參數不動檔案，四種情況皆符合預期。
+
+### 深色 `ToggleSwitch`
+
+- WPF-UI 深色主題的開啟狀態是黑色圓點配淺色強調色。`ThemeService.ApplyTheme` 統一覆寫 `ToggleSwitchFillOn`／`StrokeOn`／`KnobFillOn`（含滑過與按下）：深色 `#1B75D0`＋白色圓點、淺色 `#005FB8`＋白色圓點，與主按鈕同色；CheckBox 的勾選底色與勾號也改為同一組亮藍＋白色（原本深色是黑勾配淡青色）。`SourceAuditTests` 檢查每個狀態的白色圓點與勾號對比度都 ≥ 4.5:1。
+
+### 授權、第三方聲明與贊助
+
+- 新增 `LICENSE`（`Copyright (c) 2026 Carinoasd` ＋ 從 gnu.org 取得、與 GitHub 授權 API 版本逐字核對一致的 GNU GPL v3 全文）與 `THIRD-PARTY-NOTICES.txt`（.NET 8／WPF、WPF-UI、CommunityToolkit.Mvvm、Microsoft.Data.Sqlite、SQLitePCLRaw、SQLite、TinyPinyin 的授權與著作權行，資料取自本機 NuGet 套件的 nuspec 與授權檔；附 MIT、Apache-2.0 全文與 SQLite 公有領域聲明），兩者都內嵌到 `DeskVault.exe`。`Directory.Build.props` 的 Copyright 改為 `Copyright (c) 2026 Carinoasd`。
+- 贊助 QR Code 依指示從 `Carinoasd/tsdm_client` 原封不動下載（JPEG，1213 × 1169，SHA-256 `8AE858CF…`），存為 `src/DeskVault.App/Assets/SponsorQr.jpg`（WPF Resource）與 `docs/sponsor-qr.jpg`，兩份位元組相同。
+- 「設定與備份 → 關於」新增兩張卡片：「支持作者／贊助開發」（CardExpander，展開後置中顯示白色圓角底框中的 QR Code 與一行感謝文字，深色模式也能直接掃描；不會在日常使用中彈出）、「開源授權與第三方聲明」（顯示 GNU GPL-3.0，點「檢視」開啟視窗讀取內嵌的第三方聲明與授權全文）。
+- `SourceAuditTests.Licenses_AndThirdPartyNotices_AreComplete`：LICENSE 內容、每一個 `PackageReference` 都必須出現在第三方聲明、兩個檔案確實內嵌、QR 圖為 JPEG 且兩份相同、Copyright 正確。
+
+## Phase F：安全自審、截圖、版本 1.1.0 與 Release 建置 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **364 / 364 通過**；`publish.ps1`（Release 建置 → 全部測試 → 自封裝單一 exe）成功。
+
+### 安全自審
+
+先自行逐項檢查 1.1 新增的攻擊面，再請一個獨立的審查代理只看程式碼（不給結論）從頭審一次。所有發現都已處理並補上測試：
+
+| # | 發現 | 處理 |
+|---|---|---|
+| 1 | 圖片快速預覽只限制寬度，極窄極高的圖仍可解碼成巨量像素 | 依最長邊限縮解碼，像素總量超過上限直接拒絕（`8eeef2f`） |
+| 2 | 還原別人給的備份後，工作場景可一鍵啟動任意程式 | 還原的資料庫本身就把每個工作場景標成「未確認」，第一次啟動前列出實際會執行的項目（路徑、參數、系統管理員）請使用者確認；確認框只列出會執行的項目；還原確認框加上「只還原信任來源的備份」 |
+| 3 | 還原直接採用備份檔的 Schema，可夾帶 trigger／view | 先建立全新 Schema，再以 `trusted_schema=OFF` 逐表逐欄只匯入已知欄位的資料列；已知資料表在備份中若是虛擬表就整個拒絕；`items.kind` 由路徑重新推導 |
+| 4 | 帶出用的備份含未釘選剪貼簿，且刪除過的資料殘留在空頁 | 帶出用的備份刪除未釘選剪貼簿並 `VACUUM`（緊急備份留在本機，保留完整）；即時資料庫開啟 `secure_delete`；從 1.0.x 升級（含還原 1.0.x 備份）時剪貼簿歷史預設關閉 |
+| 5 | Word 存檔的改名鏈（`Report.docx → ~WRL0001.tmp`、`~WRD0000.tmp → Report.docx`）會把參照改到暫存檔後再被刪除 | `DesktopIntake.ResolveRenames`：合併改名鏈、原路徑又出現就不改、最終名稱是暫存檔或已不存在就不改；大小寫改名照常更新 |
+| 6 | 工作場景的網址、路徑、參數可含方向控制或不可見字元，確認框看到的與實際執行的不同 | 一律拒絕 Unicode Format／Control／行段分隔字元與破損的代理字元（含 `U+202E`、`U+2066–2069`、零寬字元、BMP 以外的標籤字元）；百分比編碼的主機名稱拒絕；網址中寫出的主機與實際連線的主機不同時（仿冒字母、數字縮寫的 IP）另外顯示 punycode／實際位址，只比對主機本身，把真名藏在路徑或查詢字串裡也蓋不掉提示 |
+| 7 | 更新以裸名稱啟動 `cmd.exe`，腳本裡的 `tasklist`／`certutil`／`fc` 也靠 PATH 尋找 | `cmd.exe` 以 `Environment.SystemDirectory` 完整路徑啟動；腳本所有外部工具改用 `DV_SYS`（`GetSystemDirectory`）完整路徑 |
+| 8 | 更新失敗回滾後沒有驗證 | 回滾後再以 `fc /B` 逐位元比對，失敗就不啟動、結果記為 `failed: rollback`，下次啟動提示備份位置 |
+| 9 | `.deskvault` 解壓總量沒有上限 | 宣告總量上限 2 GB，並檢查暫存磁碟的可用空間；`manifest.json` 以有上限的方式讀取；備份檔本身上限 2 GB |
+| 10 | `SHQUERYRBINFO` 在 x64 用 `Pack = 4`（20 bytes），`SHQueryRecycleBin` 一律回傳 `E_INVALIDARG`，資源回收筒永遠顯示空的圖示 | 先以唯讀呼叫實測確認，再改成 64 位元自然對齊（24 bytes）、32 位元 1 byte 對齊兩種版本；`SourceAuditTests` 固定此配置 |
+| 11 | 更新下載的起點也允許 GitHub 的 CDN 網域 | 起點只接受 `github.com/Carinoasd/DeskVault/releases/download/`，CDN 網域只能是它的重新導向目標 |
+
+殘餘風險（PR 中一併說明）：
+
+- Release 沒有 Authenticode 簽章：SHA-256 只能證明檔案與 Release 公布的資料一致，若 GitHub 帳號被盜，攻擊者可同時替換檔案與雜湊。
+- 還原來的收納盒項目若設定了自訂開啟方式或指向網路路徑，點開時仍會執行（還原確認框已提醒只還原信任來源）。
+- 看門狗執行緒上呼叫 `UnhookWinEvent` 會失敗（Hook 必須在安裝它的執行緒解除）；此時程序隨即結束，系統會一併回收，無實際影響。
+- `RecycleDropGuard` 只比對路徑文字，不解析 junction／symlink。
+- `SHQUERYRBINFO` 的 32 位元配置依 `shellapi.h` 撰寫，本機只驗證了 64 位元（Release 為 win-x64）。
+
+### 更新腳本演練（修改後重跑）
+
+在 `%TEMP%`（使用者資料夾名稱含中文）另建 `DeskVault_UpdRehearsal_*\<案例>\程式\DeskVault.exe`，以系統內建的 GUI 程式副本代替新舊版本，以 `%SystemRoot%\System32\cmd.exe` 與真實環境變數執行：
+
+| 案例 | 結束碼 | 結果檔 | 目標檔 |
+|---|---|---|---|
+| 成功 | 0 | `ok` | 換成新版，備份為舊版 |
+| 雜湊不符 | 1 | `failed: hash` | 保持舊版 |
+| 目標唯讀（回滾並比對） | 1 | `failed: copy` | 保持舊版，備份為舊版 |
+| 缺少全部參數 | 2 | （無） | 保持舊版 |
+| 缺少 `DV_SYS` | 2 | （無） | 保持舊版 |
+| `DV_SYS` 指向沒有系統工具的資料夾 | 2 | （無） | 保持舊版 |
+
+演練結束後沒有殘留程序，沙盒資料夾已刪除。
+
+### 截圖
+
+全部在 `%TEMP%` 沙盒以 `subst` 掛成不含使用者名稱的磁碟代號後拍攝，完成後解除並刪除；真實的 `%LocalAppData%\DeskVault` 未被讀寫。更新 01–11、17–21 與 `dashboard-shelves-en-dark.png`，新增 22–44：自動入盒徽章、多選、拖曳數量、緊湊列表與系統項目、盒內拼音篩選、快速預覽（文字／圖片／資訊）、剪貼簿歷史與搜尋、主控台桌面行為與剪貼簿設定、工作場景與編輯器、關於頁贊助與授權、第三方聲明視窗、更新對話框、深色開關、深色關於頁、深色工作場景，以及英文深色的快速預覽、剪貼簿與列表盒子。
+
+### 版本與發布
+
+- `Directory.Build.props` 版本改為 `1.1.0`；`publish.ps1` 另外輸出 `SHA256SUMS.txt`（附到 GitHub Release，更新器會與資產摘要、Release 說明交叉比對）。
+- 因 `publish\win-x64\DeskVault.exe` 正是目前執行中的 1.0.3，本次輸出到 `publish\v1.1.0\`，絕不覆蓋執行中的程式。產物：`DeskVault.exe`（約 67.9 MB，FileVersion `1.1.0.0`）與 `SHA256SUMS.txt`，SHA-256 見 PR 說明。
+
+## 實機試用回饋：收納盒與拖曳絲滑度、暫存架可讀性 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **370 / 370 通過**（新增 `ListSyncTests` 與兩項 `SourceAuditTests`）。
+
+### 收納盒與拖曳
+
+- **圖示範本**：格狀與緊湊列表的每個格子原本都多一個「灰階轉換器＋`ImageBrush` 不透明遮罩」的第二張圖（隱藏時綁定仍會執行），現在每格只有一張圖，綁定 `DisplayIcon`。離線項目才由 `IconEffects.Grayscale` 產生保留透明度的灰階圖（每個圖示只做一次並快取），再套 0.45 不透明度。灰階轉換器已移除。
+- **拖曳座標快取**：`Tiles()` 在一次拖曳停留中只量一次格子座標，捲動、版面尺寸、項目清單、分頁、篩選、格狀／列表切換時才失效；`OnBoxDragOver` 不再每次移動就對每個格子呼叫兩輪 `TransformToVisual`。
+- **拖曳不閃爍**：WPF 在游標跨過盒內子元件時會送出 DragLeave＋DragEnter。現在只有游標真的離開盒子範圍才立即清除插入線與高亮，否則等 30 ms，期間收到 DragOver 就取消（取消拖曳不會再送 DragOver，回饋照樣清掉）。
+- **拖曳殘影**：改為全程式共用、拖曳之間只隱藏不關閉的單一視窗（每次拖曳不再新建視窗）；先移到游標位置再顯示，不會在上次結束處閃一下；移除分層視窗上昂貴的 `DropShadowEffect`，改為無模糊的位移陰影層與清楚邊框，並使用彈窗配色；游標沒動就不呼叫 `SetWindowPos`。
+- **放開排序不再二次重畫**：重新載入改為「只更新有變的格子」（`ListSync.Apply`）：外觀相同的格子連同圖示、選取狀態與容器原封保留，只換上資料庫的最新紀錄；新增、移除、移動才動到對應格子。拖放已在畫面上排好的分頁，存檔後的重新載入不會有任何變化；`Load` 也只在值真的改變時才發出屬性通知，麵包屑沒變就不重建。未變動的參照不再做任何檔案存取，網路路徑不會卡住 UI。
+- 順帶修正（1.0.1 起就有）：重新命名、切換「一律以系統管理員執行」、設定開啟方式後，格子原本要切分頁才更新；另外拖曳排序後若再修改同一項目，會把舊的排序值寫回資料庫。現在比對的是格子當時顯示的內容，並改用資料庫的最新紀錄。
+- **切換分頁**：離開分頁時保留它的格子，再次開啟時沿用（不做檔案檢查、圖示立即顯示）；圖示大小改變時才捨棄。
+- **移動與縮放盒子**：按下標題列或縮放邊框時一次快取其他盒子邊界、所有螢幕工作區與 DPI，滑鼠移動只讀游標並計算；格線與磁吸讓位置不變時也不重複 `SetWindowPos`。便箋共用同一基底，一併受惠。
+
+### 暫存架（`Alt+W`）
+
+- 新增獨立的彈窗配色 `Popup.*`（跟隨主控台淺／深色，底色約 96% 不透明：淺色 `#F4F7F8FA`、深色 `#F420232A`，外框 `#C9CED6`／`#4A505C`），`ThemeService.ApplyPopupPalette` 讓暫存架（檔案與剪貼簿兩個分頁）和拖曳殘影內的 `Glass.*` 改用這組顏色；收納盒與便箋仍是可調透明度的桌面玻璃。
+- 「N 個項目 · 大小」列與標題列拉開間距；空白狀態在圖示下方加上一行三語引導「拖曳檔案到這裡暫存，切視窗後一次拖出」。
+- 按住標題列空白處即可拖曳移動暫存架（分頁切換、釘選、關閉按鈕維持原本的點擊）。
+
+## Phase H：收納盒進階互動（框選、鍵盤導覽、色標、滾輪切頁、平滑折疊、新建檔案、外觀微調）✅
+
+### 框選與鍵盤
+
+- 在盒子清單的空白處按住左鍵拖拉，畫出半透明藍色框（`Glass.Marquee`），框到的格子即時選取；按住 `Ctrl` 會保留原本的選取再加選。拖到清單上下邊緣時自動捲動，框的起點固定在內容上。純點空白處仍是清除選取。
+- `ShelfSelection` 新增鍵盤游標（Caret）與 `SetExactly`（框選用，沒有變化就不發通知）。`GridNavigation`（Core，有單元測試）只依格子座標決定上下左右：左右照閱讀順序，上下找上一列／下一列中心最接近的格子，格狀與緊湊列表通用；`Home`／`End` 到頭尾，`Shift` 從錨點延伸範圍。
+- `F2`：盒內參照改顯示名稱；資料夾映射盒（或盒內鑽入的資料夾）裡的檔案則真的重新命名（同資料夾、不可撞名、只改大小寫可以），並自動更新所有盒子裡指向它的參照。`Enter` 開啟、`Space` 快速預覽、`Delete`：參照移出盒子（不動原檔）；資料夾中的檔案先確認再送進資源回收桶並附撤銷通知。右鍵選單標上對應按鍵。
+
+### 色標
+
+- Schema v3：`items.color`（無損升級，1.1 測試版已在用的 v2 資料庫也會補上欄位並先另存 `deskvault-v2-*.db`）。紅／橘／綠／藍／紫／灰六色，右鍵（單選與多選）設定或清除，格子圖示左上角顯示帶白邊的色點；複製到其他分頁、`.deskvault` 備份還原都會保留。
+- 盒內篩選列多了六個色點，點一下只顯示該色（再點取消），可與文字／拼音篩選同時使用；關閉篩選列一併清除。
+
+### 滾輪、折疊動畫、新建、外觀
+
+- 滑鼠停在分頁列上滾動滾輪，切換上一個／下一個分頁。
+- 捲簾折疊／展開改為 160 ms 的緩動裁切動畫（不逐幀改視窗大小：收起時先收內容再縮視窗，展開時先放大視窗再展開內容），停留自動展開也一樣；Windows 關閉「視窗內的動畫」時直接切換。便箋共用同一基底。
+- 資料夾映射盒與盒內鑽入的資料夾，空白處右鍵新增「新建資料夾」「新建文字檔 (.txt)」「新建 Markdown (.md)」：先詢問名稱（未輸入副檔名會自動補上），名稱驗證比照檔案總管（不可含路徑字元、保留裝置名稱、結尾句點空白），同名時改用「名稱 (2)」，絕不覆蓋既有檔案（`NewItemNames`，有單元測試）。
+- 主控台「桌面收納盒」頁的外觀區新增「字體大小」（11–16）與「盒體圓角」（0–16）滑桿，拖動時所有盒子與便箋即時套用（`ThemeService.ApplyBoxShape`）；兩行名稱的高度隨字級調整。
+
+## Phase I：全螢幕免打擾、Alt+Q 計算機／換算／系統指令、規則試算、清理統計、便箋升級 ✅
+
+### 全螢幕免打擾
+
+- `QuietModeService` 每 2 秒以唯讀 API 判斷：`SHQueryUserNotificationState`（全螢幕 Direct3D、簡報模式、全螢幕 App、忙碌）＋前景視窗是否為全螢幕視窗：未最大化、沒有標題列且蓋滿整個螢幕（排除桌面、工作列與 DeskVault 自己）。最大化視窗在工作列自動隱藏時也會蓋滿螢幕（隱形邊框還會超出邊緣），實機上曾因此誤判，現已排除；「Windows 市集 App 執行中」（`QUNS_APP`）也不再視為全螢幕。判斷邏輯在 Core 的 `QuietMode.Decide`（有單元測試），Win10 LTSC 相容。
+- 免打擾時：2px 螢幕邊緣感應條隱藏、桌布雙擊不切換、右下角浮動通知不跳出（只寫入日誌，歷史仍完整）；離開全螢幕自動恢復。
+- 手動：系統列「免打擾」子選單（1 小時／直到關閉／結束／全螢幕自動免打擾開關）、主控台「設定與備份」的免打擾卡片（顯示目前狀態）、Alt+Q `>` 指令。設定存於 `QuietOnFullScreen`、`QuietUntil`。
+
+### Alt+Q 極速搜尋
+
+- `= 算式`：Core 的 `Calculator` 是手刻遞迴下降解析器（+ − × ÷ % ^、括號、0x／0b、1e3、千分位），右結合乘冪、`-2^2 = -4`；長度 256、巢狀 64 層上限，除以零、溢位與無法辨識都回報錯誤而不丟例外，從不編譯或執行任何程式碼。結果顯示在第一列，`Enter` 複製（不含千分位）。
+- `0x1F`／`0b1010`：十進位、十六進位、二進位三列；`512 GB`、`4096 MB`、`1.5 TiB`：位元組、SI（kB/MB/GB）與 IEC（KiB/MiB/GiB）三列（`NumberConversions`）。
+- `>`：鎖定電腦、清空資源回收筒（照樣先確認）、立即預覽大掃除、切換深色／淺色、切換免打擾、開啟歸檔資料夾、重新整理全部圖示；名稱支援三語與拼音首字母，另有英文關鍵字。底部按鍵提示加上「= 計算 · > 指令」。
+
+### 規則試算、統計卡
+
+- `RuleTester`（Core，有單元測試）：輸入檔名、大小、天數，完全比照整理引擎（優先順序、Stop、白名單與釘選保護、暫存檔、冷卻期）算出勝出的規則、動作與展開後的完整目標路徑，不碰任何檔案。`RuleTestBox` 放在「自動歸檔」頁（可展開卡片，測試所有已儲存規則）與規則編輯器底部（即時測試正在編輯、尚未儲存的規則）。
+- `CleanupStatsCards`：「自動歸檔」與「操作歷史」頁頂部三張卡片：累計歸檔數、累計釋放空間（歸檔＋重複檔＋大檔清理的檔案大小，已復原與失敗的不算）、白名單保護項目數。主控台沒有獨立的「總覽」頁，因此放在整理相關的這兩頁。沙盒走查會真的把 5 個範例檔歸檔一次，截圖顯示實際統計。數字欄位填入後顯示單位（MB／天）。Schema v4 新增 `history_entries.size`（之後的搬移與回收都記錄大小）；清除歷史時統計值會累計保留。
+
+### 便箋
+
+- 右鍵「色條」：黃／紅／綠／藍／紫，便箋頂端顯示 4px 色條（`notes.color`）。
+- 待辦項目：滑過時左側出現拖曳把手，按住即可上下拖曳排序，放開後寫回順序。
+- 到期提醒編輯框新增「幾天前轉橘色／紅色」（`countdowns.warn_days`／`alert_days`，預設 7／3，紅色不會早於橘色）。
+- 右鍵「匯出為 Markdown…」：標題、備忘、待辦（`- [ ]`／`- [x]`）與到期日（剩幾天／今天／已過期）存成 UTF-8 `.md`（`NoteMarkdown`，有單元測試）。
+- Schema v4 無損升級（v3 資料庫補欄位前先另存 `deskvault-v3-*.db`，有測試）。
+
+## Phase J：Release 工作流程、壓力測試、品質稽核與截圖 ✅
+
+### GitHub Actions Release
+
+- `.github/workflows/release.yml`：推送 `v*` 標籤 → 檢查標籤與 `Directory.Build.props` 的版本一致 → Release 組態建置與全部測試 → 發布 self-contained 單一 `DeskVault.exe` → 產生 `SHA256SUMS.txt` → `gh release create` 建立 Release（兩個資產，說明列出同一個 SHA-256 與 CHANGELOG 連結）。
+- `UpdateTests.ReleaseWorkflow_PublishesAHashTheUpdaterAccepts` 讀取工作流程裡的說明範本並套入雜湊，確認 App 內更新器能從說明、`SHA256SUMS.txt` 與 GitHub 資產 digest 取得同一個值。
+
+### 壓力測試（`StressTests`，6 項）
+
+- 500 個名稱以拼音首字母篩選 10 輪、500 個收納盒項目的統一搜尋、500 項中搬移 250 項的區塊、500 個磚塊反轉同步、200 次方向鍵與整盒框選、單一分頁 500 項寫入／排序／批次色標、382 個檔案的重複檔掃描（含空檔與只差中間位元組的大檔）、20000 個隨機算式。時間上限刻意寬鬆，只抓意外的平方級工作。
+
+### 品質稽核
+
+- WCAG AA 自動稽核 `ThemeTextColours_MeetWcagAA_InBothThemes`：主控台所有文字色 × 卡片／視窗／懸停底色、導覽選取、預覽底、AccentSoft 徽章、彈出視窗（約 96% 不透明，分別疊在白色與黑色桌面上計算）、強調色上的白字、便箋提醒徽章，淺色與深色都要 ≥ 4.5:1。
+- 稽核抓到並修正：次要提示字 `DV.TextTertiary` 淺色 #8A919E → #687080（3.2 → 4.5:1 以上）、深色 #8C929E → #9AA0AC（4.2 → 5.1:1）；警告橘 `DV.Warning` 淺色 #D35400 → #B54700（4.2 → 5.4:1），便箋提醒徽章的白字底色同步改用 #B54700。規則試算的單位字改用已稽核的 `DV.TextSecondary`。
+
+### 截圖
+
+- 以 `subst S:` 指向 `%TEMP%` 沙盒重拍繁中淺色與英文深色全套（兩次走查 0 錯誤、截圖不含使用者名稱），更新 15、45–54 與其他受影響的畫面。
+
+### 發布
+
+- 這一輪的 `publish.ps1` 與 Phase K 合併為最後一次發布（見 Phase K），`publish\v1.1.0` 只放最終版本。
+
+## Phase K：資源洩漏稽核、邊界測試、三語文件、`.deskvault` 檔案關聯與 winget 範本 ✅
+
+### 記憶體與 GDI 資源稽核
+
+- **找到並修正的洩漏**：主控台每次關閉再開都會建立新的頁面，但舊頁面的 ViewModel 以 lambda 掛在 `AppHost.SettingsChanged`、`ThemeService.ThemeChanged`、`Loc.LanguageChanged`、`ShelvesChanged`／`WorkspacesChanged`、`NativeIcons.Changed`、`CountdownEvents.Changed` 上，永遠不會被回收，而且之後每次事件都讓已關閉的頁面重查資料庫。改為 `EventSubscriptions`（訂閱時一併記下解除方式），五個頁面 ViewModel 實作 `IDisposable`，`DashboardWindow.Closed` 逐頁釋放；重複檔／大檔掃描在主控台關閉時取消。
+- `QuietModeService` 的 2 秒計時器在退出時停止（`AppHost.Dispose`）。
+- 逐項檢查且無需修改：`DispatcherTimer` 皆在 Tick 或關閉時停止；`FileSystemWatcher` 皆先停用再 `Dispose`；`SHGetFileInfo`／`IShellItemImageFactory` 取得的 HICON／HBITMAP 都在 `finally` 以 `DestroyIcon`／`DeleteObject` 釋放；主題筆刷與圖示 `BitmapSource` 皆 `Freeze()`；`SystemEvents.DisplaySettingsChanged` 在 `Dispose` 解除；`DropShelfWindow`、拖曳殘影與所有 Fluent 視窗在 `Closed` 解除 `ThemeChanged`；快速預覽關閉時清掉圖片與文字。
+- **沙盒實測** `tools\leakcheck.ps1`（`--leakcheck N`，只在沙盒有效）：反覆開關主控台 8 頁、快速預覽（文字與圖片）、Dry Run 與授權視窗並切換深淺色，每 5 輪在完整 GC 後記錄 GDI／USER 物件、控制代碼、受控記憶體，以及已關閉的視窗與頁面 ViewModel 仍存活的數量。30 輪結果：暖機（第 5 輪）後 GDI 物件固定 89、USER 物件固定 59、控制代碼 853–863、受控記憶體 12,396–12,444 KB，已追蹤的 330 個已關閉視窗與 ViewModel 始終只有 3 個仍存活（數量不隨輪數增加，沒有累積）。
+- `SourceAuditTests.DashboardPages_ReleaseTheirLongLivedSubscriptions` 防止頁面 ViewModel 再直接 `+=` 長壽命事件。
+
+### 邊界與惡意輸入測試（`EdgeCaseTests`、`BackupTests`、`FileAssociationTests`）
+
+- 超過 260 字元的路徑：歸檔、復原、重複檔掃描與「下一個可用檔名」都正常（目的地也超過 300 字元）。
+- emoji（含 ZWJ 家庭表情）、各種符號、前置空白、方向覆寫字元的檔名：搬移與復原後檔名與內容完全一致。
+- 只能用 `\?\` 建立的「結尾空白／句點」檔名：歸檔與拖放搬移可能失敗，但絕不丟例外、檔案絕不遺失。
+- 新建名稱：`CON .txt`（裝置名加空白）等 Windows 不接受的名稱一律拒絕（同時修正了這個漏網情況）。
+- 設定檔：非 JSON、`null`、陣列、截斷、未知列舉字串、無效日期、超大數字、10 萬層巢狀 → 一律回到預設值；合法 JSON 但值不合理（null 清單、未知列舉數字、超出範圍、無效歸檔根目錄、null 快捷鍵）→ 新增 `AppSettings.Normalize()` 逐項校正，匯入的設定檔也一樣。
+- **縱深防禦**：歸檔根目錄空白時，`{ArchiveRoot}\文件` 會變成目前磁碟機根目錄下的 `\文件`；規則目的地改為必須是完整路徑（`Path.IsPathFullyQualified`），不再只靠執行前的根目錄檢查。
+- `.deskvault`：真實備份在 11 個位置截斷一律拒絕；隨機翻轉 60 次位元組時，只有翻到 ZIP 中繼資料（時間戳記等）才可能通過，且此時解出的資料庫與圖片和原本逐位元相同；任何損毀都不留下暫存檔。ZIP／Deflate 讀取時可能丟出的 `ArgumentException`、`EndOfStreamException` 等一律轉成「未通過驗證」。
+- 計算機與換算：emoji、全形數字、NUL、方向覆寫、`9^9^9`、超長 0x／0b、64 層括號、1 萬個空白、`NaN GB` 等全部不丟例外、不輸出非有限值，另有 2 萬筆隨機換算輸入。
+
+### 三語文件
+
+- `README.md`（繁中）、`README.zh-CN.md`、`README.en.md`：語言切換列、Build／Release／GPL-3.0 徽章、雙欄截圖、功能、快速開始（下載、SHA-256 驗證、快捷鍵、資料位置、移除方式）、安全設計、從原始碼建置、命令列參數、授權與贊助 QR Code。
+- `CHANGELOG.md`（1.0.0 → 1.1.0）、`SECURITY.md`（支援版本、私下回報、範圍、驗證下載檔）、`CONTRIBUTING.md`（開發環境、分支與 PR、必須遵守的規則、授權）、`.github/ISSUE_TEMPLATE/`（問題回報、功能建議、安全問題導向 Security 分頁）。
+
+### `.deskvault` 檔案關聯（設定與備份）
+
+- 開關「關聯 .deskvault 備份檔（雙擊即可開啟還原確認）」，預設關閉；只寫入 `HKCU\Software\Classes`（`.deskvault` → `DeskVault.Backup`、圖示、`"DeskVault.exe" "%1"`），關閉時只移除自己的 ProgID，副檔名的預設值仍指向 DeskVault 時才清除；沙盒執行完全不寫登錄。開啟狀態下 exe 換了位置，下次啟動自動更新路徑。
+- 命令列參數 `<檔案>.deskvault`：嚴格辨識（必須是完整路徑與 `.deskvault` 副檔名，略過選項與其值），再走與設定頁相同的完整驗證與危險確認框（標題點名檔案）；同時只允許一個還原確認。新電腦第一次啟動時先處理還原，未還原才顯示引導精靈。
+- DeskVault 已在執行時，第二個執行個體經具名管道把檔案交給它：管道名稱含使用者 SID 雜湊與工作階段，雙方都用 `PipeOptions.CurrentUserOnly`，單次最多 8 KB、2 秒逾時，收到後照樣檢查路徑；監聽器登記在退出保底機制中。沙盒走查實際經由管道開出還原確認（截圖 55）。
+- `FileAssociationTests` 與 `SourceAuditTests.BackupAssociation_IsPerUser_SandboxSafe_AndConfirmed` 檢查只寫 HKCU、沙盒不寫、驗證先於確認、確認先於還原。
+
+### winget
+
+- `packaging/winget/templates/`：版本、安裝程式（portable、x64、`deskvault` 命令、Windows 10 2004 以上）、繁中預設語系（GPL-3.0、發行者、說明、標籤、更新紀錄連結）、簡中與英文語系；`New-WingetManifest.ps1` 依版本與 Release 的 SHA-256 產生 `manifests\c\Carinoasd\DeskVault\<版本>\`，`README.md` 說明送審步驟。以假雜湊產生的清單已通過 `winget validate`。
+
+## 多筆寫入合併為單一 SQLite 交易 ✅
+
+CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（每筆一次磁碟同步），逐筆寫入 500 個項目要 16.6 秒；拖入 100 個檔案約卡 3 秒。
+
+- `SqliteRepository.RunInTransaction`：同一執行緒在交易期間的所有讀寫共用一個連線與交易（讀得到交易內剛寫入的資料，例如下一個排序位置），全部成功或全部回復，`ShelvesChanged`／`ClipboardChanged`／`WorkspacesChanged` 延到提交後只發一次；巢狀呼叫加入外層交易，其他執行緒只看得到已提交的資料、寫入會等提交後再進行。原本自行開交易的方法（規則、歷史、暫存架、工作場景）改走同一機制，所以也能加入外層交易；備份與還原不允許在交易內執行。
+- **儲存庫**：拖入多檔（`AddPathsToTab`／`AddPathsToTabAt`）、整批移動／複製（`PlaceItems`）、移到分頁、刪除收納盒／分頁／便箋、資料夾改名後的參照（`Relink`）、自動入盒批次（`IntakeIntoShelves`）、剪貼簿記錄與修剪、清除歷史、預設規則；批次上色與批次移除原本就是單一交易。新增收納盒、分頁、項目與待辦時「讀取下一個排序位置＋寫入」也在同一交易，修正兩個執行緒同時新增時可能拿到相同排序的競態。
+- **整理引擎**：檔案搬完後，跟著檔案走的收納盒參照（改名、加入收納盒）與歷史批次一起寫入同一交易（檔案搬移期間不佔住資料庫）；寫入失敗時仍單獨保存歷史，已搬移的檔案一定可以復原。復原維持每個項目一個交易（該項目的參照與歷史一起），中途中斷也不會讓歷史誤以為檔案還在歸檔區。
+- **智慧分類、版面樣式、建立收納盒**（`ShelfArrangementService`）各為單一交易。
+- **App**：自動入盒的一次桌面變動（改名＋新增＋刪除）、便箋與其編輯過的待辦、規則重新排序、貼合高度與套用版面快照的所有視窗位置、建立收納盒／分頁、刪除分頁、轉為虛擬盒、加入資源回收筒／此電腦、匯入設定與規則。
+- 測試：`TransactionTests`（17 項，以提交次數與通知次數驗證：500 個檔案一次提交且排序 1…500 連續、失敗全部回復且不發通知、巢狀交易、跨儲存庫、跨執行緒看不到未提交資料且寫入排在提交後、整理引擎一次提交、復原逐項提交、備份還原拒絕在交易內執行）、`SourceAuditTests.MultiRowWrites_InTheApp_AreOneTransaction`；壓力測試改為計時「拖入 500 個檔案」並確認只提交一次。
+
+## 主控台捲動修正 ✅
+
+- **根因**：WPF-UI 4.3 的 `NavigationViewContentPresenter` 預設已把頁面包在 `DynamicScrollViewer` 裡，8 個頁面又各自包一層 `<ScrollViewer VerticalScrollBarVisibility="Auto">`。內層拿到無限高度、永遠不會捲動，但 WPF 的 `ScrollViewer` 不論能否捲動都會把滾輪事件標成已處理，外層的 `DynamicScrollViewer` 因此收不到滾輪；頁面一旦被捲到半截（例如 BringIntoView），就無法用滾輪捲回去。
+- **修正**：移除 8 個頁面（收納盒、自動歸檔、便箋與暫存架、工作場景、重複檔、大檔雷達、操作歷史、設定與備份）最外層的 `ScrollViewer`，整個內容區只剩 NavigationView 內建的那一層 `DynamicScrollViewer`（Fluent 捲軸，捲動或滑過時顯示）。版面邊距不變。
+- **`WheelRouting`**（主控台視窗）：滾輪交給游標下方「由內而外第一個還能往該方向捲動」的捲動容器；不能動的內層（沒有高度上限的清單、已到底的文字框）不再吞掉滾輪，彈出式下拉選單維持自己的滾輪。
+- **切換左側導覽時自動回到頁首**（`Navigated` → `ScrollToTop`）。
+- **收納盒**：滾輪切分頁只掛在分頁列（`TabStrip`），項目區是獨立的捲動容器、照常上下捲動（原本即是如此，已加稽核）。**暫存架**：分頁列（檔案／剪貼簿歷史）加上同樣的滾輪切換，清單區照常捲動。
+- **驗證**：沙盒走查以輸入系統相同的順序（Preview 再 Bubble）在「設定與備份」頁末段的開關上轉動滾輪，記錄頁面位移；唯一的捲動容器是 `DynamicScrollViewer`（設定頁可捲 1027 px），滾輪往下再往上，頁面位移 673 → 721 → 673，捲動當下右側顯示 Fluent 細捲軸；再切到「自動歸檔」位移為 0（從頁首開始）。收納盒頁、便箋頁、規則試算、備份區與關於區的定位走查也都正常。
+- **稽核**：`SourceAuditTests.DashboardPages_ScrollInOneContainer_AndTheWheelIsNeverSwallowed`：頁面內容不得包在任何捲動容器裡、不得關閉 NavigationView 的捲動、頁內捲動元件必須有高度上限；主控台必須掛上滾輪轉送與切頁回頁首；收納盒與暫存架的滾輪處理只能在分頁列上。
+
+## 收納盒拖曳絲滑度（實機回饋）✅
+
+- **拖曳時不再一格一格跳**：原本拖曳中每次滑鼠移動都把 `GridSnap` 傳給 `SnapCalculator.SnapMove`，150% 縮放時網格是 12 px，盒子每移動 12 px 才跳一格。新增 Core 的 `MoveGesture`：拖曳中盒子 1:1 逐像素跟著游標，只保留靠近螢幕邊緣與鄰近盒子的磁吸；放開滑鼠時（或拖曳中失去滑鼠擷取時）若開啟網格才把最終位置對齊 8 px 網格（磁吸範圍內仍以磁吸為準）再存檔；單純點一下標題列不會移動。
+- **純移動不再每像素重排 Z-Order**：`DesktopLayerHelper.HandleMessage` 原本的條件 `(flags & SWP_NOZORDER) == 0 || hwndInsertAfter != HWND_BOTTOM` 讓帶 `SWP_NOZORDER` 的純移動也被改寫成移到最底層，拖曳時每個像素都重排一次 Z-Order。改為 `DesktopZOrder.ShouldPinToBottom`：只有真的要改 Z-Order（沒有 `SWP_NOZORDER`）且目標不是 `HWND_BOTTOM` 時才改寫；啟用、點擊、其他程式把它拉到前面時照樣壓回最底層。
+- **只移動、不改大小**：新增 `DesktopLayerHelper.MoveWindow(hwnd, x, y)`（`SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE`），拖曳一律用它，不再每次帶寬高觸發透明分層視窗重繪；跨不同 DPI 的螢幕時也不再和 WPF 自己的縮放互相拉扯。
+- **折疊成細條時拖曳也走快取**：拖曳中不再呼叫 `VisibleBounds()`（折疊時它會查詢螢幕 DPI），只用拖曳開始時量好的 `_gestureScale`、其他盒子與工作區；高頻率滑鼠（500～1000 Hz）重複回報同一座標時不動作，只有位置真的改變才 `MoveWindow`。
+- **拉邊框縮放也一樣**：新增 Core 的 `ResizeGesture`，拖動中被拉動的邊 1:1 逐像素跟著游標，只保留靠邊與鄰近盒子的磁吸和最小尺寸（180 × 120 DIP），放開滑鼠（或失去滑鼠擷取）時若開啟網格才把被拉動的邊對齊 8 px 網格再存檔；單純點一下邊框不改大小，同一座標重複回報不重設大小。
+- 測試：`DragTests`（縮放：30 次 1 px 拉動得到 30 個逐像素寬度、對照舊做法只落在 12 px 間隔、角落兩邊同時移動、磁吸到鄰近盒子與螢幕邊緣、最小寬度、放開時被拉動的邊對齊網格、單純點擊不變；移動：150% 縮放下 30 次 1 px 移動得到 30 個逐像素位置)、對照舊做法只剩少數幾個 12 px 間隔的位置；同一座標重複回報不移動；磁吸到鄰近盒子與螢幕邊緣；放開時對齊網格、關閉網格時維持原位、單純點擊不移動；8 種 `WINDOWPOS` 組合的 Z-Order 判斷），並擴充 `SourceAuditTests.ShelfBoxes_StaySmooth_WhileDrawingDraggingAndMoving`。

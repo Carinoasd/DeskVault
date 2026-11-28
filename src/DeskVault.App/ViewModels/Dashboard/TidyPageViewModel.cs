@@ -63,15 +63,19 @@ public static class RuleText
 }
 
 /// <summary>Dashboard page 2: auto archive (modes, rules, watch folders, manual clean-up).</summary>
-public sealed partial class TidyPageViewModel : ObservableObject
+public sealed partial class TidyPageViewModel : ObservableObject, IDisposable
 {
+    private readonly EventSubscriptions _events = new();
     private bool _loading;
 
     public TidyPageViewModel()
     {
         Load();
-        Loc.LanguageChanged += (_, _) => LoadRules();
+        _events.Add(h => Loc.LanguageChanged += h, h => Loc.LanguageChanged -= h, (_, _) => LoadRules());
     }
+
+    /// <summary>The dashboard closed: no more reloads for this page.</summary>
+    public void Dispose() => _events.Dispose();
 
     public ObservableCollection<string> WatchFolders { get; } = new();
     public ObservableCollection<RuleRow> Rules { get; } = new();
@@ -251,11 +255,16 @@ public sealed partial class TidyPageViewModel : ObservableObject
 
     private void Renumber(List<TidyRule> ordered)
     {
-        for (var i = 0; i < ordered.Count; i++)
+        var repo = AppHost.Current.Repository;
+        // Every rule's new priority in one transaction.
+        repo.RunInTransaction(() =>
         {
-            ordered[i].Priority = i;
-            AppHost.Current.Repository.UpdateRule(ordered[i]);
-        }
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                ordered[i].Priority = i;
+                repo.UpdateRule(ordered[i]);
+            }
+        });
         LoadRules();
     }
 

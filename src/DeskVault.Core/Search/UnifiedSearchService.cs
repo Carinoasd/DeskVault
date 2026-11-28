@@ -2,7 +2,7 @@ using DeskVault.Core.Models;
 
 namespace DeskVault.Core.Search;
 
-public enum SearchSourceKind { Shelf = 0, Desktop = 1, Archive = 2 }
+public enum SearchSourceKind { Shelf = 0, Desktop = 1, Archive = 2, Workspace = 3 }
 
 public sealed record SearchCandidate(string Path, string Name, string? Alias, SearchSourceKind Source, bool IsDirectory, bool RunAsAdmin = false, long ShelfItemId = 0);
 
@@ -21,6 +21,27 @@ public sealed class ShelfSearchSource : ISearchSource
     public IEnumerable<SearchCandidate> GetCandidates() =>
         _items().Select(i => new SearchCandidate(i.Path, ShelfItem.DisplayNameFor(i.Path), i.Alias, SearchSourceKind.Shelf,
             Directory.Exists(i.Path), i.RunAsAdmin, i.Id));
+}
+
+/// <summary>Workspace profiles: typing a workspace name starts it from the search bar.</summary>
+public sealed class WorkspaceSearchSource : ISearchSource
+{
+    public const string Scheme = "workspace://";
+    private readonly Func<IEnumerable<WorkspaceProfile>> _profiles;
+    public WorkspaceSearchSource(Func<IEnumerable<WorkspaceProfile>> profiles) => _profiles = profiles;
+
+    public static string PathFor(long id) => Scheme + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public static bool TryGetId(string? path, out long id)
+    {
+        id = 0;
+        return path != null && path.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase)
+                            && long.TryParse(path[Scheme.Length..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out id);
+    }
+
+    public IEnumerable<SearchCandidate> GetCandidates() =>
+        _profiles().Where(p => !string.IsNullOrWhiteSpace(p.Name))
+            .Select(p => new SearchCandidate(PathFor(p.Id), p.Name, null, SearchSourceKind.Workspace, false));
 }
 
 /// <summary>Top-level entries of folders such as the desktop.</summary>
@@ -131,7 +152,7 @@ public sealed class UnifiedSearchService
             var aliasScore = string.IsNullOrWhiteSpace(c.Alias) ? 0 : SearchMatcher.Score(q, c.Alias);
             var match = Math.Max(SearchMatcher.Score(q, c.Name), aliasScore > 0 ? aliasScore + 2 : 0);
             if (match <= 0) continue;
-            var sourceBonus = c.Source switch { SearchSourceKind.Shelf => 6, SearchSourceKind.Desktop => 3, _ => 0 };
+            var sourceBonus = c.Source switch { SearchSourceKind.Workspace => 7, SearchSourceKind.Shelf => 6, SearchSourceKind.Desktop => 3, _ => 0 };
             results.Add(new SearchResult(c, match + sourceBonus + FrecencyRanker.Boost(_usage(c.Path), now), match));
         }
         return results

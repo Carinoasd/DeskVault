@@ -44,3 +44,25 @@ public enum CountdownSeverity { Normal = 0, Warning = 1, Critical = 2 }
 public enum NoteSection { Memo = 0, Todo = 1, Countdown = 2 }
 
 public enum DuplicateKeepStrategy { Newest = 0, ShortestPath = 1 }
+
+/// <summary>Grid of large icons (default) or a compact one-line list.</summary>
+public enum BoxViewMode { Grid = 0, List = 1 }
+
+/// <summary>A stored path, or one of the built-in shell items (never a real path).</summary>
+public enum ShelfItemKind { Path = 0, RecycleBin = 1, ThisPc = 2 }
+
+/// <summary>Colour tag of a shelf item (a small dot on the tile; the in-box filter can show one colour only).</summary>
+public enum ItemColor { None = 0, Red = 1, Orange = 2, Green = 3, Blue = 4, Purple = 5, Gray = 6 }
+
+/// <summary>The strip along the top of a note (None: no strip).</summary>
+public enum NoteColor { None = 0, Yellow = 1, Red = 2, Green = 3, Blue = 4, Purple = 5 }
+
+/// <summary>Why DeskVault is keeping quiet (no edge strip, no wallpaper double click, no pop-up notifications).</summary>
+public enum QuietReason { None = 0, Manual = 1, FullScreen = 2, Presentation = 3 }
+
+/// <summary>Where new desktop entries go: by smart category, or always into the inbox tab.</summary>
+public enum IntakeStrategy { Smart = 0, Inbox = 1 }
+
+public enum WorkspaceEntryKind { Program = 0, Folder = 1, Url = 2 }
+
+public enum ClipKind { Text = 0, Image = 1 }

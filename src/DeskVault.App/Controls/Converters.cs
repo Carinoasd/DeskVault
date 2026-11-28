@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using DeskVault.Core.Cleaners;
 
 namespace DeskVault.App.Controls;
@@ -64,19 +63,6 @@ public sealed class InverseBoolConverter : IValueConverter
 }
 
 /// <summary>Grey version of an icon (alpha is restored with an OpacityMask in XAML).</summary>
-public sealed class GrayscaleConverter : IValueConverter
-{
-    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is not BitmapSource src) return null;
-        var gray = new FormatConvertedBitmap(src, PixelFormats.Gray8, null, 0);
-        gray.Freeze();
-        return gray;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
-}
-
 public sealed class FileSizeConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>

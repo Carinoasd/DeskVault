@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DeskVault.Core.Layout;
 using DeskVault.Core.Models;
 using static DeskVault.Win32.NativeMethods;
 
@@ -39,22 +40,67 @@ public static class DesktopLayerHelper
     public static void BringToTopmost(IntPtr hwnd) =>
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
+    private const uint GW_HWNDNEXT = 2;
+    private const int SW_SHOWNOACTIVATE = 4;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hwnd);
+
+    /// <summary>True when <paramref name="window"/> lies below <paramref name="reference"/> in the z-order.</summary>
+    public static bool IsBelow(IntPtr window, IntPtr reference)
+    {
+        if (window == IntPtr.Zero || reference == IntPtr.Zero) return false;
+        var h = GetWindow(reference, GW_HWNDNEXT);
+        for (var i = 0; h != IntPtr.Zero && i < 20000; i++, h = GetWindow(h, GW_HWNDNEXT))
+            if (h == window) return true;
+        return false;
+    }
+
+    public static bool IsMinimized(IntPtr hwnd) => hwnd != IntPtr.Zero && IsIconic(hwnd);
+
+    /// <summary>The window's real visibility (Windows may hide it behind WPF's back).</summary>
+    public static bool IsShown(IntPtr hwnd) => hwnd != IntPtr.Zero && IsWindowVisible(hwnd);
+
     /// <summary>
-    /// Call from the window procedure. Rewrites every z-order change to HWND_BOTTOM so the window
-    /// stays on the desktop layer and never steals the z-order from other applications.
+    /// "Show desktop" put the desktop window in front of the desktop-layer windows: shows <paramref name="hwnd"/> again
+    /// without activating it (restoring it if Windows minimised it) and places it right above the desktop (the top of
+    /// the normal band, never topmost), so any program that is activated afterwards still covers it.
+    /// </summary>
+    public static void ShowAboveDesktop(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        ShowWindow(hwnd, IsIconic(hwnd) ? SW_SHOWNOACTIVATE : SW_SHOWNA);
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>
+    /// Call from the window procedure. Rewrites every real z-order change (activation, a click, a program bringing the
+    /// window forward) to HWND_BOTTOM so the window stays on the desktop layer and never steals the z-order from other
+    /// applications. A plain move or resize (SWP_NOZORDER) passes untouched: re-ordering the window on every pixel of a
+    /// drag made moving stutter (see <see cref="DesktopZOrder"/>).
     /// </summary>
     public static bool HandleMessage(int msg, IntPtr lParam)
     {
         if (msg != WM_WINDOWPOSCHANGING || lParam == IntPtr.Zero) return false;
         var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-        if ((pos.flags & SWP_NOZORDER) == 0 || pos.hwndInsertAfter != HWND_BOTTOM)
+        if (DesktopZOrder.ShouldPinToBottom(pos.flags, pos.hwndInsertAfter))
         {
             pos.hwndInsertAfter = HWND_BOTTOM;
-            pos.flags &= ~SWP_NOZORDER;
             Marshal.StructureToPtr(pos, lParam, false);
         }
         return false;
     }
+
+    /// <summary>
+    /// Moves a window without resizing it or touching the z-order (dragging a box or note): no size message and no
+    /// redraw of the transparent layered window, only its position changes.
+    /// </summary>
+    public static void MoveWindow(IntPtr hwnd, int x, int y) =>
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
     public static PixelRect GetWindowBounds(IntPtr hwnd)
     {

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
 using DeskVault.Win32;
 
 namespace DeskVault.App.Services;
@@ -19,6 +20,9 @@ public sealed class IconService : IDisposable
     private readonly BlockingCollection<(string Key, string Path, int Size, bool Thumb, Action<ImageSource?> Done)> _queue = new();
     private readonly ConcurrentDictionary<string, ImageSource> _memory = new(StringComparer.OrdinalIgnoreCase);
     private readonly Thread _worker;
+
+    /// <summary>Last known Recycle Bin state (empty / full icon); updated by the shelf window manager.</summary>
+    public static bool RecycleBinFull { get; set; }
 
     public IconService()
     {
@@ -42,13 +46,19 @@ public sealed class IconService : IDisposable
         _queue.Add((key, path, sizePx, thumbnail, img => dispatcher.BeginInvoke(() => done(img))));
     }
 
+    /// <summary>Forgets every cached icon (the "refresh all icons" command).</summary>
+    public void InvalidateAll() => _memory.Clear();
+
     public void Invalidate(string path)
     {
         foreach (var k in _memory.Keys.Where(k => k.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase)).ToList())
             _memory.TryRemove(k, out _);
     }
 
-    private static string MemoryKey(string path, int size, bool thumb) => $"{path}|{size}|{(thumb ? 1 : 0)}";
+    private static string MemoryKey(string path, int size, bool thumb) =>
+        VirtualItems.KindOf(path) == ShelfItemKind.RecycleBin
+            ? $"{path}|{size}|{(RecycleBinFull ? "full" : "empty")}"
+            : $"{path}|{size}|{(thumb ? 1 : 0)}";
 
     private void Run()
     {
@@ -60,7 +70,9 @@ public sealed class IconService : IDisposable
                 if (_memory.TryGetValue(job.Key, out var cached)) img = cached;
                 else
                 {
-                    img = LoadFromDisk(job.Path, job.Size, job.Thumb) ?? Extract(job.Path, job.Size, job.Thumb);
+                    img = VirtualItems.IsVirtual(job.Path)
+                        ? ExtractVirtual(job.Path, job.Size, job.Key.EndsWith("|full", StringComparison.Ordinal))
+                        : LoadFromDisk(job.Path, job.Size, job.Thumb) ?? Extract(job.Path, job.Size, job.Thumb);
                     if (img != null) _memory[job.Key] = img;
                 }
             }
@@ -109,6 +121,16 @@ public sealed class IconService : IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>Recycle Bin (empty / full) and This PC: the shell's own icons, never cached on disk.</summary>
+    private static ImageSource? ExtractVirtual(string path, int size, bool full)
+    {
+        var px = VirtualShellItems.GetIcon(VirtualItems.KindOf(path), full, size);
+        if (px == null) return null;
+        var src = BitmapSource.Create(px.Width, px.Height, 96, 96, PixelFormats.Pbgra32, null, px.Pixels, px.Stride);
+        src.Freeze();
+        return src;
     }
 
     private static ImageSource? Extract(string path, int size, bool thumb)

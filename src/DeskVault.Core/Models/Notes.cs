@@ -15,6 +15,8 @@ public sealed class StickyNote
     public string BodyText { get; set; } = "";
     public NoteSection ActiveSection { get; set; } = NoteSection.Memo;
     public int SortOrder { get; set; }
+    /// <summary>Colour of the strip along the note's top edge.</summary>
+    public NoteColor Color { get; set; }
 
     public PixelRect Bounds
     {
@@ -47,4 +49,8 @@ public sealed class CountdownItem
     public DateTime? LastCompletedAt { get; set; }
     public bool IsCompleted { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>Days before the date when it turns orange (0: the default, 7).</summary>
+    public int WarnDays { get; set; }
+    /// <summary>Days before the date when it turns red (0: the default, 3).</summary>
+    public int AlertDays { get; set; }
 }

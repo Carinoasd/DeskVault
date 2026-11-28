@@ -73,6 +73,7 @@ public sealed class TrayService : IDisposable
             .Item("S.Tray.Search", "\uE721", () => host.Search?.Toggle(), gesture: s.HotkeySearch)
             .Item("S.Tray.DropShelf", "\uE7B8", () => host.DropShelf?.ToggleAtCursor(), gesture: s.HotkeyDropShelf)
             .Item("S.Tidy.Preview", "\uE8B3", DryRunPreviewDialog.ShowSuggested)
+            .Sub("S.Nav.Workspaces", "\uE7C4", WorkspaceMenu)
             .Separator()
             .Item(host.DesktopWindowsVisible ? "S.Tray.HideDesktop" : "S.Tray.ShowDesktop", "\uE7B3", host.ToggleDesktopWindows, gesture: s.HotkeyToggleDesktop)
             .Check("S.NativeIcons.Hide", host.NativeIcons.HideWhileRunning, () => ShelfCommands.SetHideNativeIcons(!host.NativeIcons.HideWhileRunning),
@@ -84,12 +85,41 @@ public sealed class TrayService : IDisposable
                 sub.Item("S.Tidy.PauseToday", null, () => SetPause(DateTime.Today.AddDays(1)));
                 sub.Item("S.Tidy.Resume", null, () => SetPause(null), paused);
             })
+            .Sub("S.Quiet.Menu", "\uE708", QuietMenu)
             .Separator()
             .Item("S.Tray.Exit", "\uE7E8", App.ExitApplication);
         var anchor = EnsureHost();
         anchor.Activate();
         m.Menu.PlacementTarget = anchor;
         m.Open(null);
+    }
+
+    /// <summary>One item per workspace (tray and box menus).</summary>
+    /// <summary>Quiet mode: for an hour or until turned off by hand, and the automatic full-screen switch.</summary>
+    public static void QuietMenu(MenuBuilder sub)
+    {
+        var host = AppHost.Current;
+        var quiet = host.Quiet;
+        var s = host.Settings;
+        sub.Item("S.Quiet.OneHour", null, () => quiet?.QuietFor(TimeSpan.FromHours(1)));
+        sub.Item("S.Quiet.UntilOff", null, () => quiet?.QuietFor(null));
+        sub.Item("S.Quiet.End", null, () => quiet?.EndManual(), quiet?.IsManual == true);
+        sub.Separator();
+        sub.Check("S.Quiet.Auto", s.QuietOnFullScreen, () =>
+        {
+            s.QuietOnFullScreen = !s.QuietOnFullScreen;
+            host.SaveSettings();
+            quiet?.Evaluate();
+        });
+    }
+
+    public static void WorkspaceMenu(MenuBuilder sub)
+    {
+        foreach (var w in AppHost.Current.Repository.GetWorkspaces())
+        {
+            var id = w.Id;
+            sub.Item("S.Ws.Launch", null, () => WorkspaceLauncher.Launch(id), w.Entries.Count > 0, headerOverride: w.Name);
+        }
     }
 
     private static void SetPause(DateTime? until)

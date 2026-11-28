@@ -5,92 +5,90 @@
       xmlns:ctl="clr-namespace:DeskVault.App.Controls"
       xmlns:d="clr-namespace:DeskVault.App.ViewModels.Dashboard"
       xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32,20,32,32">
-            <ctl:PageHeader Title="{DynamicResource S.Nav.Duplicates}" Subtitle="{DynamicResource S.Dup.Question}" />
+    <StackPanel Margin="32,20,32,32">
+        <ctl:PageHeader Title="{DynamicResource S.Nav.Duplicates}" Subtitle="{DynamicResource S.Dup.Question}" />
 
-            <!-- Scope -->
-            <Border Style="{StaticResource DV.Card}" Padding="16">
-                <StackPanel>
-                    <WrapPanel Margin="0,0,0,8">
-                        <CheckBox Content="{DynamicResource S.Scope.Desktop}" IsChecked="{Binding IncludeDesktop}" Margin="0,0,20,0" />
-                        <CheckBox Content="{DynamicResource S.Scope.Downloads}" IsChecked="{Binding IncludeDownloads}" Margin="0,0,20,0" />
-                        <CheckBox Content="{DynamicResource S.Scope.Archive}" IsChecked="{Binding IncludeArchive}" Margin="0,0,20,0" />
-                    </WrapPanel>
-                    <DockPanel Margin="0,0,0,12">
-                        <ui:Button DockPanel.Dock="Right" Content="{DynamicResource S.Common.Browse}" Command="{Binding BrowseCustomCommand}" Margin="8,0,0,0" />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource DV.IconButton}" Content="&#xE711;" Command="{Binding ClearCustomCommand}"
-                                ToolTip="{DynamicResource S.Common.Remove}" Visibility="{Binding CustomFolder, Converter={StaticResource NullToVis}}" />
-                        <ui:TextBox Text="{Binding CustomFolder, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.Scope.Custom}" />
-                    </DockPanel>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <ui:Button Content="{DynamicResource S.Common.Cancel}" Command="{Binding CancelScanCommand}" Margin="0,0,8,0"
-                                       Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
-                            <ui:Button Appearance="Primary" Content="{DynamicResource S.Clean.Scan}" Command="{Binding ScanCommand}"
-                                       IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}">
-                                <ui:Button.Icon><ui:SymbolIcon Symbol="DocumentSearch24" /></ui:Button.Icon>
-                            </ui:Button>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource S.Dup.Keep}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <RadioButton GroupName="Keep" Content="{DynamicResource S.Dup.KeepNewest}" Margin="0,0,12,0"
-                                         IsChecked="{Binding Keep, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DuplicateKeepStrategy.Newest}}" />
-                            <RadioButton GroupName="Keep" Content="{DynamicResource S.Dup.KeepShortest}"
-                                         IsChecked="{Binding Keep, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DuplicateKeepStrategy.ShortestPath}}" />
-                        </StackPanel>
-                    </DockPanel>
-                    <DockPanel Margin="0,12,0,0">
-                        <ui:ProgressRing DockPanel.Dock="Left" IsIndeterminate="True" Width="16" Height="16" Margin="0,0,10,0"
-                                         Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Text="{Binding Status}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" />
-                    </DockPanel>
-                </StackPanel>
-            </Border>
+        <!-- Scope -->
+        <Border Style="{StaticResource DV.Card}" Padding="16">
+            <StackPanel>
+                <WrapPanel Margin="0,0,0,8">
+                    <CheckBox Content="{DynamicResource S.Scope.Desktop}" IsChecked="{Binding IncludeDesktop}" Margin="0,0,20,0" />
+                    <CheckBox Content="{DynamicResource S.Scope.Downloads}" IsChecked="{Binding IncludeDownloads}" Margin="0,0,20,0" />
+                    <CheckBox Content="{DynamicResource S.Scope.Archive}" IsChecked="{Binding IncludeArchive}" Margin="0,0,20,0" />
+                </WrapPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <ui:Button DockPanel.Dock="Right" Content="{DynamicResource S.Common.Browse}" Command="{Binding BrowseCustomCommand}" Margin="8,0,0,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DV.IconButton}" Content="&#xE711;" Command="{Binding ClearCustomCommand}"
+                            ToolTip="{DynamicResource S.Common.Remove}" Visibility="{Binding CustomFolder, Converter={StaticResource NullToVis}}" />
+                    <ui:TextBox Text="{Binding CustomFolder, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.Scope.Custom}" />
+                </DockPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ui:Button Content="{DynamicResource S.Common.Cancel}" Command="{Binding CancelScanCommand}" Margin="0,0,8,0"
+                                   Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
+                        <ui:Button Appearance="Primary" Content="{DynamicResource S.Clean.Scan}" Command="{Binding ScanCommand}"
+                                   IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="DocumentSearch24" /></ui:Button.Icon>
+                        </ui:Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource S.Dup.Keep}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <RadioButton GroupName="Keep" Content="{DynamicResource S.Dup.KeepNewest}" Margin="0,0,12,0"
+                                     IsChecked="{Binding Keep, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DuplicateKeepStrategy.Newest}}" />
+                        <RadioButton GroupName="Keep" Content="{DynamicResource S.Dup.KeepShortest}"
+                                     IsChecked="{Binding Keep, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DuplicateKeepStrategy.ShortestPath}}" />
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,12,0,0">
+                    <ui:ProgressRing DockPanel.Dock="Left" IsIndeterminate="True" Width="16" Height="16" Margin="0,0,10,0"
+                                     Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
 
-            <!-- Summary + action -->
-            <DockPanel Margin="0,16,0,8" Visibility="{Binding Groups.Count, Converter={StaticResource CountToVis}}">
-                <ui:Button DockPanel.Dock="Right" Appearance="Danger" Command="{Binding RecycleSelectedCommand}">
-                    <ui:Button.Icon><ui:SymbolIcon Symbol="Delete24" /></ui:Button.Icon>
-                    <TextBlock>
-                        <Run Text="{DynamicResource S.Dup.Recycle}" /><Run Text=" (" /><Run Text="{Binding SelectedCount, Mode=OneWay}" /><Run Text=")" />
-                    </TextBlock>
-                </ui:Button>
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource DV.Body}">
-                    <Run Text="{DynamicResource S.Dup.Reclaim}" /><Run Text=" " /><Run Text="{Binding ReclaimText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource DV.Accent}" />
+        <!-- Summary + action -->
+        <DockPanel Margin="0,16,0,8" Visibility="{Binding Groups.Count, Converter={StaticResource CountToVis}}">
+            <ui:Button DockPanel.Dock="Right" Appearance="Danger" Command="{Binding RecycleSelectedCommand}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Delete24" /></ui:Button.Icon>
+                <TextBlock>
+                    <Run Text="{DynamicResource S.Dup.Recycle}" /><Run Text=" (" /><Run Text="{Binding SelectedCount, Mode=OneWay}" /><Run Text=")" />
                 </TextBlock>
-            </DockPanel>
+            </ui:Button>
+            <TextBlock VerticalAlignment="Center" Style="{StaticResource DV.Body}">
+                <Run Text="{DynamicResource S.Dup.Reclaim}" /><Run Text=" " /><Run Text="{Binding ReclaimText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource DV.Accent}" />
+            </TextBlock>
+        </DockPanel>
 
-            <ItemsControl ItemsSource="{Binding Groups}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type d:DuplicateGroupRow}">
-                        <Border Style="{StaticResource DV.Card}" Padding="16,10">
-                            <StackPanel>
-                                <TextBlock Text="{Binding Header}" Style="{StaticResource DV.Body}" FontWeight="SemiBold" Margin="0,0,0,6" />
-                                <ItemsControl ItemsSource="{Binding Files}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type d:DuplicateFileRow}">
-                                            <Border Style="{StaticResource DV.Row}" Padding="0,6">
-                                                <DockPanel>
-                                                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" MinWidth="0" Margin="0,0,8,0" />
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Modified}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                                    <Border DockPanel.Dock="Right" Style="{StaticResource DV.Tag}" Visibility="{Binding IsKeep, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="{DynamicResource S.Dup.Kept}" FontSize="11" Foreground="{DynamicResource DV.Accent}" />
-                                                    </Border>
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Folder}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Groups}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type d:DuplicateGroupRow}">
+                    <Border Style="{StaticResource DV.Card}" Padding="16,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Header}" Style="{StaticResource DV.Body}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding Files}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type d:DuplicateFileRow}">
+                                        <Border Style="{StaticResource DV.Row}" Padding="0,6">
+                                            <DockPanel>
+                                                <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" MinWidth="0" Margin="0,0,8,0" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Modified}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource DV.Tag}" Visibility="{Binding IsKeep, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="{DynamicResource S.Dup.Kept}" FontSize="11" Foreground="{DynamicResource DV.Accent}" />
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Folder}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
 </Page>

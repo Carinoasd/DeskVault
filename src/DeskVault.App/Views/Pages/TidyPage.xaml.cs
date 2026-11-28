@@ -16,6 +16,17 @@ public partial class TidyPage
     {
         DataContext = _vm;
         InitializeComponent();
+        RuleTest.Rules = () => Services.AppHost.Current.Repository.GetRules();
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): the rule test box opened with an example.</summary>
+    internal void DemoRuleTest(string name, double sizeMb, double ageDays)
+    {
+        RuleTestCard.IsExpanded = true;
+        RuleTest.Set(name, sizeMb, ageDays);
+        // The whole card with some room above its header, once the expanded content has its height.
+        Dispatcher.BeginInvoke(() => RuleTestCard.BringIntoView(new Rect(0, -64, RuleTestCard.ActualWidth, RuleTestCard.ActualHeight + 64)),
+            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void OnRuleGripDown(object sender, MouseButtonEventArgs e)

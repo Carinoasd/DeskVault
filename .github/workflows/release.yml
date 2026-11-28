@@ -1,0 +1,61 @@
+name: release
+
+# Pushing a tag such as v1.1.0 builds, tests and publishes the portable DeskVault.exe on Windows, then creates the
+# GitHub release with two assets: DeskVault.exe and SHA256SUMS.txt. The release notes repeat the SHA-256, so the
+# in-app updater finds the same hash in the asset digest, SHA256SUMS.txt and the notes.
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Tag matches the version
+        shell: pwsh
+        run: |
+          $version = (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText
+          if ("v$version" -ne '${{ github.ref_name }}') { throw "Tag ${{ github.ref_name }} does not match Directory.Build.props version $version" }
+
+      - name: Restore
+        run: dotnet restore DeskVault.sln
+
+      - name: Build (Release)
+        run: dotnet build DeskVault.sln -c Release --no-restore
+
+      - name: Test (Release)
+        run: dotnet test DeskVault.sln -c Release --no-build
+
+      - name: Publish single-file DeskVault.exe
+        run: dotnet publish src/DeskVault.App/DeskVault.App.csproj -c Release -r win-x64 --self-contained true -o out
+
+      - name: SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash out/DeskVault.exe -Algorithm SHA256).Hash
+          Set-Content -Path out/SHA256SUMS.txt -Value "$hash  DeskVault.exe" -Encoding ascii
+          "SHA256=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Create the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $notes = @"
+          DeskVault $tag
+
+          - DeskVault.exe: portable single file for Windows 10 / 11 x64 (no .NET installation needed)
+          - SHA-256 (DeskVault.exe): ``$env:SHA256``
+          - Changes: https://github.com/${{ github.repository }}/blob/$tag/CHANGELOG.md
+          "@
+          gh release create $tag out/DeskVault.exe out/SHA256SUMS.txt --title "DeskVault $tag" --notes $notes --verify-tag

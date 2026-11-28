@@ -13,7 +13,7 @@ using DeskVault.Core.Models;
 namespace DeskVault.App.ViewModels.Dashboard;
 
 /// <summary>Shared scan scope (desktop, Downloads, archive, custom folder).</summary>
-public abstract partial class ScanScopeViewModel : ObservableObject
+public abstract partial class ScanScopeViewModel : ObservableObject, IDisposable
 {
     [ObservableProperty] private bool _includeDesktop = true;
     [ObservableProperty] private bool _includeDownloads = true;
@@ -68,6 +68,9 @@ public abstract partial class ScanScopeViewModel : ObservableObject
 
     [RelayCommand]
     private void CancelScan() => _cts?.Cancel();
+
+    /// <summary>The dashboard closed: a running scan stops instead of hashing on for a page nobody sees.</summary>
+    public void Dispose() => _cts?.Cancel();
 
     protected abstract Task RunScanAsync(IReadOnlyList<string> roots, CancellationToken ct);
 

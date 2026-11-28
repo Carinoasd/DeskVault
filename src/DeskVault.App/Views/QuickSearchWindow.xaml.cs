@@ -15,6 +15,8 @@ public partial class QuickSearchWindow
     private readonly QuickSearchViewModel _vm;
     private readonly Debouncer _debouncer;
     private readonly Wpf.Ui.Controls.Button[] _actionButtons;
+    /// <summary>True after ↑ / ↓ picked a result: Space then previews it instead of typing a space.</summary>
+    private bool _navigating;
 
     public QuickSearchWindow(SearchService service)
     {
@@ -28,6 +30,7 @@ public partial class QuickSearchWindow
             MakeAction("S.Search.ActAdmin", QuickAction.OpenAdmin),
             MakeAction("S.Search.ActReveal", QuickAction.Reveal),
             MakeAction("S.Search.ActCopy", QuickAction.CopyPath),
+            MakeAction("S.Search.ActPreview", QuickAction.Preview),
         };
         foreach (var b in _actionButtons) ActionBar.Items.Add(b);
         _vm.PropertyChanged += (_, e) =>
@@ -87,9 +90,33 @@ public partial class QuickSearchWindow
         Hide();
     }
 
-    private void OnDeactivated(object? sender, EventArgs e) => HideBar();
+    /// <summary>Loses focus: hides, except while its own quick preview is open (it comes back when the preview closes).</summary>
+    private void OnDeactivated(object? sender, EventArgs e)
+    {
+        if (QuickPreviewWindow.IsOpen) return;
+        HideBar();
+    }
 
-    private void OnQueryChanged(object sender, TextChangedEventArgs e) => _debouncer.Trigger();
+    private void OnQueryChanged(object sender, TextChangedEventArgs e)
+    {
+        _navigating = false;
+        _debouncer.Trigger();
+    }
+
+    /// <summary>Space-bar preview of the selected result, stepping through the result list.</summary>
+    private void PreviewSelected()
+    {
+        if (_vm.Selected == null) return;
+        var paths = _vm.Results.Select(r => r.Path).Where(p => System.IO.File.Exists(p) || System.IO.Directory.Exists(p)).ToList();
+        var index = paths.FindIndex(p => string.Equals(p, _vm.Selected.Path, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) return;
+        QuickPreviewWindow.ShowFor(paths, index, () =>
+        {
+            if (!IsVisible) return;
+            Activate();
+            QueryBox.Focus();
+        });
+    }
 
     private void OnResultDoubleClick(object sender, MouseButtonEventArgs e) => Run(QuickAction.Open);
 
@@ -97,6 +124,14 @@ public partial class QuickSearchWindow
     {
         _debouncer.Flush();
         if (_vm.Selected == null) return;
+        // A message row (an expression the calculator cannot read) does nothing; the bar stays open to fix it.
+        if (_vm.Selected.Row is { Run: null, CopyText: null }) return;
+        if (action == QuickAction.Preview)
+        {
+            _vm.ShowActions = false;
+            PreviewSelected();
+            return;
+        }
         _vm.Execute(action);
         if (action != QuickAction.CopyPath) HideBar();
         else _vm.ShowActions = false;
@@ -116,16 +151,22 @@ public partial class QuickSearchWindow
             case Key.Down:
                 _debouncer.Flush();
                 _vm.Move(1);
+                _navigating = true;
                 e.Handled = true;
                 break;
             case Key.Up:
                 _debouncer.Flush();
                 _vm.Move(-1);
+                _navigating = true;
+                e.Handled = true;
+                break;
+            case Key.Space when (_navigating || _vm.Query.Length == 0) && _vm.Selected != null && !_vm.ShowActions:
+                PreviewSelected();
                 e.Handled = true;
                 break;
             case Key.Tab:
                 _debouncer.Flush();
-                if (_vm.Selected != null)
+                if (_vm.Selected is { IsSpecial: false })
                 {
                     _vm.ShowActions = !_vm.ShowActions;
                     _vm.Action = QuickAction.Open;
@@ -137,7 +178,7 @@ public partial class QuickSearchWindow
                 e.Handled = true;
                 break;
             case Key.Right when _vm.ShowActions:
-                _vm.Action = (QuickAction)Math.Min(3, (int)_vm.Action + 1);
+                _vm.Action = (QuickAction)Math.Min(_actionButtons.Length - 1, (int)_vm.Action + 1);
                 e.Handled = true;
                 break;
             case Key.Enter:
@@ -151,7 +192,7 @@ public partial class QuickSearchWindow
                 if (_vm.Selected is { } selected)
                 {
                     Run(QuickAction.CopyPath);
-                    ToastService.ShowInfo(Loc.T("S.Search.Copied"), selected.Path);
+                    if (!selected.IsSpecial) ToastService.ShowInfo(Loc.T("S.Search.Copied"), selected.Path);
                 }
                 e.Handled = true;
                 break;

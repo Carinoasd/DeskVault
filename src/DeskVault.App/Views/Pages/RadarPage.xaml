@@ -4,95 +4,93 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:ctl="clr-namespace:DeskVault.App.Controls"
       xmlns:d="clr-namespace:DeskVault.App.ViewModels.Dashboard">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32,20,32,32">
-            <ctl:PageHeader Title="{DynamicResource S.Nav.Radar}" Subtitle="{DynamicResource S.Radar.Question}" />
+    <StackPanel Margin="32,20,32,32">
+        <ctl:PageHeader Title="{DynamicResource S.Nav.Radar}" Subtitle="{DynamicResource S.Radar.Question}" />
 
-            <Border Style="{StaticResource DV.Card}" Padding="16">
-                <StackPanel>
-                    <WrapPanel Margin="0,0,0,8">
-                        <CheckBox Content="{DynamicResource S.Scope.Desktop}" IsChecked="{Binding IncludeDesktop}" Margin="0,0,20,0" />
-                        <CheckBox Content="{DynamicResource S.Scope.Downloads}" IsChecked="{Binding IncludeDownloads}" Margin="0,0,20,0" />
-                        <CheckBox Content="{DynamicResource S.Scope.Archive}" IsChecked="{Binding IncludeArchive}" Margin="0,0,20,0" />
-                    </WrapPanel>
-                    <DockPanel Margin="0,0,0,12">
-                        <ui:Button DockPanel.Dock="Right" Content="{DynamicResource S.Common.Browse}" Command="{Binding BrowseCustomCommand}" Margin="8,0,0,0" />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource DV.IconButton}" Content="&#xE711;" Command="{Binding ClearCustomCommand}"
-                                ToolTip="{DynamicResource S.Common.Remove}" Visibility="{Binding CustomFolder, Converter={StaticResource NullToVis}}" />
-                        <ui:TextBox Text="{Binding CustomFolder, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.Scope.Custom}" />
-                    </DockPanel>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <ui:Button Content="{DynamicResource S.Common.Cancel}" Command="{Binding CancelScanCommand}" Margin="0,0,8,0"
-                                       Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
-                            <ui:Button Appearance="Primary" Content="{DynamicResource S.Clean.Scan}" Command="{Binding ScanCommand}"
-                                       IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}">
-                                <ui:Button.Icon><ui:SymbolIcon Symbol="DataBarVertical24" /></ui:Button.Icon>
-                            </ui:Button>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource S.Radar.MinSize}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <ui:NumberBox Value="{Binding MinSizeMb}" Minimum="0" Maximum="100000" Width="130" MaxDecimalPlaces="0" SmallChange="10" Margin="0,0,20,0" />
-                            <ui:TextBox Text="{Binding ExtensionFilter, UpdateSourceTrigger=PropertyChanged}" Width="200" PlaceholderText="{DynamicResource S.Radar.ExtFilter}" />
-                        </StackPanel>
-                    </DockPanel>
-                    <DockPanel Margin="0,12,0,0">
-                        <ui:ProgressRing DockPanel.Dock="Left" IsIndeterminate="True" Width="16" Height="16" Margin="0,0,10,0"
-                                         Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Text="{Binding Status}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" />
-                    </DockPanel>
-                </StackPanel>
-            </Border>
+        <Border Style="{StaticResource DV.Card}" Padding="16">
+            <StackPanel>
+                <WrapPanel Margin="0,0,0,8">
+                    <CheckBox Content="{DynamicResource S.Scope.Desktop}" IsChecked="{Binding IncludeDesktop}" Margin="0,0,20,0" />
+                    <CheckBox Content="{DynamicResource S.Scope.Downloads}" IsChecked="{Binding IncludeDownloads}" Margin="0,0,20,0" />
+                    <CheckBox Content="{DynamicResource S.Scope.Archive}" IsChecked="{Binding IncludeArchive}" Margin="0,0,20,0" />
+                </WrapPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <ui:Button DockPanel.Dock="Right" Content="{DynamicResource S.Common.Browse}" Command="{Binding BrowseCustomCommand}" Margin="8,0,0,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DV.IconButton}" Content="&#xE711;" Command="{Binding ClearCustomCommand}"
+                            ToolTip="{DynamicResource S.Common.Remove}" Visibility="{Binding CustomFolder, Converter={StaticResource NullToVis}}" />
+                    <ui:TextBox Text="{Binding CustomFolder, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.Scope.Custom}" />
+                </DockPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ui:Button Content="{DynamicResource S.Common.Cancel}" Command="{Binding CancelScanCommand}" Margin="0,0,8,0"
+                                   Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
+                        <ui:Button Appearance="Primary" Content="{DynamicResource S.Clean.Scan}" Command="{Binding ScanCommand}"
+                                   IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="DataBarVertical24" /></ui:Button.Icon>
+                        </ui:Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource S.Radar.MinSize}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ui:NumberBox Value="{Binding MinSizeMb}" Minimum="0" Maximum="100000" Width="130" MaxDecimalPlaces="0" SmallChange="10" Margin="0,0,20,0" />
+                        <ui:TextBox Text="{Binding ExtensionFilter, UpdateSourceTrigger=PropertyChanged}" Width="200" PlaceholderText="{DynamicResource S.Radar.ExtFilter}" />
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,12,0,0">
+                    <ui:ProgressRing DockPanel.Dock="Left" IsIndeterminate="True" Width="16" Height="16" Margin="0,0,10,0"
+                                     Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
 
-            <Border Style="{StaticResource DV.Card}" Padding="16,4" Margin="0,8,0,0" Visibility="{Binding Results.Count, Converter={StaticResource CountToVis}}">
-                <ItemsControl ItemsSource="{Binding View}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type d:RadarRow}">
-                            <Border Style="{StaticResource DV.Row}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="56" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="200" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource DV.Tag}" HorizontalAlignment="Left">
-                                        <TextBlock Text="{Binding Ext}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DV.Accent}" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                                            <Run Text="{Binding Modified, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Folder, Mode=OneWay}" />
-                                        </TextBlock>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock Text="{Binding SizeText}" Style="{StaticResource DV.Body}" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                                        <Grid Height="6" Margin="0,4,0,0">
-                                            <Border CornerRadius="3" Background="{DynamicResource DV.Track}" />
-                                            <Border CornerRadius="3" Background="{DynamicResource DV.Accent}" HorizontalAlignment="Left">
-                                                <Border.Width>
-                                                    <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                        <Binding Path="Fraction" />
-                                                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}" />
-                                                    </MultiBinding>
-                                                </Border.Width>
-                                            </Border>
-                                        </Grid>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Style="{StaticResource DV.IconButton}" Content="&#xE838;" ToolTip="{DynamicResource S.Item.Reveal}"
-                                                Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                        <Button Style="{StaticResource DV.IconButton}" Content="&#xE7B8;" ToolTip="{DynamicResource S.Radar.Archive}"
-                                                Command="{Binding DataContext.MoveToArchiveCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                        <Button Style="{StaticResource DV.IconButton}" Content="&#xE74D;" ToolTip="{DynamicResource S.Common.Recycle}"
-                                                Command="{Binding DataContext.RecycleCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+        <Border Style="{StaticResource DV.Card}" Padding="16,4" Margin="0,8,0,0" Visibility="{Binding Results.Count, Converter={StaticResource CountToVis}}">
+            <ItemsControl ItemsSource="{Binding View}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type d:RadarRow}">
+                        <Border Style="{StaticResource DV.Row}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource DV.Tag}" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding Ext}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DV.Accent}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                                        <Run Text="{Binding Modified, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Folder, Mode=OneWay}" />
+                                    </TextBlock>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{Binding SizeText}" Style="{StaticResource DV.Body}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    <Grid Height="6" Margin="0,4,0,0">
+                                        <Border CornerRadius="3" Background="{DynamicResource DV.Track}" />
+                                        <Border CornerRadius="3" Background="{DynamicResource DV.Accent}" HorizontalAlignment="Left">
+                                            <Border.Width>
+                                                <MultiBinding Converter="{StaticResource FractionWidth}">
+                                                    <Binding Path="Fraction" />
+                                                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}" />
+                                                </MultiBinding>
+                                            </Border.Width>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE838;" ToolTip="{DynamicResource S.Item.Reveal}"
+                                            Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE7B8;" ToolTip="{DynamicResource S.Radar.Archive}"
+                                            Command="{Binding DataContext.MoveToArchiveCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE74D;" ToolTip="{DynamicResource S.Common.Recycle}"
+                                            Command="{Binding DataContext.RecycleCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+    </StackPanel>
 </Page>

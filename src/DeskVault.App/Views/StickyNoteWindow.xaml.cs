@@ -43,7 +43,8 @@ public partial class StickyNoteWindow
     protected override void OnCollapsedVisualChanged(bool collapsed)
     {
         _vm.IsCollapsed = collapsed;
-        TitleBar.CornerRadius = collapsed ? new CornerRadius(7) : new CornerRadius(7, 7, 0, 0);
+        TitleBar.SetResourceReference(System.Windows.Controls.Border.CornerRadiusProperty,
+            collapsed ? "Glass.TitleCornerRadiusCollapsed" : "Glass.TitleCornerRadius");
         Body.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         Grips.Visibility = Body.Visibility;
         CollapseButton.Content = collapsed ? "\uE70D" : "\uE70E";
@@ -78,6 +79,52 @@ public partial class StickyNoteWindow
 
     private void OnMenuClick(object sender, RoutedEventArgs e) => ShowMenu(MenuButton);
 
+    // ------------------------------------------------------------------ to-do order (drag the grip)
+
+    private ChecklistItemViewModel? _draggedTodo;
+
+    private void OnTodoGripDown(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not ChecklistItemViewModel item) return;
+        _draggedTodo = item;
+        ((UIElement)sender).CaptureMouse();
+        e.Handled = true;
+    }
+
+    /// <summary>The dragged to-do moves live to the row under the pointer.</summary>
+    private void OnTodoGripMove(object sender, MouseEventArgs e)
+    {
+        if (_draggedTodo == null || e.LeftButton != MouseButtonState.Pressed) return;
+        var y = e.GetPosition(TodoList).Y;
+        var target = TodoList.Items.Count - 1;
+        for (var i = 0; i < TodoList.Items.Count; i++)
+        {
+            if (TodoList.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement row) continue;
+            var top = row.TranslatePoint(new Point(0, 0), TodoList).Y;
+            if (y < top + row.ActualHeight / 2)
+            {
+                target = i;
+                break;
+            }
+        }
+        var from = _vm.Checklist.IndexOf(_draggedTodo);
+        if (from >= 0 && target >= 0 && target != from) _vm.Checklist.Move(from, target);
+    }
+
+    private void OnTodoGripUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_draggedTodo == null) return;
+        ((UIElement)sender).ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void OnTodoGripLost(object sender, MouseEventArgs e)
+    {
+        if (_draggedTodo == null) return;
+        _draggedTodo = null;
+        _vm.SaveChecklistOrder();
+    }
+
     private void OnTodoKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
@@ -102,6 +149,17 @@ public partial class StickyNoteWindow
         var m = new MenuBuilder()
             .Item("S.Note.Rename", "\uE8AC", () => NoteCommands.Rename(note))
             .Item("S.Count.Add", "\uE787", () => _vm.AddCountdownCommand.Execute(null))
+            .Sub("S.Note.Color", "\uE790", s =>
+            {
+                foreach (var color in NoteColors.All)
+                {
+                    var c = color;
+                    s.ColorItem(NoteColors.NameKey(c), NoteColors.Brush(c), () => NoteCommands.SetColor(note, c), note.Color == c);
+                }
+                s.Separator();
+                s.Item("S.Color.Clear", "\uE711", () => NoteCommands.SetColor(note, NoteColor.None), note.Color != NoteColor.None);
+            })
+            .Item("S.Note.ExportMd", "\uE78C", () => NoteCommands.ExportMarkdown(note))
             .Separator()
             .Check("S.Shelf.AutoCollapse", note.AutoCollapse, () => NoteCommands.SetAutoCollapse(note, !note.AutoCollapse))
             .Check("S.Shelf.LockLayout", note.IsLocked, () => NoteCommands.SetLocked(note, !note.IsLocked))

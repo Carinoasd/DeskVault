@@ -24,4 +24,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
 $exe = Join-Path $Output 'DeskVault.exe'
 if (-not (Test-Path $exe)) { throw "DeskVault.exe not found in $Output" }
 $size = [Math]::Round((Get-Item $exe).Length / 1MB, 1)
+# Published next to the exe (attach it to the GitHub release): the in-app updater cross-checks it with the
+# asset digest and the release notes before installing anything.
+$hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+Set-Content -Path (Join-Path $Output 'SHA256SUMS.txt') -Value "$hash  DeskVault.exe" -Encoding ascii
 Write-Host "==> Done: $exe ($size MB)" -ForegroundColor Green
+Write-Host "==> SHA-256: $hash (SHA256SUMS.txt)" -ForegroundColor Green

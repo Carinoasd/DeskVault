@@ -43,4 +43,12 @@ public partial class SettingsPage
     }
 
     private void OnOnboarding(object sender, RoutedEventArgs e) => OpenOnboarding();
+
+    /// <summary>Sandbox walkthrough (--demo): the sponsor card opened for the capture.</summary>
+    internal void DemoExpandSponsor() => SponsorCard.IsExpanded = true;
+
+    /// <summary>Sandbox walkthrough (--demo): the backup section with the .deskvault association switch.</summary>
+    internal void DemoBackupSection() =>
+        Dispatcher.BeginInvoke(() => AssociationCard.BringIntoView(new Rect(0, -320, AssociationCard.ActualWidth, AssociationCard.ActualHeight + 400)),
+            System.Windows.Threading.DispatcherPriority.Loaded);
 }
