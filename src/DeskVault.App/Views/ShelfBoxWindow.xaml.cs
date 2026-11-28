@@ -298,6 +298,7 @@ public partial class ShelfBoxWindow
         m.Item("S.Note.New", "\uE70B", () => NoteCommands.CreateInteractive());
         m.Item("S.Shelf.DeleteBox", "\uE74D", () => ShelfCommands.DeleteBox(box));
         m.Separator();
+        m.Sub("S.Nav.Workspaces", "\uE7C4", TrayService.WorkspaceMenu);
         m.Item("S.Shelf.HideAll", "\uE7B3", () => AppHost.Current.ToggleDesktopWindows());
         AddDashboardMenuItem(m);
         return m;

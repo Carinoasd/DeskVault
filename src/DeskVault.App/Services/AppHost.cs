@@ -57,6 +57,7 @@ public sealed class AppHost : IDisposable
     public DesktopIntakeService? DesktopIntake { get; private set; }
     public DesktopBehaviorService? DesktopBehavior { get; private set; }
     public ClipboardHistoryService? ClipboardHistory { get; private set; }
+    public UpdateService? Updates { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "DeskVault.exe");
@@ -140,6 +141,7 @@ public sealed class AppHost : IDisposable
         DesktopIntake = new DesktopIntakeService();
         DesktopBehavior = new DesktopBehaviorService();
         ClipboardHistory = new ClipboardHistoryService(Messages);
+        Updates = new UpdateService();
 
         NativeIcons.RecoverAfterCrash();
         NativeIcons.ApplyPreference();
@@ -152,10 +154,35 @@ public sealed class AppHost : IDisposable
         DesktopIntake.Start();
         DesktopBehavior.Start();
         ClipboardHistory.Start();
+        Updates.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
         Hotkeys.RegisterFromSettings();
+    }
+
+    /// <summary>
+    /// After a .deskvault restore: settings, language, theme, hotkeys, the drop shelf queue, boxes, notes and the
+    /// native icon switch follow the restored data. The icon state of this session is kept so exit restores correctly.
+    /// </summary>
+    public void ReloadAfterRestore(AppSettings previous)
+    {
+        var restored = Repository.LoadSettings();
+        restored.OnboardingCompleted = true;
+        restored.NativeIconsHiddenByApp = previous.NativeIconsHiddenByApp;
+        var hideIcons = restored.HideNativeIcons;
+        restored.HideNativeIcons = previous.HideNativeIcons;
+        Settings = restored;
+        Loc.Apply(restored.Language);
+        ThemeService.ApplyTheme(restored.Theme);
+        ThemeService.ApplyMaterial(restored.Material, restored.BoxOpacity);
+        SaveSettings();
+        if (hideIcons != previous.HideNativeIcons) NativeIcons.SetHideWhileRunning(hideIcons);
+        Hotkeys?.RegisterFromSettings();
+        DropShelf?.ReloadQueue();
+        Shelves?.RequestSync();
+        Notes?.Sync();
+        ViewModels.CountdownEvents.RaiseChanged();
     }
 
     /// <summary>Alt+H: shows / hides every box and note together.</summary>
@@ -174,6 +201,7 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        Updates?.Dispose();
         ClipboardHistory?.Dispose();
         DesktopBehavior?.Dispose();
         DesktopIntake?.Dispose();

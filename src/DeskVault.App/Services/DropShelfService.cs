@@ -118,6 +118,13 @@ public sealed class DropShelfService : IDisposable
         w.ShowAt(monitor, false, cursor, activate: true);
     }
 
+    /// <summary>After a restore: the queue is the restored one.</summary>
+    public void ReloadQueue()
+    {
+        Queue.Clear();
+        Queue.Add(AppHost.Current.Repository.GetDropShelfPaths());
+    }
+
     public void ShowPinned()
     {
         ViewModel.IsPinned = true;

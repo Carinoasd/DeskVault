@@ -18,6 +18,7 @@ public sealed partial class SearchResultViewModel : ObservableObject
     public string Path => Result.Candidate.Path;
     public string SourceText => Loc.T("S.Search.Source." + Result.Candidate.Source);
     public bool RunAsAdmin => Result.Candidate.RunAsAdmin;
+    public bool IsWorkspace => Result.Candidate.Source == SearchSourceKind.Workspace;
 
     [ObservableProperty] private ImageSource? _icon;
 }
@@ -47,7 +48,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         {
             var vm = new SearchResultViewModel(r);
             Results.Add(vm);
-            AppHost.Current.Icons.Request(r.Candidate.Path, 32, img => vm.Icon = img);
+            if (!vm.IsWorkspace) AppHost.Current.Icons.Request(r.Candidate.Path, 32, img => vm.Icon = img);
         }
         Selected = Results.FirstOrDefault();
         ShowActions = false;
@@ -66,6 +67,12 @@ public sealed partial class QuickSearchViewModel : ObservableObject
     {
         if (Selected == null) return;
         var c = Selected.Result.Candidate;
+        // A workspace name: Enter starts the workspace.
+        if (WorkspaceSearchSource.TryGetId(c.Path, out var workspaceId))
+        {
+            if (action is QuickAction.Open or QuickAction.OpenAdmin) WorkspaceLauncher.Launch(workspaceId);
+            return;
+        }
         var item = c.ShelfItemId > 0 ? AppHost.Current.Repository.GetItem(c.ShelfItemId) : null;
         switch (action)
         {

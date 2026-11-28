@@ -136,6 +136,33 @@ public class WorkspaceTests : IDisposable
     }
 }
 
+/// <summary>Alt+Q: typing a workspace name finds the workspace first.</summary>
+public class WorkspaceSearchTests
+{
+    [Fact]
+    public void WorkspaceNames_AreSearchable_AndRankFirst()
+    {
+        var profiles = new[] { new WorkspaceProfile { Id = 7, Name = "網管巡檢" }, new WorkspaceProfile { Id = 8, Name = "Dev mode" }, new WorkspaceProfile { Id = 9, Name = " " } };
+        var shelf = new[] { new ShelfItem { Id = 1, Path = @"C:\Tools\Dev Tools.lnk" } };
+        var engine = new Core.Search.UnifiedSearchService(new Core.Search.ISearchSource[]
+        {
+            new Core.Search.ShelfSearchSource(() => shelf), new Core.Search.WorkspaceSearchSource(() => profiles),
+        });
+
+        var dev = engine.Search("dev");
+        Assert.Equal("workspace://8", dev[0].Candidate.Path);
+        Assert.Equal(Core.Search.SearchSourceKind.Workspace, dev[0].Candidate.Source);
+        // Pinyin initials of 網管巡檢.
+        Assert.Equal("workspace://7", engine.Search("wgxj")[0].Candidate.Path);
+        Assert.DoesNotContain(engine.Candidates, c => c.Path == "workspace://9");
+
+        Assert.True(Core.Search.WorkspaceSearchSource.TryGetId("workspace://8", out var id));
+        Assert.Equal(8, id);
+        Assert.False(Core.Search.WorkspaceSearchSource.TryGetId("workspace://x", out _));
+        Assert.False(Core.Search.WorkspaceSearchSource.TryGetId(@"C:\workspace\8", out _));
+    }
+}
+
 /// <summary>Clipboard history: private content is never recorded; repeats merge; pinned snippets are never pruned.</summary>
 public class ClipboardTests : IDisposable
 {

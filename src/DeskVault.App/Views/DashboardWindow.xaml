@@ -32,6 +32,9 @@
                 <ui:NavigationViewItem Content="{DynamicResource S.Nav.Notes}" TargetPageType="{x:Type pages:NotesPage}">
                     <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="NoteEdit24" /></ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.Workspaces}" TargetPageType="{x:Type pages:WorkspacesPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="WindowApps24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="{DynamicResource S.Nav.Duplicates}" TargetPageType="{x:Type pages:DuplicatesPage}">
                     <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="DocumentCopy24" /></ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>

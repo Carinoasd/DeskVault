@@ -148,6 +148,60 @@ public static class DemoSteps
             DiagnosticsCapture.Steps.Add(("dash_" + p, () => Views.DashboardLauncher.Show(p)));
         }
         DiagnosticsCapture.Steps.Add(("v11_dash_shelves_cards", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Shelves, 640)));
+        DiagnosticsCapture.Steps.Add(("v11_dash_notes_clipboard", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Notes, 2000)));
+        // 1.1: workspaces (seeded with paths that exist in every Windows installation), the editor, settings > about.
+        Views.WorkspaceEditDialog? editor = null;
+        DiagnosticsCapture.Steps.Add(("v11_workspaces", () =>
+        {
+            var repo = AppHost.Current.Repository;
+            var sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            var net = new Core.Models.WorkspaceProfile
+            {
+                Name = "網管巡檢", Color = "#005FB8",
+                Entries =
+                {
+                    new Core.Models.WorkspaceEntry { Kind = Core.Models.WorkspaceEntryKind.Program, Target = System.IO.Path.Combine(sys, "mstsc.exe"),
+                        Arguments = "/v:10.0.0.5", Bounds = new Core.Models.PixelRect(80, 60, 1280, 800), Monitor = @"\\.\DISPLAY1" },
+                    new Core.Models.WorkspaceEntry { Kind = Core.Models.WorkspaceEntryKind.Program, Target = System.IO.Path.Combine(sys, "notepad.exe"), RunAsAdmin = true,
+                        Arguments = @"C:\Windows\System32\drivers\etc\hosts" },
+                    new Core.Models.WorkspaceEntry { Kind = Core.Models.WorkspaceEntryKind.Url, Target = "https://10.0.0.1/" },
+                },
+            };
+            var dev = new Core.Models.WorkspaceProfile
+            {
+                Name = "開發模式", Color = "#0F7B0F",
+                Entries =
+                {
+                    new Core.Models.WorkspaceEntry { Kind = Core.Models.WorkspaceEntryKind.Folder, Target = DataPaths.UserDesktop },
+                    new Core.Models.WorkspaceEntry { Kind = Core.Models.WorkspaceEntryKind.Url, Target = "https://github.com/Carinoasd/DeskVault" },
+                },
+            };
+            repo.SaveWorkspace(net);
+            repo.SaveWorkspace(dev);
+            Views.DashboardLauncher.Show(Views.DashboardPage.Workspaces);
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_workspace_editor", () =>
+        {
+            var first = AppHost.Current.Repository.GetWorkspaces().FirstOrDefault();
+            if (first != null) editor = Views.WorkspaceEditDialog.DemoShow(first);
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_settings_about", () =>
+        {
+            editor?.Close();
+            Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Settings, 5000);
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_licenses", Views.LicenseWindow.ShowWindow));
+        DiagnosticsCapture.Steps.Add(("v11_update_dialog", () =>
+        {
+            foreach (var w in System.Windows.Application.Current.Windows.OfType<Views.LicenseWindow>().ToList()) w.Close();
+            var notes = "## 1.1.0\n- 桌面新檔自動入盒、Win + D 保持可見、雙擊桌布隱藏／顯示\n- 多選批次拖曳、緊湊列表、盒內即時篩選\n- 空白鍵快速預覽、剪貼簿歷史、工作場景、.deskvault 完整備份";
+            Views.UpdateDialog.ShowFor(new Core.Updates.ReleaseInfo("v1.1.0", "DeskVault 1.1.0", notes, "https://github.com/Carinoasd/DeskVault/releases/tag/v1.1.0",
+                false, false, Array.Empty<Core.Updates.ReleaseAsset>()));
+        }));
+        DiagnosticsCapture.Steps.Add(("v11_update_close", () =>
+        {
+            foreach (var w in System.Windows.Application.Current.Windows.OfType<Views.UpdateDialog>().ToList()) w.Close();
+        }));
         DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
         DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
         DiagnosticsCapture.Steps.Add(("search", () => AppHost.Current.Search?.ShowWithQuery("wx")));
@@ -160,6 +214,10 @@ public static class DemoSteps
             Views.DashboardLauncher.Show(Views.DashboardPage.Settings);
         }));
         DiagnosticsCapture.Steps.Add(("theme_dark_shelves", () => Views.DashboardLauncher.Show(Views.DashboardPage.Shelves)));
+        // 1.1 in the dark theme: switches with the bright blue track and white knob, and the sponsor code on its white frame.
+        DiagnosticsCapture.Steps.Add(("v11_dark_shelves_cards", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Shelves, 640)));
+        DiagnosticsCapture.Steps.Add(("v11_dark_settings_about", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Settings, 5000)));
+        DiagnosticsCapture.Steps.Add(("v11_dark_workspaces", () => Views.DashboardLauncher.Show(Views.DashboardPage.Workspaces)));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
     }
 

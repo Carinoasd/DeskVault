@@ -66,6 +66,23 @@ public static class ThemeService
         Set("AccentButtonForegroundPointerOver", "#FFFFFF", "#FFFFFF");
         Set("AccentButtonForegroundPressed", "#F2F7FD", "#F2F7FD");
 
+        // Switches: WPF-UI's dark theme puts a black knob on its light accent. Both themes use the same bright blue
+        // track with a pure white knob (white on #1B75D0 is 4.7:1), so every switch in the dark dashboard matches.
+        Set("ToggleSwitchFillOn", "#005FB8", "#1B75D0");
+        Set("ToggleSwitchFillOnPointerOver", "#1A6FC2", "#1A6CC0");
+        Set("ToggleSwitchFillOnPressed", "#2A76BF", "#155DA8");
+        Set("ToggleSwitchStrokeOn", "#005FB8", "#1B75D0");
+        Set("ToggleSwitchStrokeOnPointerOver", "#1A6FC2", "#1A6CC0");
+        Set("ToggleSwitchStrokeOnPressed", "#2A76BF", "#155DA8");
+        Set("ToggleSwitchKnobFillOn", "#FFFFFF", "#FFFFFF");
+        Set("ToggleSwitchKnobFillOnPointerOver", "#FFFFFF", "#FFFFFF");
+        Set("ToggleSwitchKnobFillOnPressed", "#FFFFFF", "#FFFFFF");
+        // Check boxes follow the same pairing (WPF-UI draws a black tick on its light accent in the dark theme).
+        Set("CheckBoxCheckBackgroundFillChecked", "#005FB8", "#1B75D0");
+        Set("CheckBoxCheckBackgroundFillCheckedPointerOver", "#1A6FC2", "#1A6CC0");
+        Set("CheckBoxCheckBackgroundFillCheckedPressed", "#2A76BF", "#155DA8");
+        Set("CheckBoxCheckGlyphForeground", "#FFFFFF", "#FFFFFF");
+
         Set("DV.WindowBackground", "#F3F4F8", "#1C1E24");
         Set("DV.NavBackground", "#F3F4F8", "#1C1E24");
         Set("DV.CardBackground", "#FFFFFF", "#2B2F38");

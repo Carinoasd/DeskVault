@@ -34,5 +34,12 @@
   <ItemGroup>
     <Resource Include="Assets\DeskVault.ico" />
     <Resource Include="Assets\DeskVault.png" />
+    <Resource Include="Assets\SponsorQr.jpg" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shown from Settings > About > Open-source licenses. -->
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="DeskVault.THIRD-PARTY-NOTICES.txt" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="DeskVault.LICENSE.txt" />
   </ItemGroup>
 </Project>

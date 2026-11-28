@@ -309,3 +309,35 @@
 - `Services/ClipboardHistoryService`：`ClipboardMonitor` 掛在既有 `MessageWindow`，只在功能開啟時掛載；暫停時完全不開啟剪貼簿。私密內容在讀取前就略過（日誌只記「已略過」不記內容）。文字存 SQLite；圖片縮到最長邊 1920 px、轉 PNG 存 `%LocalAppData%\DeskVault\clip_cache\`，修剪、清空、刪除時一併刪除不再被引用的圖片，啟動時清掉孤兒檔。DeskVault 自己寫回剪貼簿的內容以序號辨識，不會重複記錄。**沙盒執行一律不讀真實剪貼簿**（示範資料直接寫入沙盒資料庫）。
 - 剪貼簿分頁：即時搜尋（子字串＋拼音）、點一下寫回剪貼簿（文字一律以純文字寫回）、釘選常用片段（永遠置頂、不被修剪）、刪除、一鍵清空未釘選、暫停記錄開關；功能關閉時顯示「開啟剪貼簿歷史」按鈕。
 - 主控台「便箋與暫存架」頁新增「剪貼簿歷史」：記錄開關（自動略過密碼管理器內容）、記錄截圖與圖片、未釘選保留上限（10～200，預設 50，調低立即修剪）、檢視剪貼簿歷史。
+
+## Phase E：工作場景啟動器、`.deskvault` 完整備份 UI、GitHub 更新器、深色 `ToggleSwitch`、授權與贊助 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **346 / 346 通過**（新增工作場景搜尋、深色開關對比度、授權合規稽核）。
+
+### 工作場景啟動器
+
+- 主控台側邊欄新增「工作場景」頁（色標、名稱、程式／資料夾／網址數、啟動、編輯、刪除）。編輯器可新增程式（含參數、系統管理員、已開啟時聚焦）、資料夾、網址，或「擷取目前視窗」（`WindowEnumerator` 列出一般程式視窗，勾選後記錄執行檔、精確位置與螢幕），並可上下排序、清除已記錄的位置；儲存前逐項通過 `WorkspaceSafety` 檢查。
+- `Services/WorkspaceLauncher`：依序開啟；網址只用 `http(s)`；程式參數走安全護欄；「已開啟時聚焦」會把既有視窗還原並帶到前景，而不是再開一份；新視窗出現後（最多等 15 秒）以 `SetWindowPos` 歸位，位置先經 `WorkspaceSafety.Place`（回原螢幕，不在就以 `ScreenClamp` 拉回可見範圍）。捷徑會先讀出目標程式再比對視窗。
+- 啟動入口：主控台、系統列「工作場景」子選單、收納盒「…」選單、`Alt+Q`（`WorkspaceSearchSource`，輸入名稱或拼音首字母直接命中，排序優先於一般項目）。
+
+### 完整備份與還原（設定與備份頁）
+
+- 「建立完整備份…」：背景執行 `FullBackup.Create`（SQLite 線上備份、釘選剪貼簿圖片、`manifest.json`）。
+- 「從完整備份還原…」：先在背景完整驗證（Zip-Slip、宣告清單、大小、SHA-256、格式／Schema 版本、SQLite 完整性），失敗即告知「未做任何變更」；確認後先把目前資料另存到 `%LocalAppData%\DeskVault\backups\pre-restore-<時間>.deskvault`，再 `RestoreFrom`、複製剪貼簿圖片，`AppHost.ReloadAfterRestore` 重新套用設定、語言、主題、快捷鍵、暫存架佇列、盒子、便箋與原生圖示開關，並重新開啟主控台讓每一頁都重新載入。
+
+### GitHub 更新檢查器
+
+- 「關於」卡片新增「檢查更新」，另有「啟動時自動檢查更新（每日最多一次）」開關（預設開啟，啟動 20 秒後在背景檢查，有新版只跳通知不打斷）。
+- 更新對話框顯示新版號與 Release 說明摘要，提供「開啟 GitHub 下載頁」（只會開 DeskVault 自己的 Releases 頁）與「自動下載並更新重啟」。後者只在已發布的單一執行檔版本啟用（沙盒與開發版一律停用）：取得 `SHA256SUMS.txt`（若有）→ 三個來源的 SHA-256 必須一致 → `UpdateClient` 下載（每次重新導向都檢查網域）→ 雜湊與 64 位元 PE 驗證 → 寫出純 ASCII 的 `apply-update.cmd`、以環境變數傳入路徑、隱藏啟動 → `ExitGuard` 正常退出 → 腳本等待程序結束、再驗一次雜湊、備份舊 exe、替換、逐位元比對、重新啟動；任何失敗都還原舊 exe 並重新啟動舊版。下次啟動會通知更新結果，並清掉已用完的下載檔。
+- 腳本實際演練（scratchpad 內的中文路徑資料夾，以系統內建 exe 的副本代替）：成功替換＋保留備份、雜湊不符不動檔案、目標唯讀時回滾保留舊版、缺少參數不動檔案，四種情況皆符合預期。
+
+### 深色 `ToggleSwitch`
+
+- WPF-UI 深色主題的開啟狀態是黑色圓點配淺色強調色。`ThemeService.ApplyTheme` 統一覆寫 `ToggleSwitchFillOn`／`StrokeOn`／`KnobFillOn`（含滑過與按下）：深色 `#1B75D0`＋白色圓點、淺色 `#005FB8`＋白色圓點，與主按鈕同色；CheckBox 的勾選底色與勾號也改為同一組亮藍＋白色（原本深色是黑勾配淡青色）。`SourceAuditTests` 檢查每個狀態的白色圓點與勾號對比度都 ≥ 4.5:1。
+
+### 授權、第三方聲明與贊助
+
+- 新增 `LICENSE`（`Copyright (c) 2026 Carinoasd` ＋ 從 gnu.org 取得、與 GitHub 授權 API 版本逐字核對一致的 GNU GPL v3 全文）與 `THIRD-PARTY-NOTICES.txt`（.NET 8／WPF、WPF-UI、CommunityToolkit.Mvvm、Microsoft.Data.Sqlite、SQLitePCLRaw、SQLite、TinyPinyin 的授權與著作權行，資料取自本機 NuGet 套件的 nuspec 與授權檔；附 MIT、Apache-2.0 全文與 SQLite 公有領域聲明），兩者都內嵌到 `DeskVault.exe`。`Directory.Build.props` 的 Copyright 改為 `Copyright (c) 2026 Carinoasd`。
+- 贊助 QR Code 依指示從 `Carinoasd/tsdm_client` 原封不動下載（JPEG，1213 × 1169，SHA-256 `8AE858CF…`），存為 `src/DeskVault.App/Assets/SponsorQr.jpg`（WPF Resource）與 `docs/sponsor-qr.jpg`，兩份位元組相同。
+- 「設定與備份 → 關於」新增兩張卡片：「支持作者／贊助開發」（CardExpander，展開後置中顯示白色圓角底框中的 QR Code 與一行感謝文字，深色模式也能直接掃描；不會在日常使用中彈出）、「開源授權與第三方聲明」（顯示 GNU GPL-3.0，點「檢視」開啟視窗讀取內嵌的第三方聲明與授權全文）。
+- `SourceAuditTests.Licenses_AndThirdPartyNotices_AreComplete`：LICENSE 內容、每一個 `PackageReference` 都必須出現在第三方聲明、兩個檔案確實內嵌、QR 圖為 JPEG 且兩份相同、Copyright 正確。

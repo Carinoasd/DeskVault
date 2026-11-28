@@ -243,6 +243,97 @@ public class SourceAuditTests
         Assert.DoesNotContain("Current.Shutdown();\n    }", app.Replace("\r\n", "\n"));
     }
 
+    /// <summary>
+    /// 1.1 dark switches: WPF-UI's dark theme draws a black knob on its light accent. Every "on" state must use the
+    /// same bright blue track as the primary buttons with a white knob, readable (WCAG AA, 4.5:1) in both themes.
+    /// </summary>
+    [Fact]
+    public void ToggleSwitches_UseTheBrightBlueTrack_AndAWhiteKnob_WithEnoughContrast()
+    {
+        var theme = File.ReadAllText(Path.Combine(AppDir, "Services", "ThemeService.cs"));
+        (string Light, string Dark) Colors(string key)
+        {
+            var m = Regex.Match(theme, @"Set\(""" + Regex.Escape(key) + @""", ""(#[0-9A-F]{6})"", ""(#[0-9A-F]{6})""\)");
+            Assert.True(m.Success, key + " is not set to opaque #RRGGBB colours in both themes");
+            return (m.Groups[1].Value, m.Groups[2].Value);
+        }
+        static double Luminance(string hex)
+        {
+            double Channel(int i)
+            {
+                var c = Convert.ToInt32(hex.Substring(1 + i * 2, 2), 16) / 255.0;
+                return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Channel(0) + 0.7152 * Channel(1) + 0.0722 * Channel(2);
+        }
+        static double Ratio(string a, string b)
+        {
+            var (l1, l2) = (Luminance(a), Luminance(b));
+            return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+        }
+        Assert.Equal(("#005FB8", "#1B75D0"), Colors("ToggleSwitchFillOn"));
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            var fill = Colors("ToggleSwitchFillOn" + state);
+            var knob = Colors("ToggleSwitchKnobFillOn" + state);
+            Assert.Equal(("#FFFFFF", "#FFFFFF"), knob);
+            Assert.Equal(fill, Colors("ToggleSwitchStrokeOn" + state));
+            Assert.True(Ratio(knob.Light, fill.Light) >= 4.5, $"light {state}: {Ratio(knob.Light, fill.Light):0.00}:1");
+            Assert.True(Ratio(knob.Dark, fill.Dark) >= 4.5, $"dark {state}: {Ratio(knob.Dark, fill.Dark):0.00}:1");
+        }
+        // The switches share the primary button's blue.
+        Assert.Equal(Colors("AccentButtonBackground"), Colors("ToggleSwitchFillOn"));
+        // Check boxes: the same blue with a white tick.
+        var tick = Colors("CheckBoxCheckGlyphForeground");
+        Assert.Equal(("#FFFFFF", "#FFFFFF"), tick);
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            var fill = Colors("CheckBoxCheckBackgroundFillChecked" + state);
+            Assert.Equal(fill, Colors("ToggleSwitchFillOn" + state));
+            Assert.True(Ratio(tick.Dark, fill.Dark) >= 4.5 && Ratio(tick.Light, fill.Light) >= 4.5, "check box " + state);
+        }
+    }
+
+    /// <summary>
+    /// Licensing: GPL-3.0 LICENSE with the copyright line, a THIRD-PARTY-NOTICES.txt that names every bundled package
+    /// (checked against the PackageReferences, so a new dependency cannot ship unlisted), both embedded in the exe,
+    /// and the sponsor QR code shipped byte-identical in the app and the README.
+    /// </summary>
+    [Fact]
+    public void Licenses_AndThirdPartyNotices_AreComplete()
+    {
+        var root = RepoRoot();
+        var license = File.ReadAllText(Path.Combine(root, "LICENSE"));
+        Assert.Contains("Copyright (c) 2026 Carinoasd", license);
+        Assert.Contains("GNU GENERAL PUBLIC LICENSE", license);
+        Assert.Contains("Version 3, 29 June 2007", license);
+        Assert.Contains("END OF TERMS AND CONDITIONS", license);
+
+        var notices = File.ReadAllText(Path.Combine(root, "THIRD-PARTY-NOTICES.txt"));
+        var packageRef = new Regex(@"<PackageReference\s+Include=""([^""]+)""");
+        var shipped = ShippingFiles("*.csproj").SelectMany(f => packageRef.Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).Distinct().ToList();
+        Assert.NotEmpty(shipped);
+        var noticeNames = new Dictionary<string, string> { ["WPF-UI"] = "WPF-UI", ["CommunityToolkit.Mvvm"] = "CommunityToolkit.Mvvm",
+            ["Microsoft.Data.Sqlite"] = "Microsoft.Data.Sqlite", ["TinyPinyin"] = "TinyPinyin" };
+        foreach (var package in shipped)
+            Assert.True(notices.Contains(noticeNames.GetValueOrDefault(package, package), StringComparison.Ordinal), $"{package} is missing from THIRD-PARTY-NOTICES.txt");
+        foreach (var component in new[] { ".NET 8", "WPF", "SQLitePCLRaw", "SQLite", "Apache License", "MIT License", "Public Domain" })
+            Assert.Contains(component, notices);
+
+        var csproj = File.ReadAllText(Path.Combine(AppDir, "DeskVault.App.csproj"));
+        Assert.Contains(@"<EmbeddedResource Include=""..\..\THIRD-PARTY-NOTICES.txt"" LogicalName=""DeskVault.THIRD-PARTY-NOTICES.txt"" />", csproj);
+        Assert.Contains(@"<EmbeddedResource Include=""..\..\LICENSE"" LogicalName=""DeskVault.LICENSE.txt"" />", csproj);
+        Assert.Contains(@"<Resource Include=""Assets\SponsorQr.jpg"" />", csproj);
+
+        var appQr = File.ReadAllBytes(Path.Combine(AppDir, "Assets", "SponsorQr.jpg"));
+        var docsQr = File.ReadAllBytes(Path.Combine(root, "docs", "sponsor-qr.jpg"));
+        Assert.Equal(appQr, docsQr);
+        Assert.Equal(new byte[] { 0xFF, 0xD8 }, appQr[..2]);
+        Assert.Equal(new byte[] { 0xFF, 0xD9 }, appQr[^2..]);
+
+        Assert.Contains("<Copyright>Copyright (c) 2026 Carinoasd</Copyright>", File.ReadAllText(Path.Combine(root, "Directory.Build.props")));
+    }
+
     private static IEnumerable<string> ShippingFiles(string pattern) =>
         Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), pattern, SearchOption.AllDirectories)
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)

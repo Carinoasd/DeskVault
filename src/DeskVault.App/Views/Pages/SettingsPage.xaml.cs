@@ -43,4 +43,7 @@ public partial class SettingsPage
     }
 
     private void OnOnboarding(object sender, RoutedEventArgs e) => OpenOnboarding();
+
+    /// <summary>Sandbox walkthrough (--demo): the sponsor card opened for the capture.</summary>
+    internal void DemoExpandSponsor() => SponsorCard.IsExpanded = true;
 }

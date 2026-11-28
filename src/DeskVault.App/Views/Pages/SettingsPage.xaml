@@ -150,6 +150,16 @@
                     <ui:Button Content="{DynamicResource S.Set.Export}" Command="{Binding ExportCommand}" />
                 </StackPanel>
             </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="BoxMultiple24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Backup.Full}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Content="{DynamicResource S.Backup.Restore}" Command="{Binding RestoreFullCommand}" Margin="0,0,8,0" />
+                    <ui:Button Content="{DynamicResource S.Backup.Create}" Command="{Binding CreateFullCommand}" />
+                </StackPanel>
+            </ui:CardControl>
             <ui:CardControl Margin="0,0,0,8" x:Name="OnboardingCard">
                 <ui:CardControl.Icon><ui:SymbolIcon Symbol="Rocket24" /></ui:CardControl.Icon>
                 <ui:CardControl.Header>
@@ -170,8 +180,42 @@
                     </StackPanel>
                 </ui:CardControl.Header>
                 <StackPanel Orientation="Horizontal">
+                    <ui:Button Appearance="Primary" Content="{DynamicResource S.Update.Check}" Command="{Binding CheckUpdatesCommand}" Margin="0,0,8,0" />
                     <ui:Button Content="{DynamicResource S.Set.OpenData}" Command="{Binding OpenDataFolderCommand}" Margin="0,0,8,0" />
                     <ui:Button Content="{DynamicResource S.Set.OpenLogs}" Command="{Binding OpenLogsFolderCommand}" />
+                </StackPanel>
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="ArrowSyncCircle24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Update.AutoCheck}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding AutoCheckUpdates}" />
+            </ui:CardControl>
+            <ui:CardExpander x:Name="SponsorCard" Margin="0,0,0,8" ContentPadding="20,18">
+                <ui:CardExpander.Icon><ui:SymbolIcon Symbol="Gift24" /></ui:CardExpander.Icon>
+                <ui:CardExpander.Header>
+                    <TextBlock Text="{DynamicResource S.About.Sponsor}" Style="{StaticResource DV.Body}" />
+                </ui:CardExpander.Header>
+                <StackPanel HorizontalAlignment="Center">
+                    <!-- White frame: the code stays scannable in the dark theme too -->
+                    <Border Background="White" CornerRadius="12" Padding="14" BorderBrush="#1F000000" BorderThickness="1" HorizontalAlignment="Center">
+                        <Image Source="/DeskVault;component/Assets/SponsorQr.jpg" Width="220" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+                    <TextBlock Text="{DynamicResource S.About.SponsorThanks}" Style="{StaticResource DV.Body}" Margin="0,12,0,0"
+                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
+                </StackPanel>
+            </ui:CardExpander>
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Certificate24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.About.Licenses}" Style="{StaticResource DV.Body}" />
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource DV.Tag}" Margin="0,0,12,0">
+                        <TextBlock Text="GNU GPL-3.0" FontSize="12" Foreground="{DynamicResource DV.Accent}" />
+                    </Border>
+                    <ui:Button Content="{DynamicResource S.About.View}" Command="{Binding OpenLicensesCommand}" />
                 </StackPanel>
             </ui:CardControl>
         </StackPanel>

@@ -4,7 +4,7 @@ using DeskVault.App.Views.Pages;
 
 namespace DeskVault.App.Views;
 
-public enum DashboardPage { Shelves, Tidy, Notes, Duplicates, Radar, History, Settings }
+public enum DashboardPage { Shelves, Tidy, Notes, Workspaces, Duplicates, Radar, History, Settings }
 
 /// <summary>Start11 / Windows 11 Settings style Fluent control panel with seven pages.</summary>
 public partial class DashboardWindow
@@ -27,6 +27,7 @@ public partial class DashboardWindow
     {
         DashboardPage.Tidy => typeof(TidyPage),
         DashboardPage.Notes => typeof(NotesPage),
+        DashboardPage.Workspaces => typeof(WorkspacesPage),
         DashboardPage.Duplicates => typeof(DuplicatesPage),
         DashboardPage.Radar => typeof(RadarPage),
         DashboardPage.History => typeof(HistoryPage),
@@ -40,6 +41,7 @@ public partial class DashboardWindow
     internal void DemoScroll(DashboardPage page, double offset)
     {
         if (_pages.GetService(PageType(page)) is not System.Windows.Controls.Page p) return;
+        if (p is SettingsPage settings && offset > 1000) settings.DemoExpandSponsor();
         p.UpdateLayout();
         // The page's own scroll viewer, or the one the navigation view wraps the page in.
         if (p.Content is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 0 } inner)
@@ -106,6 +108,19 @@ public static class DashboardLauncher
             _window?.DemoScroll(page, offset);
         };
         timer.Start();
+    }
+
+    /// <summary>Closes and re-creates the dashboard (every page reloads, e.g. after a restore).</summary>
+    public static void Reopen(DashboardPage page)
+    {
+        var old = _window;
+        _window = null;
+        old?.Dispatcher.BeginInvoke(() =>
+        {
+            old.Close();
+            Show(page);
+        });
+        if (old == null) Show(page);
     }
 
     /// <summary>Registers dashboard shortcuts in the desktop windows' menus.</summary>

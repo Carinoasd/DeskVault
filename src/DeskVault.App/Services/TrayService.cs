@@ -73,6 +73,7 @@ public sealed class TrayService : IDisposable
             .Item("S.Tray.Search", "\uE721", () => host.Search?.Toggle(), gesture: s.HotkeySearch)
             .Item("S.Tray.DropShelf", "\uE7B8", () => host.DropShelf?.ToggleAtCursor(), gesture: s.HotkeyDropShelf)
             .Item("S.Tidy.Preview", "\uE8B3", DryRunPreviewDialog.ShowSuggested)
+            .Sub("S.Nav.Workspaces", "\uE7C4", WorkspaceMenu)
             .Separator()
             .Item(host.DesktopWindowsVisible ? "S.Tray.HideDesktop" : "S.Tray.ShowDesktop", "\uE7B3", host.ToggleDesktopWindows, gesture: s.HotkeyToggleDesktop)
             .Check("S.NativeIcons.Hide", host.NativeIcons.HideWhileRunning, () => ShelfCommands.SetHideNativeIcons(!host.NativeIcons.HideWhileRunning),
@@ -90,6 +91,16 @@ public sealed class TrayService : IDisposable
         anchor.Activate();
         m.Menu.PlacementTarget = anchor;
         m.Open(null);
+    }
+
+    /// <summary>One item per workspace (tray and box menus).</summary>
+    public static void WorkspaceMenu(MenuBuilder sub)
+    {
+        foreach (var w in AppHost.Current.Repository.GetWorkspaces())
+        {
+            var id = w.Id;
+            sub.Item("S.Ws.Launch", null, () => WorkspaceLauncher.Launch(id), w.Entries.Count > 0, headerOverride: w.Name);
+        }
     }
 
     private static void SetPause(DateTime? until)

@@ -139,6 +139,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _restoreIconsOnExit;
     [ObservableProperty] private string? _hotkeyMessage;
+    [ObservableProperty] private bool _autoCheckUpdates;
 
     public string Version => typeof(SettingsPageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
     public string DataFolder => DataPaths.AppDataDir;
@@ -158,6 +159,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
         WhitelistNames = string.Join(", ", s.WhitelistNames);
         AutoStart = StartupManager.IsEnabled(AppHost.ExecutablePath);
         RestoreIconsOnExit = s.RestoreIconsOnExit;
+        AutoCheckUpdates = s.AutoCheckUpdates;
         PinnedPaths.Clear();
         foreach (var p in s.PinnedPaths) PinnedPaths.Add(p);
         _loading = false;
@@ -186,6 +188,25 @@ public sealed partial class SettingsPageViewModel : ObservableObject
         Loc.Apply(value);
         Save();
     }
+
+    partial void OnAutoCheckUpdatesChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.AutoCheckUpdates = value;
+        Save();
+    }
+
+    [RelayCommand]
+    private async Task CheckUpdates()
+    {
+        if (AppHost.Current.Updates is { } updates) await updates.CheckAsync(manual: true);
+    }
+
+    [RelayCommand] private Task CreateFull() => FullBackupCommands.CreateAsync();
+
+    [RelayCommand] private Task RestoreFull() => FullBackupCommands.RestoreAsync();
+
+    [RelayCommand] private void OpenLicenses() => LicenseWindow.ShowWindow();
 
     partial void OnRestoreIconsOnExitChanged(bool value)
     {
