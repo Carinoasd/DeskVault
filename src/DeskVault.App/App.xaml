@@ -10,6 +10,8 @@
                 <ui:ControlsDictionary />
                 <ResourceDictionary Source="Strings/Strings.zh-TW.xaml" />
                 <ResourceDictionary Source="Themes/Glass.xaml" />
+                <ResourceDictionary Source="Themes/Wireframes.xaml" />
+                <ResourceDictionary Source="Themes/Dashboard.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <FontFamily x:Key="DV.FontFamily">Segoe UI Variable Text, Segoe UI, Microsoft JhengHei UI</FontFamily>
         </ResourceDictionary>

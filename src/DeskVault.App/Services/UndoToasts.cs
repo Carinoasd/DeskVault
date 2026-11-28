@@ -12,6 +12,7 @@ public static class UndoToasts
         var message = Loc.F("S.Toast.BatchSummary", batch.DoneCount, batch.SkippedCount);
         var actions = new List<ToastAction>();
         if (batch.DoneCount > 0 && batch.Id > 0) actions.Add(new ToastAction(Loc.T("S.Toast.Undo"), () => Undo(batch.Id), true));
+        actions.Add(new ToastAction(Loc.T("S.Toast.ViewHistory"), () => DashboardLauncher.Show(DashboardPage.History)));
         ToastService.Show(title, message, actions, TimeSpan.FromSeconds(8));
     }
 

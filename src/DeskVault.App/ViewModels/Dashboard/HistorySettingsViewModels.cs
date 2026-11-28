@@ -1,0 +1,283 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DeskVault.App.Services;
+using DeskVault.App.Views;
+using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
+using DeskVault.Win32;
+using Microsoft.Win32;
+
+namespace DeskVault.App.ViewModels.Dashboard;
+
+public sealed record HistoryEntryRow(HistoryEntry Entry)
+{
+    public string Name => Path.GetFileName(Entry.SourcePath.TrimEnd('\\'));
+    public string OpText => Loc.T("S.Hist.Op." + Entry.Op);
+    public string From => Entry.SourcePath;
+    public string? To => Entry.DestPath;
+    public bool HasTo => !string.IsNullOrEmpty(Entry.DestPath);
+    public string StatusText => Loc.T("S.Hist.Status." + Entry.Status) + (string.IsNullOrEmpty(Entry.Message) ? "" : " · " + Entry.Message);
+    public bool CanUndo => Entry.Status == HistoryEntryStatus.Done;
+    public bool IsProblem => Entry.Status is HistoryEntryStatus.Failed or HistoryEntryStatus.Skipped;
+}
+
+public sealed record HistoryBatchRow(HistoryBatch Batch)
+{
+    public string Title => Batch.Description;
+    public string When => Batch.CreatedAt.ToString("g");
+    public string SourceText => Loc.T("S.Hist.Source." + Batch.Source);
+    public string Summary => Loc.F("S.Toast.BatchSummary", Batch.DoneCount, Batch.SkippedCount);
+    public bool CanUndo => Batch.Entries.Any(e => e.Status == HistoryEntryStatus.Done);
+    public bool IsUndone => Batch.IsUndone;
+    public IReadOnlyList<HistoryEntryRow> Entries { get; } = Batch.Entries.Select(e => new HistoryEntryRow(e)).ToList();
+}
+
+/// <summary>Dashboard page 6: batch history with batch / single undo.</summary>
+public sealed partial class HistoryPageViewModel : ObservableObject
+{
+    public HistoryPageViewModel() => Refresh();
+
+    public ObservableCollection<HistoryBatchRow> Batches { get; } = new();
+
+    [ObservableProperty] private bool _isEmpty;
+
+    [RelayCommand]
+    public void Refresh()
+    {
+        Batches.Clear();
+        foreach (var b in AppHost.Current.Repository.GetBatches(300)) Batches.Add(new HistoryBatchRow(b));
+        IsEmpty = Batches.Count == 0;
+    }
+
+    [RelayCommand]
+    private void UndoBatch(HistoryBatchRow? row)
+    {
+        if (row == null) return;
+        UndoToasts.Undo(row.Batch.Id);
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void UndoEntry(HistoryEntryRow? row)
+    {
+        if (row == null) return;
+        var ok = AppHost.Current.Executor.UndoEntry(row.Entry.Id, out var message);
+        ToastService.ShowInfo(ok ? Loc.T("S.Toast.UndoDone") : Loc.T("S.Hist.UndoFailed"), message ?? row.Name);
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void Reveal(HistoryEntryRow? row)
+    {
+        if (row == null) return;
+        var target = row.Entry.Status == HistoryEntryStatus.Done && row.Entry.DestPath != null ? row.Entry.DestPath : row.Entry.SourcePath;
+        ShellActions.Reveal(target);
+    }
+
+    [RelayCommand]
+    private void ClearHistory()
+    {
+        if (!InputDialog.Confirm(Loc.T("S.Hist.ClearConfirm"), Loc.T("S.Hist.ClearDetail"), Loc.T("S.Hist.Clear"), danger: true)) return;
+        AppHost.Current.Repository.ClearHistory();
+        Refresh();
+    }
+}
+
+public sealed record LanguageOption(string Code, string Name);
+
+/// <summary>Dashboard page 7: appearance, language, paths, hotkeys, whitelist, startup, backup and about.</summary>
+public sealed partial class SettingsPageViewModel : ObservableObject
+{
+    private bool _loading;
+
+    public SettingsPageViewModel() => Load();
+
+    public IReadOnlyList<LanguageOption> Languages { get; } = new[]
+    {
+        new LanguageOption(CoreText.TraditionalChinese, "繁體中文"),
+        new LanguageOption(CoreText.SimplifiedChinese, "简体中文"),
+        new LanguageOption(CoreText.English, "English"),
+    };
+
+    public ObservableCollection<string> PinnedPaths { get; } = new();
+
+    [ObservableProperty] private ThemeMode _theme;
+    [ObservableProperty] private BoxMaterial _material;
+    [ObservableProperty] private string _language = "";
+    [ObservableProperty] private string _archiveRoot = "";
+    [ObservableProperty] private string _hotkeySearch = "";
+    [ObservableProperty] private string _hotkeyDropShelf = "";
+    [ObservableProperty] private string _hotkeyToggle = "";
+    [ObservableProperty] private string _whitelistExtensions = "";
+    [ObservableProperty] private string _whitelistNames = "";
+    [ObservableProperty] private bool _autoStart;
+    [ObservableProperty] private bool _restoreIconsOnExit;
+    [ObservableProperty] private string? _hotkeyMessage;
+
+    public string Version => typeof(SettingsPageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+    public string DataFolder => DataPaths.AppDataDir;
+
+    private void Load()
+    {
+        _loading = true;
+        var s = AppHost.Current.Settings;
+        Theme = s.Theme;
+        Material = s.Material;
+        Language = CoreText.Normalize(s.Language);
+        ArchiveRoot = s.ArchiveRoot;
+        HotkeySearch = s.HotkeySearch;
+        HotkeyDropShelf = s.HotkeyDropShelf;
+        HotkeyToggle = s.HotkeyToggleDesktop;
+        WhitelistExtensions = string.Join(", ", s.WhitelistExtensions);
+        WhitelistNames = string.Join(", ", s.WhitelistNames);
+        AutoStart = StartupManager.IsEnabled(AppHost.ExecutablePath);
+        RestoreIconsOnExit = s.RestoreIconsOnExit;
+        PinnedPaths.Clear();
+        foreach (var p in s.PinnedPaths) PinnedPaths.Add(p);
+        _loading = false;
+    }
+
+    private void Save() => AppHost.Current.SaveSettings();
+
+    partial void OnThemeChanged(ThemeMode value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.Theme = value;
+        ThemeService.ApplyTheme(value);
+        Save();
+    }
+
+    partial void OnMaterialChanged(BoxMaterial value)
+    {
+        if (_loading) return;
+        ShelfCommands.SetMaterial(value);
+    }
+
+    partial void OnLanguageChanged(string value)
+    {
+        if (_loading || string.IsNullOrEmpty(value)) return;
+        AppHost.Current.Settings.Language = value;
+        Loc.Apply(value);
+        Save();
+    }
+
+    partial void OnRestoreIconsOnExitChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.RestoreIconsOnExit = value;
+        Save();
+    }
+
+    partial void OnAutoStartChanged(bool value)
+    {
+        if (_loading) return;
+        try
+        {
+            StartupManager.SetEnabled(value, AppHost.ExecutablePath);
+            AppHost.Current.Settings.AutoStart = value;
+            Save();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            ToastService.ShowInfo(Loc.T("S.Toast.ErrorTitle"), ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void BrowseArchiveRoot()
+    {
+        var folder = InputDialog.PickFolder(ArchiveRoot);
+        if (folder == null) return;
+        ArchiveRoot = folder;
+        AppHost.Current.Settings.ArchiveRoot = folder;
+        Save();
+    }
+
+    [RelayCommand]
+    private void ApplyHotkeys()
+    {
+        foreach (var h in new[] { HotkeySearch, HotkeyDropShelf, HotkeyToggle })
+        {
+            if (!string.IsNullOrWhiteSpace(h) && !HotkeyGesture.TryParse(h, out _))
+            {
+                HotkeyMessage = Loc.F("S.Set.HotkeyInvalid", h);
+                return;
+            }
+        }
+        var s = AppHost.Current.Settings;
+        s.HotkeySearch = Normalize(HotkeySearch);
+        s.HotkeyDropShelf = Normalize(HotkeyDropShelf);
+        s.HotkeyToggleDesktop = Normalize(HotkeyToggle);
+        Save();
+        var failed = AppHost.Current.Hotkeys?.RegisterFromSettings() ?? Array.Empty<string>();
+        HotkeyMessage = failed.Count == 0 ? Loc.T("S.Set.HotkeysApplied") : Loc.F("S.Set.HotkeysFailed", string.Join("、", failed));
+    }
+
+    private static string Normalize(string text) => HotkeyGesture.TryParse(text, out var g) ? g.ToString() : "";
+
+    [RelayCommand]
+    private void ApplyWhitelist()
+    {
+        var s = AppHost.Current.Settings;
+        s.WhitelistExtensions = Core.Rules.RuleEvaluator.SplitList(WhitelistExtensions)
+            .Select(Core.Rules.FileGuards.NormalizeExtension).Where(e => e.Length > 1).Distinct().ToList();
+        s.WhitelistNames = WhitelistNames.Split(new[] { ',', ';', '，' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        Save();
+        Load();
+        ToastService.ShowInfo(Loc.T("S.Set.WhitelistSaved"), "");
+    }
+
+    [RelayCommand]
+    private void RemovePinned(string? path)
+    {
+        if (path == null) return;
+        AppHost.Current.Settings.PinnedPaths.RemoveAll(p => DataPaths.PathEquals(p, path));
+        Save();
+        PinnedPaths.Remove(path);
+    }
+
+    [RelayCommand]
+    private void Export()
+    {
+        var dlg = new SaveFileDialog
+        {
+            FileName = $"DeskVault-backup-{DateTime.Now:yyyyMMdd}.json",
+            Filter = "JSON|*.json",
+            Title = Loc.T("S.Set.Export"),
+        };
+        if (dlg.ShowDialog() != true) return;
+        File.WriteAllText(dlg.FileName, SettingsPorter.Export(AppHost.Current.Settings, AppHost.Current.Repository.GetRules()));
+        ToastService.ShowInfo(Loc.T("S.Set.Exported"), dlg.FileName);
+    }
+
+    [RelayCommand]
+    private void Import()
+    {
+        var dlg = new OpenFileDialog { Filter = "JSON|*.json", Title = Loc.T("S.Set.Import") };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            var backup = SettingsPorter.Import(File.ReadAllText(dlg.FileName));
+            if (!InputDialog.Confirm(Loc.T("S.Set.ImportConfirm"), Loc.F("S.Set.ImportDetail", backup.Rules.Count), Loc.T("S.Set.Import"))) return;
+            backup.Settings.OnboardingCompleted = true;
+            AppHost.Current.ReplaceSettings(backup.Settings);
+            AppHost.Current.Repository.ReplaceRules(backup.Rules);
+            Loc.Apply(backup.Settings.Language);
+            ThemeService.ApplyTheme(backup.Settings.Theme);
+            ThemeService.ApplyMaterial(backup.Settings.Material, backup.Settings.BoxOpacity);
+            AppHost.Current.Hotkeys?.RegisterFromSettings();
+            Load();
+            ToastService.ShowInfo(Loc.T("S.Set.Imported"), dlg.FileName);
+        }
+        catch (InvalidDataException ex)
+        {
+            ToastService.ShowInfo(Loc.T("S.Set.ImportFailed"), ex.Message);
+        }
+    }
+
+    [RelayCommand] private void OpenDataFolder() => ShellActions.OpenFolder(DataPaths.AppDataDir);
+    [RelayCommand] private void OpenLogsFolder() => ShellActions.OpenFolder(DataPaths.LogsDir);
+}

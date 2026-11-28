@@ -40,6 +40,13 @@ public static class DemoSteps
             shelf.ViewModel.Add(System.IO.Directory.EnumerateFileSystemEntries(DataPaths.UserDesktop).Take(5));
             shelf.ShowPinned();
         }));
+        foreach (var page in Enum.GetValues<Views.DashboardPage>())
+        {
+            var p = page;
+            DiagnosticsCapture.Steps.Add(("dash_" + p, () => Views.DashboardLauncher.Show(p)));
+        }
+        DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
+        DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
     }
 

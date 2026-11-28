@@ -36,7 +36,7 @@ public class SourceAuditTests
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var xamlRegex = new Regex(@"(?:DynamicResource|StaticResource)\s+(S\.[A-Za-z0-9_.]+)");
-        var csRegex = new Regex("\"(S\\.[A-Z][A-Za-z0-9_]*\\.[A-Za-z0-9_.]+)\"");
+        var csRegex = new Regex(@"""(S\.[A-Z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)""");
         foreach (var f in SourceFiles("*.xaml").Where(f => !f.Contains(Path.DirectorySeparatorChar + "Strings" + Path.DirectorySeparatorChar)))
             foreach (Match m in xamlRegex.Matches(File.ReadAllText(f))) keys.Add(m.Groups[1].Value);
         foreach (var f in SourceFiles("*.cs"))
@@ -66,6 +66,25 @@ public class SourceAuditTests
         {
             var dict = LoadDictionary(lang);
             var missing = used.Where(k => !dict.ContainsKey(k)).OrderBy(k => k).ToList();
+            Assert.True(missing.Count == 0, $"{lang} is missing: {string.Join(", ", missing)}");
+        }
+    }
+
+    /// <summary>Keys composed at runtime from enum names ("S.Rule.Field." + field, ...).</summary>
+    [Fact]
+    public void DynamicKeyFamilies_AreComplete()
+    {
+        var expected = new List<string>();
+        expected.AddRange(Enum.GetNames<Models.ConditionField>().Select(n => "S.Rule.Field." + n));
+        expected.AddRange(Enum.GetNames<Models.RuleActionType>().Select(n => "S.Rule.Action." + n));
+        expected.AddRange(Enum.GetNames<Models.HistoryOp>().Select(n => "S.Hist.Op." + n));
+        expected.AddRange(Enum.GetNames<Models.HistoryEntryStatus>().Select(n => "S.Hist.Status." + n));
+        expected.AddRange(Enum.GetNames<Models.HistorySource>().Select(n => "S.Hist.Source." + n));
+        expected.AddRange(new[] { "size", "partial", "full", "scan" }.Select(s => "S.Clean.Stage." + s));
+        foreach (var lang in Languages)
+        {
+            var dict = LoadDictionary(lang);
+            var missing = expected.Where(k => !dict.ContainsKey(k)).ToList();
             Assert.True(missing.Count == 0, $"{lang} is missing: {string.Join(", ", missing)}");
         }
     }

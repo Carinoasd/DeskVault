@@ -1,0 +1,50 @@
+<ui:FluentWindow x:Class="DeskVault.App.Views.DashboardWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:pages="clr-namespace:DeskVault.App.Views.Pages"
+                 Title="DeskVault" Width="1160" Height="780" MinWidth="920" MinHeight="600"
+                 WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None" WindowCornerPreference="Round"
+                 Background="{DynamicResource DV.WindowBackground}" FontFamily="{DynamicResource DV.FontFamily}"
+                 Icon="/DeskVault;component/Assets/DeskVault.ico">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="DeskVault" Height="40">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="/DeskVault;component/Assets/DeskVault.png" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <ui:NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="220" IsPaneToggleVisible="False"
+                           IsBackButtonVisible="Visible" Padding="0" FrameMargin="0">
+            <ui:NavigationView.MenuItems>
+                <ui:NavigationViewItem x:Name="NavShelves" Content="{DynamicResource S.Nav.Shelves}" TargetPageType="{x:Type pages:ShelvesPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="Board24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.Tidy}" TargetPageType="{x:Type pages:TidyPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="Broom24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.Notes}" TargetPageType="{x:Type pages:NotesPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="NoteEdit24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.Duplicates}" TargetPageType="{x:Type pages:DuplicatesPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="DocumentCopy24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.Radar}" TargetPageType="{x:Type pages:RadarPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="DataBarVertical24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.History}" TargetPageType="{x:Type pages:HistoryPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="History24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.Settings}" TargetPageType="{x:Type pages:SettingsPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="Settings24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+            </ui:NavigationView.MenuItems>
+        </ui:NavigationView>
+    </Grid>
+</ui:FluentWindow>

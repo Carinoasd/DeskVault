@@ -106,6 +106,7 @@ public static class CoreText
         ["Folder.Engineering"] = new("工程與壓縮包", "工程与压缩包", "Engineering"),
         ["Folder.OldFolders"] = new("舊資料夾", "旧文件夹", "Old Folders"),
         ["Ext.Other"] = new("其他", "其他", "Other"),
+        ["Folder.Large"] = new("大檔案", "大文件", "Large Files"),
 
         ["Msg.Locked"] = new("檔案使用中，已延後處理", "文件使用中，已延后处理", "File is in use; postponed"),
         ["Msg.NotFound"] = new("來源已不存在", "来源已不存在", "Source no longer exists"),

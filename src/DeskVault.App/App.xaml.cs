@@ -2,6 +2,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using DeskVault.App.Services;
+using DeskVault.App.Views;
 using DeskVault.Core.Infrastructure;
 using DeskVault.Core.Models;
 
@@ -78,8 +79,9 @@ public partial class App
     {
         var host = AppHost.Current;
         if (host.Repository.GetBoxes().Count == 0) ShelfCommands.CreateBox(CoreText.Get("Box.Default"));
+        DashboardLauncher.RegisterMenuHooks();
         host.StartServices();
-        host.Notes!.ShowStartupReminder(null);
+        host.Notes!.ShowStartupReminder(() => DashboardLauncher.Show(DashboardPage.Notes));
     }
 
     private void ListenForActivation()
@@ -93,11 +95,8 @@ public partial class App
         thread.Start();
     }
 
-    private static void OnSecondInstance()
-    {
-        var shelves = AppHost.Current.Shelves;
-        if (shelves != null && !shelves.AreVisible) shelves.SetAllVisible(true);
-    }
+    /// <summary>Launching DeskVault again opens the dashboard of the running instance.</summary>
+    private static void OnSecondInstance() => DashboardLauncher.Show();
 
     private void RegisterExceptionHandlers()
     {

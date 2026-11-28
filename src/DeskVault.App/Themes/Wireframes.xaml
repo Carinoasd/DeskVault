@@ -1,0 +1,277 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Pure XAML vector previews for the visual selector cards (crisp at any DPI).
+        Design grid: 120 x 76 units. x:Shared="False" so each card gets its own instance.
+    -->
+
+    <LinearGradientBrush x:Key="WF.Wallpaper" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FF6FA8DC" Offset="0" />
+        <GradientStop Color="#FF8E7CC3" Offset="0.55" />
+        <GradientStop Color="#FFF6B26B" Offset="1" />
+    </LinearGradientBrush>
+
+    <Style x:Key="WF.Desk" TargetType="Rectangle">
+        <Setter Property="Width" Value="120" />
+        <Setter Property="Height" Value="76" />
+        <Setter Property="RadiusX" Value="4" />
+        <Setter Property="RadiusY" Value="4" />
+        <Setter Property="Fill" Value="{DynamicResource DV.WireDesk}" />
+    </Style>
+    <Style x:Key="WF.Box" TargetType="Rectangle">
+        <Setter Property="RadiusX" Value="2.5" />
+        <Setter Property="RadiusY" Value="2.5" />
+        <Setter Property="Fill" Value="{DynamicResource DV.WireFrame}" />
+        <Setter Property="Stroke" Value="{DynamicResource DV.WireStroke}" />
+        <Setter Property="StrokeThickness" Value="0.8" />
+    </Style>
+    <Style x:Key="WF.Block" TargetType="Rectangle">
+        <Setter Property="Width" Value="5" />
+        <Setter Property="Height" Value="5" />
+        <Setter Property="RadiusX" Value="1" />
+        <Setter Property="RadiusY" Value="1" />
+        <Setter Property="Fill" Value="{DynamicResource DV.WireBlock}" />
+    </Style>
+    <Style x:Key="WF.Tab" TargetType="Rectangle">
+        <Setter Property="Width" Value="9" />
+        <Setter Property="Height" Value="3" />
+        <Setter Property="RadiusX" Value="1" />
+        <Setter Property="RadiusY" Value="1" />
+        <Setter Property="Fill" Value="{DynamicResource DV.WireBlock}" />
+    </Style>
+
+    <!-- ===================== Shelf layout styles ===================== -->
+
+    <Viewbox x:Key="WF.Layout.LeftTabbed" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="6" Canvas.Top="6" Width="40" Height="64" />
+            <Rectangle Style="{StaticResource WF.Tab}" Canvas.Left="9" Canvas.Top="10" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Style="{StaticResource WF.Tab}" Canvas.Left="20" Canvas.Top="10" />
+            <Rectangle Style="{StaticResource WF.Tab}" Canvas.Left="31" Canvas.Top="10" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="18" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="18" Canvas.Top="18" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="26" Canvas.Top="18" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="34" Canvas.Top="18" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="27" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="18" Canvas.Top="27" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="26" Canvas.Top="27" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="34" Canvas.Top="27" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="36" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="18" Canvas.Top="36" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Layout.TwoColumn" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="6" Canvas.Top="6" Width="28" Height="30" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="38" Canvas.Top="6" Width="28" Height="30" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="6" Canvas.Top="40" Width="28" Height="30" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="38" Canvas.Top="40" Width="28" Height="30" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="18" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="42" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="50" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="46" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="42" Canvas.Top="46" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="50" Canvas.Top="46" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Layout.SlimStrip" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="6" Canvas.Top="6" Width="24" Height="7" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="34" Canvas.Top="6" Width="24" Height="34" />
+            <Rectangle Canvas.Left="34" Canvas.Top="6" Width="24" Height="7" RadiusX="2.5" RadiusY="2.5" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="62" Canvas.Top="6" Width="24" Height="7" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="90" Canvas.Top="6" Width="24" Height="7" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="38" Canvas.Top="17" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="46" Canvas.Top="17" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="38" Canvas.Top="26" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="46" Canvas.Top="26" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Layout.Symmetric" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="6" Canvas.Top="6" Width="26" Height="31" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="6" Canvas.Top="40" Width="26" Height="30" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="88" Canvas.Top="6" Width="26" Height="31" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="88" Canvas.Top="40" Width="26" Height="30" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="18" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="46" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="92" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="100" Canvas.Top="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="92" Canvas.Top="46" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Layout.Free" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="8" Canvas.Top="8" Width="34" Height="26" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="52" Canvas.Top="20" Width="26" Height="40" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="86" Canvas.Top="8" Width="26" Height="22" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="14" Canvas.Top="44" Width="28" Height="24" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="14" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="20" Canvas.Top="14" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="56" Canvas.Top="26" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="90" Canvas.Top="14" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="18" Canvas.Top="50" />
+        </Canvas>
+    </Viewbox>
+
+    <!-- ===================== Tidy modes ===================== -->
+
+    <Viewbox x:Key="WF.Tidy.Suggest" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="10" Width="7" Height="9" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="22" Canvas.Top="10" Width="7" Height="9" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="24" Width="7" Height="9" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="22" Canvas.Top="24" Width="7" Height="9" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="34" Canvas.Top="10" Width="7" Height="9" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="62" Canvas.Top="48" Width="52" Height="22" />
+            <Rectangle Canvas.Left="66" Canvas.Top="52" Width="30" Height="3" RadiusX="1" RadiusY="1" Fill="{DynamicResource DV.WireStroke}" />
+            <Rectangle Canvas.Left="66" Canvas.Top="58" Width="22" Height="2.5" RadiusX="1" RadiusY="1" Fill="{DynamicResource DV.WireBlock}" />
+            <Rectangle Canvas.Left="92" Canvas.Top="62" Width="18" Height="5" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource DV.WireAccent}" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Tidy.Auto" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="14" Canvas.Top="16" Width="9" Height="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="14" Canvas.Top="32" Width="9" Height="12" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="14" Canvas.Top="48" Width="9" Height="12" />
+            <Path Data="M32,38 L70,38 M64,32 L71,38 L64,44" Stroke="{DynamicResource DV.WireAccent}" StrokeThickness="2.5"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <Path Data="M80,26 L92,26 L95,29 L108,29 L108,52 L80,52 Z" Fill="{DynamicResource DV.WireFrame}" Stroke="{DynamicResource DV.WireStroke}" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="80" Canvas.Top="32" Width="28" Height="20" Fill="{DynamicResource DV.WireBlock}" Opacity="0.6" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Tidy.Manual" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="18" Canvas.Top="8" Width="84" Height="60" />
+            <Rectangle Canvas.Left="24" Canvas.Top="16" Width="5" Height="5" RadiusX="1" RadiusY="1" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Canvas.Left="33" Canvas.Top="17" Width="50" Height="3" RadiusX="1" RadiusY="1" Fill="{DynamicResource DV.WireBlock}" />
+            <Rectangle Canvas.Left="24" Canvas.Top="26" Width="5" Height="5" RadiusX="1" RadiusY="1" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Canvas.Left="33" Canvas.Top="27" Width="42" Height="3" RadiusX="1" RadiusY="1" Fill="{DynamicResource DV.WireBlock}" />
+            <Rectangle Canvas.Left="24" Canvas.Top="36" Width="5" Height="5" RadiusX="1" RadiusY="1" Stroke="{DynamicResource DV.WireStroke}" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="33" Canvas.Top="37" Width="46" Height="3" RadiusX="1" RadiusY="1" Fill="{DynamicResource DV.WireBlock}" />
+            <Rectangle Canvas.Left="74" Canvas.Top="54" Width="22" Height="7" RadiusX="2" RadiusY="2" Fill="{DynamicResource DV.WireAccent}" />
+        </Canvas>
+    </Viewbox>
+
+    <!-- ===================== Box materials ===================== -->
+
+    <Viewbox x:Key="WF.Material.Frost" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4" Fill="{StaticResource WF.Wallpaper}" />
+            <Rectangle Canvas.Left="20" Canvas.Top="12" Width="80" Height="52" RadiusX="4" RadiusY="4" Fill="#D9F7F8FA" Stroke="#FFFFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="20" Canvas.Top="12" Width="80" Height="9" RadiusX="4" RadiusY="4" Fill="#14002040" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="28" Canvas.Top="28" Fill="#FF7FA8D6" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="38" Canvas.Top="28" Fill="#FF9AA5B5" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="48" Canvas.Top="28" Fill="#FF9AA5B5" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="28" Canvas.Top="38" Fill="#FF9AA5B5" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Material.Dark" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4" Fill="{StaticResource WF.Wallpaper}" />
+            <Rectangle Canvas.Left="20" Canvas.Top="12" Width="80" Height="52" RadiusX="4" RadiusY="4" Fill="#D11F2229" Stroke="#55FFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="20" Canvas.Top="12" Width="80" Height="9" RadiusX="4" RadiusY="4" Fill="#26FFFFFF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="28" Canvas.Top="28" Fill="#FF4CC2FF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="38" Canvas.Top="28" Fill="#FF6B7380" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="48" Canvas.Top="28" Fill="#FF6B7380" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="28" Canvas.Top="38" Fill="#FF6B7380" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Material.Clear" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4" Fill="{StaticResource WF.Wallpaper}" />
+            <Rectangle Canvas.Left="20" Canvas.Top="12" Width="80" Height="52" RadiusX="4" RadiusY="4" Fill="#33101418" Stroke="#99FFFFFF" StrokeThickness="0.8" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="28" Canvas.Top="28" Fill="#EEFFFFFF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="38" Canvas.Top="28" Fill="#EEFFFFFF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="48" Canvas.Top="28" Fill="#EEFFFFFF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="28" Canvas.Top="38" Fill="#EEFFFFFF" />
+        </Canvas>
+    </Viewbox>
+
+    <!-- ===================== Dashboard theme ===================== -->
+
+    <Viewbox x:Key="WF.Theme.Light" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Canvas.Left="10" Canvas.Top="6" Width="100" Height="64" RadiusX="4" RadiusY="4" Fill="#FFF3F4F8" Stroke="#FFC9D1DC" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="16" Canvas.Top="16" Width="22" Height="4" RadiusX="1" RadiusY="1" Fill="#FFC9D1DC" />
+            <Rectangle Canvas.Left="14" Canvas.Top="24" Width="2" Height="5" Fill="#FF005FB8" />
+            <Rectangle Canvas.Left="18" Canvas.Top="24" Width="20" Height="4" RadiusX="1" RadiusY="1" Fill="#FFC9D1DC" />
+            <Rectangle Canvas.Left="44" Canvas.Top="14" Width="58" Height="22" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFDDE2E8" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="44" Canvas.Top="40" Width="58" Height="22" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFDDE2E8" StrokeThickness="0.6" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Theme.Dark" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Canvas.Left="10" Canvas.Top="6" Width="100" Height="64" RadiusX="4" RadiusY="4" Fill="#FF1C1E24" Stroke="#FF3A3D45" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="16" Canvas.Top="16" Width="22" Height="4" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="14" Canvas.Top="24" Width="2" Height="5" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="18" Canvas.Top="24" Width="20" Height="4" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="44" Canvas.Top="14" Width="58" Height="22" RadiusX="2" RadiusY="2" Fill="#FF272A30" Stroke="#FF363A42" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="44" Canvas.Top="40" Width="58" Height="22" RadiusX="2" RadiusY="2" Fill="#FF272A30" Stroke="#FF363A42" StrokeThickness="0.6" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Theme.System" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Canvas.Left="10" Canvas.Top="6" Width="100" Height="64" RadiusX="4" RadiusY="4" Fill="#FFF3F4F8" Stroke="#FFC9D1DC" StrokeThickness="0.8" />
+            <Path Data="M60,6 L106,6 A4,4 0 0 1 110,10 L110,66 A4,4 0 0 1 106,70 L60,70 Z" Fill="#FF1C1E24" />
+            <Rectangle Canvas.Left="16" Canvas.Top="16" Width="22" Height="4" RadiusX="1" RadiusY="1" Fill="#FFC9D1DC" />
+            <Rectangle Canvas.Left="18" Canvas.Top="26" Width="34" Height="22" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFDDE2E8" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="68" Canvas.Top="26" Width="34" Height="22" RadiusX="2" RadiusY="2" Fill="#FF272A30" Stroke="#FF363A42" StrokeThickness="0.6" />
+        </Canvas>
+    </Viewbox>
+
+    <!-- ===================== Drop shelf edge ===================== -->
+
+    <Viewbox x:Key="WF.Edge.Left" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Canvas.Left="0" Canvas.Top="6" Width="3" Height="64" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="6" Canvas.Top="14" Width="30" Height="48" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="20" Width="22" Height="5" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="29" Width="22" Height="5" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="10" Canvas.Top="38" Width="22" Height="5" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Edge.Right" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Canvas.Left="117" Canvas.Top="6" Width="3" Height="64" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="84" Canvas.Top="14" Width="30" Height="48" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="88" Canvas.Top="20" Width="22" Height="5" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="88" Canvas.Top="29" Width="22" Height="5" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="88" Canvas.Top="38" Width="22" Height="5" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Edge.Both" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Style="{StaticResource WF.Desk}" />
+            <Rectangle Canvas.Left="0" Canvas.Top="6" Width="3" Height="64" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Canvas.Left="117" Canvas.Top="6" Width="3" Height="64" Fill="{DynamicResource DV.WireAccent}" />
+            <Rectangle Style="{StaticResource WF.Box}" Canvas.Left="84" Canvas.Top="14" Width="30" Height="48" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="88" Canvas.Top="20" Width="22" Height="5" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="88" Canvas.Top="29" Width="22" Height="5" />
+        </Canvas>
+    </Viewbox>
+</ResourceDictionary>

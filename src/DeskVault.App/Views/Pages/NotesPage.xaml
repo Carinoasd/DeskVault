@@ -1,0 +1,134 @@
+<Page x:Class="DeskVault.App.Views.Pages.NotesPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:ctl="clr-namespace:DeskVault.App.Controls"
+      xmlns:d="clr-namespace:DeskVault.App.ViewModels.Dashboard"
+      xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,20,32,32">
+            <ctl:PageHeader Title="{DynamicResource S.Nav.Notes}" Subtitle="{DynamicResource S.Notes.Question}" ShowSwitch="True" IsOn="{Binding NotesEnabled}" />
+
+            <!-- Note boxes -->
+            <DockPanel Margin="0,0,0,8">
+                <ui:Button DockPanel.Dock="Right" Appearance="Primary" Content="{DynamicResource S.Note.New}" Command="{Binding NewNoteCommand}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="Add24" /></ui:Button.Icon>
+                </ui:Button>
+                <TextBlock Text="{DynamicResource S.Notes.Boxes}" Style="{StaticResource DV.SectionTitle}" Margin="0" VerticalAlignment="Center" />
+            </DockPanel>
+            <Border Style="{StaticResource DV.Card}" Padding="16,4">
+                <ItemsControl ItemsSource="{Binding Notes}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type d:NoteRow}">
+                            <Border Style="{StaticResource DV.Row}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Style="{StaticResource DV.IconButton}" Content="&#xE787;" ToolTip="{DynamicResource S.Count.Add}"
+                                                Command="{Binding DataContext.AddCountdownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                        <Button Style="{StaticResource DV.IconButton}" Content="&#xE8AC;" ToolTip="{DynamicResource S.Common.Rename}"
+                                                Command="{Binding DataContext.RenameNoteCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                        <Button Style="{StaticResource DV.IconButton}" Content="&#xE74D;" ToolTip="{DynamicResource S.Common.Delete}"
+                                                Command="{Binding DataContext.DeleteNoteCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                    <ui:SymbolIcon DockPanel.Dock="Left" Symbol="NoteEdit24" Margin="0,0,14,0" FontSize="20" Foreground="{DynamicResource DV.Accent}" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource DV.Body}" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource DV.Caption}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+
+            <!-- Upcoming due dates -->
+            <TextBlock Text="{DynamicResource S.Notes.Upcoming}" Style="{StaticResource DV.SectionTitle}" />
+            <Border Style="{StaticResource DV.Card}" Padding="16,4">
+                <Grid>
+                    <TextBlock Text="{DynamicResource S.Notes.NoUpcoming}" Style="{StaticResource DV.Caption}" Margin="0,10"
+                               Visibility="{Binding Upcoming.Count, Converter={StaticResource InvCountToVis}}" />
+                    <ItemsControl ItemsSource="{Binding Upcoming}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type d:UpcomingRow}">
+                                <Border Style="{StaticResource DV.Row}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <ui:Button Content="{Binding CompleteText}" Margin="0,0,6,0"
+                                                       Command="{Binding DataContext.CompleteCountdownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource DV.IconButton}" Content="&#xE70F;" ToolTip="{DynamicResource S.Common.Edit}"
+                                                    Command="{Binding DataContext.EditCountdownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="Days" DockPanel.Dock="Right" Text="{Binding DaysText}" FontWeight="SemiBold" Margin="0,0,16,0"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource DV.Accent}" />
+                                        <ui:SymbolIcon DockPanel.Dock="Left" Symbol="CalendarClock24" Margin="0,0,14,0" FontSize="20" Foreground="{DynamicResource DV.TextSecondary}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource DV.Body}" />
+                                            <TextBlock Style="{StaticResource DV.Caption}">
+                                                <Run Text="{Binding DateText, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding NoteTitle, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:CountdownSeverity.Warning}">
+                                        <Setter TargetName="Days" Property="Foreground" Value="{DynamicResource DV.Warning}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:CountdownSeverity.Critical}">
+                                        <Setter TargetName="Days" Property="Foreground" Value="{DynamicResource DV.Danger}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+
+            <ui:CardControl Margin="0,0,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Alert24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource S.Notes.StartupReminder}" Style="{StaticResource DV.Body}" />
+                        <TextBlock Text="{DynamicResource S.Notes.StartupReminder.Sub}" Style="{StaticResource DV.Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding ReminderOnStartup}" />
+            </ui:CardControl>
+
+            <!-- Drop shelf -->
+            <DockPanel Margin="0,24,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource S.Common.Off}" x:Name="DropLabel" VerticalAlignment="Center" Margin="0,0,12,0" Style="{StaticResource DV.Body}" />
+                    <ui:ToggleSwitch IsChecked="{Binding DropShelfEnabled}" Checked="OnDropToggle" Unchecked="OnDropToggle" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource S.Drop.Title}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource DV.TextPrimary}" />
+                    <TextBlock Text="{DynamicResource S.Drop.Question}" Style="{StaticResource DV.Body}" Margin="0,6,0,12" />
+                </StackPanel>
+            </DockPanel>
+            <WrapPanel IsEnabled="{Binding DropShelfEnabled}">
+                <ctl:SelectorCard GroupName="Edge" Title="{DynamicResource S.Drop.Edge.Right}" Description="{DynamicResource S.Drop.Edge.Right.Desc}"
+                                  Preview="{StaticResource WF.Edge.Right}"
+                                  IsChecked="{Binding Edge, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DropShelfEdge.Right}}" />
+                <ctl:SelectorCard GroupName="Edge" Title="{DynamicResource S.Drop.Edge.Left}" Description="{DynamicResource S.Drop.Edge.Left.Desc}"
+                                  Preview="{StaticResource WF.Edge.Left}"
+                                  IsChecked="{Binding Edge, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DropShelfEdge.Left}}" />
+                <ctl:SelectorCard GroupName="Edge" Title="{DynamicResource S.Drop.Edge.Both}" Description="{DynamicResource S.Drop.Edge.Both.Desc}"
+                                  Preview="{StaticResource WF.Edge.Both}"
+                                  IsChecked="{Binding Edge, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DropShelfEdge.Both}}" />
+            </WrapPanel>
+            <ui:CardControl Margin="0,8,0,8">
+                <ui:CardControl.Icon><ui:SymbolIcon Symbol="Keyboard24" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource S.Drop.Open}" Style="{StaticResource DV.Body}" />
+                        <TextBlock Style="{StaticResource DV.Caption}">
+                            <Run Text="{DynamicResource S.Drop.HotkeyLabel}" /><Run Text=" " /><Run Text="{Binding DropHotkey, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="{DynamicResource S.Common.Open}" Command="{Binding OpenDropShelfCommand}" />
+            </ui:CardControl>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
