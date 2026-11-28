@@ -7,10 +7,12 @@ param(
     [string]$Theme = 'Light',
     [string[]]$ExtraArgs = @(),
     [int]$TimeoutSeconds = 90,
-    [switch]$Fresh
+    [switch]$Fresh,
+    # Use a neutral path (e.g. C:\DVSandbox) for screenshots meant for publishing.
+    [string]$Sandbox = (Join-Path $env:TEMP 'DeskVault_Smoke')
 )
 
-$sandbox = Join-Path $env:TEMP 'DeskVault_Smoke'
+$sandbox = $Sandbox
 if ($Fresh -and (Test-Path $sandbox)) { Remove-Item -Recurse -Force $sandbox }
 $desk = Join-Path $sandbox 'Desktop'
 $downloads = Join-Path $sandbox 'Downloads'
