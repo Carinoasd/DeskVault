@@ -24,7 +24,7 @@
                         </StackPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE70B;" FontFamily="{StaticResource IconFont}" FontSize="11"
                                    Foreground="{DynamicResource Glass.SubText}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <Border DockPanel.Dock="Right" CornerRadius="8" Padding="6,0" Height="16" Margin="4,0" Background="#FFD35400"
+                        <Border DockPanel.Dock="Right" CornerRadius="8" Padding="6,0" Height="16" Margin="4,0" Background="#FFB54700"
                                 Visibility="{Binding AttentionCount, Converter={StaticResource CountToVis}}" x:Name="AttentionBadge">
                             <TextBlock Text="{Binding AttentionCount}" Foreground="White" FontSize="10" VerticalAlignment="Center" />
                         </Border>

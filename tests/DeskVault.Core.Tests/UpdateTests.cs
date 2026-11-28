@@ -120,6 +120,30 @@ public class UpdateTests : IDisposable
         Assert.Equal(HashA, UpdatePolicy.ResolveExpectedHash(Release("v1", body: notes), Exe("sha256:" + HashA), $"{HashA}  DeskVault.exe").Sha256);
     }
 
+    /// <summary>
+    /// The release workflow's notes, SHA256SUMS.txt line and GitHub's asset digest name one hash the updater accepts:
+    /// the notes template is read from .github/workflows/release.yml and filled in like the workflow does.
+    /// </summary>
+    [Fact]
+    public void ReleaseWorkflow_PublishesAHashTheUpdaterAccepts()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var yml = File.ReadAllText(Path.Combine(root, ".github", "workflows", "release.yml")).Replace("\r\n", "\n");
+        var start = yml.IndexOf("$notes = @\"\n", StringComparison.Ordinal);
+        var end = yml.IndexOf("\"@", start + 12, StringComparison.Ordinal);
+        Assert.True(start > 0 && end > start, "release.yml builds the notes in a here-string");
+        var lines = yml[(start + 12)..end].Split('\n').Select(l => l.Trim());
+        var notes = string.Join("\n", lines)
+            .Replace("``$env:SHA256``", "`" + HashA + "`")
+            .Replace("${{ github.repository }}", "Carinoasd/DeskVault")
+            .Replace("$tag", "v1.1.0");
+        Assert.Contains(HashA, notes);
+        Assert.Contains("Set-Content -Path out/SHA256SUMS.txt -Value \"$hash  DeskVault.exe\"", yml);
+        var release = Release("v1.1.0", body: notes);
+        Assert.Equal(HashA, UpdatePolicy.ResolveExpectedHash(release, Exe(), null).Sha256);
+        Assert.Equal(HashA, UpdatePolicy.ResolveExpectedHash(release, Exe("sha256:" + HashA.ToLowerInvariant()), $"{HashA}  DeskVault.exe").Sha256);
+    }
+
     [Fact]
     public void ExpectedHash_MissingOrConflicting_BlocksTheInstall()
     {

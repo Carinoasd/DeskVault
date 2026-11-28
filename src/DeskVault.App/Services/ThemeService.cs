@@ -94,7 +94,7 @@ public static class ThemeService
         Set("DV.OnAccent", "#FFFFFF", "#00131F");
         Set("DV.TextPrimary", "#1B1B1F", "#F3F4F6");
         Set("DV.TextSecondary", "#5F6672", "#B8BEC9");
-        Set("DV.TextTertiary", "#8A919E", "#8C929E");
+        Set("DV.TextTertiary", "#687080", "#9AA0AC");
         Set("DV.Divider", "#E7E9EE", "#33363D");
         Set("DV.NavSelected", "#E6E9EF", "#2C3038");
         Set("DV.NavHover", "#ECEEF2", "#262930");
@@ -104,7 +104,7 @@ public static class ThemeService
         Set("DV.WireAccent", "#7FA8D6", "#4C8FD6");
         Set("DV.WireDesk", "#B9CFE6", "#3B4C61");
         Set("DV.Danger", "#C42B1C", "#FF99A4");
-        Set("DV.Warning", "#D35400", "#FFB066");
+        Set("DV.Warning", "#B54700", "#FFB066");
         Set("DV.Success", "#0F7B0F", "#6CCB5F");
         Set("DV.Track", "#E5E7EB", "#3A3D45");
 

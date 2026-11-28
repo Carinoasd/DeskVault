@@ -249,6 +249,79 @@ public class SourceAuditTests
     /// 1.1 dark switches: WPF-UI's dark theme draws a black knob on its light accent. Every "on" state must use the
     /// same bright blue track as the primary buttons with a white knob, readable (WCAG AA, 4.5:1) in both themes.
     /// </summary>
+    /// <summary>
+    /// WCAG AA: every text colour of the dashboard palette and the floating pop-ups reaches 4.5:1 on the surfaces it is
+    /// drawn on, in the light and the dark theme. The pop-up background is about 96 % opaque, so it is checked over a
+    /// white and a black desktop; white text on the accent (drag-all handle, count badge) and on the note badge too.
+    /// </summary>
+    [Fact]
+    public void ThemeTextColours_MeetWcagAA_InBothThemes()
+    {
+        var theme = File.ReadAllText(Path.Combine(AppDir, "Services", "ThemeService.cs"));
+        var palette = Regex.Matches(theme, @"Set\(""([\w.]+)"", ""(#[0-9A-F]{6}(?:[0-9A-F]{2})?)"", ""(#[0-9A-F]{6}(?:[0-9A-F]{2})?)""\)")
+            .ToDictionary(m => m.Groups[1].Value, m => new[] { m.Groups[2].Value, m.Groups[3].Value });
+        var failures = new List<string>();
+
+        static (double A, double R, double G, double B) Parse(string hex)
+        {
+            var argb = hex.Length == 9 ? hex[1..] : "FF" + hex[1..];
+            double Byte(int i) => Convert.ToInt32(argb.Substring(i * 2, 2), 16) / 255.0;
+            return (Byte(0), Byte(1), Byte(2), Byte(3));
+        }
+        static double Luminance((double R, double G, double B) c)
+        {
+            static double Channel(double v) => v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+            return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        }
+        static (double R, double G, double B) Over(string hex, double backdrop)
+        {
+            var c = Parse(hex);
+            return (c.R * c.A + backdrop * (1 - c.A), c.G * c.A + backdrop * (1 - c.A), c.B * c.A + backdrop * (1 - c.A));
+        }
+        void Check(string text, string surface, string what)
+        {
+            Assert.Equal(1.0, Parse(text).A);
+            foreach (var backdrop in new[] { 0.0, 1.0 })
+            {
+                var (l1, l2) = (Luminance(Over(text, 0)), Luminance(Over(surface, backdrop)));
+                var ratio = (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+                if (ratio < 4.5) failures.Add($"{what}: {text} on {surface} = {ratio:0.00}:1");
+            }
+        }
+        void Pair(string text, string surface)
+        {
+            Assert.True(palette.ContainsKey(surface), surface + " is not in the palette");
+            for (var t = 0; t < 2; t++)
+            {
+                var textHex = text.StartsWith('#') ? text : palette[text][t];
+                Check(textHex, palette[surface][t], $"{(t == 0 ? "light" : "dark")} {text} / {surface}");
+            }
+        }
+
+        foreach (var surface in new[] { "DV.CardBackground", "DV.WindowBackground", "DV.CardHover" })
+            foreach (var text in new[] { "DV.TextPrimary", "DV.TextSecondary", "DV.TextTertiary", "DV.Accent", "DV.Danger", "DV.Warning", "DV.Success" })
+                Pair(text, surface);
+        Pair("DV.TextPrimary", "DV.NavSelected");
+        Pair("DV.TextPrimary", "DV.NavHover");
+        Pair("DV.TextPrimary", "DV.PreviewBackground");
+        Pair("DV.TextSecondary", "DV.PreviewBackground");
+        Pair("DV.Accent", "DV.AccentSoft");
+        Pair("DV.OnAccent", "DV.Accent");
+        foreach (var text in new[] { "Popup.Text", "Popup.SubText" })
+        {
+            Pair(text, "Popup.Background");
+            Pair(text, "Popup.Input");
+        }
+        Pair("#FFFFFF", "Popup.Accent");
+
+        var note = File.ReadAllText(Path.Combine(AppDir, "Views", "StickyNoteWindow.xaml"));
+        var badge = Regex.Match(note, @"Background=""(#[0-9A-F]{8})""\s+Visibility=""\{Binding AttentionCount");
+        Assert.True(badge.Success, "the attention badge colour is not found");
+        Check("#FFFFFF", badge.Groups[1].Value, "note attention badge");
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
     [Fact]
     public void ToggleSwitches_UseTheBrightBlueTrack_AndAWhiteKnob_WithEnoughContrast()
     {

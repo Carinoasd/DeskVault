@@ -463,3 +463,27 @@
 - 到期提醒編輯框新增「幾天前轉橘色／紅色」（`countdowns.warn_days`／`alert_days`，預設 7／3，紅色不會早於橘色）。
 - 右鍵「匯出為 Markdown…」：標題、備忘、待辦（`- [ ]`／`- [x]`）與到期日（剩幾天／今天／已過期）存成 UTF-8 `.md`（`NoteMarkdown`，有單元測試）。
 - Schema v4 無損升級（v3 資料庫補欄位前先另存 `deskvault-v3-*.db`，有測試）。
+
+## Phase J：Release 工作流程、壓力測試、品質稽核與截圖 ✅
+
+### GitHub Actions Release
+
+- `.github/workflows/release.yml`：推送 `v*` 標籤 → 檢查標籤與 `Directory.Build.props` 的版本一致 → Release 組態建置與全部測試 → 發布 self-contained 單一 `DeskVault.exe` → 產生 `SHA256SUMS.txt` → `gh release create` 建立 Release（兩個資產，說明列出同一個 SHA-256 與 CHANGELOG 連結）。
+- `UpdateTests.ReleaseWorkflow_PublishesAHashTheUpdaterAccepts` 讀取工作流程裡的說明範本並套入雜湊，確認 App 內更新器能從說明、`SHA256SUMS.txt` 與 GitHub 資產 digest 取得同一個值。
+
+### 壓力測試（`StressTests`，6 項）
+
+- 500 個名稱以拼音首字母篩選 10 輪、500 個收納盒項目的統一搜尋、500 項中搬移 250 項的區塊、500 個磚塊反轉同步、200 次方向鍵與整盒框選、單一分頁 500 項寫入／排序／批次色標、382 個檔案的重複檔掃描（含空檔與只差中間位元組的大檔）、20000 個隨機算式。時間上限刻意寬鬆，只抓意外的平方級工作。
+
+### 品質稽核
+
+- WCAG AA 自動稽核 `ThemeTextColours_MeetWcagAA_InBothThemes`：主控台所有文字色 × 卡片／視窗／懸停底色、導覽選取、預覽底、AccentSoft 徽章、彈出視窗（約 96% 不透明，分別疊在白色與黑色桌面上計算）、強調色上的白字、便箋提醒徽章，淺色與深色都要 ≥ 4.5:1。
+- 稽核抓到並修正：次要提示字 `DV.TextTertiary` 淺色 #8A919E → #687080（3.2 → 4.5:1 以上）、深色 #8C929E → #9AA0AC（4.2 → 5.1:1）；警告橘 `DV.Warning` 淺色 #D35400 → #B54700（4.2 → 5.4:1），便箋提醒徽章的白字底色同步改用 #B54700。規則試算的單位字改用已稽核的 `DV.TextSecondary`。
+
+### 截圖
+
+- 以 `subst S:` 指向 `%TEMP%` 沙盒重拍繁中淺色與英文深色全套（兩次走查 0 錯誤、截圖不含使用者名稱），更新 15、45–54 與其他受影響的畫面。
+
+### 發布
+
+- 這一輪的 `publish.ps1` 與 Phase K 合併為最後一次發布（見 Phase K），`publish\v1.1.0` 只放最終版本。
