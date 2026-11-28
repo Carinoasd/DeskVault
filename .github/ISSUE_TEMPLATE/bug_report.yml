@@ -1,0 +1,90 @@
+name: 問題回報 / Bug report
+description: DeskVault 出現錯誤或與預期不符 / Something in DeskVault is broken or behaves unexpectedly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全問題請勿在這裡回報，請依 [SECURITY.md](https://github.com/Carinoasd/DeskVault/blob/master/SECURITY.md) 私下回報。
+        Please report security problems privately as described in [SECURITY.md](https://github.com/Carinoasd/DeskVault/blob/master/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: DeskVault 版本 / Version
+      description: 設定與備份 → 關於 / Settings & backup → About
+      placeholder: 1.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows 版本 / Windows version
+      options:
+        - Windows 11
+        - Windows 10
+        - Windows 10 IoT Enterprise LTSC 2021
+        - 其他 / Other
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: 介面語言 / UI language
+      options:
+        - 繁體中文
+        - 简体中文
+        - English
+  - type: dropdown
+    id: area
+    attributes:
+      label: 功能 / Area
+      options:
+        - 收納盒 / Shelf boxes
+        - 便箋與到期提醒 / Sticky notes and countdowns
+        - 暫存架與剪貼簿歷史 / Drop shelf and clipboard history
+        - 自動歸檔與復原 / Auto-tidy and undo
+        - Alt+Q 搜尋、計算機與指令 / Alt+Q search, calculator and commands
+        - 工作場景 / Workspaces
+        - 備份、還原與更新 / Backup, restore and updates
+        - 主控台與設定 / Dashboard and settings
+        - 其他 / Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 發生了什麼 / What happened
+      description: 實際看到的結果與你預期的結果 / What you saw and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日誌 / Log
+      description: |
+        `%LocalAppData%\DeskVault\logs\` 中相關時間的內容。貼上前請把使用者名稱與私人路徑換掉。
+        The relevant lines from `%LocalAppData%\DeskVault\logs\`. Replace your user name and private paths before pasting.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截圖 / Screenshots
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 確認 / Checks
+      options:
+        - label: 我已搜尋過現有的 issue / I searched the existing issues
+          required: true
+        - label: 內容不含密碼、金鑰或其他私人資料 / This report contains no passwords, keys or other private data
+          required: true

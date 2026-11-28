@@ -1,0 +1,42 @@
+name: 功能建議 / Feature request
+description: 提出新功能或改進 / Suggest a new feature or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解決的問題 / The problem
+      description: 你在什麼情境下遇到什麼困擾 / When does it happen and what gets in your way
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建議的做法 / Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考慮過的替代方案 / Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: 功能 / Area
+      options:
+        - 收納盒 / Shelf boxes
+        - 便箋與到期提醒 / Sticky notes and countdowns
+        - 暫存架與剪貼簿歷史 / Drop shelf and clipboard history
+        - 自動歸檔與復原 / Auto-tidy and undo
+        - Alt+Q 搜尋、計算機與指令 / Alt+Q search, calculator and commands
+        - 工作場景 / Workspaces
+        - 備份、還原與更新 / Backup, restore and updates
+        - 主控台與設定 / Dashboard and settings
+        - 其他 / Other
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 確認 / Checks
+      options:
+        - label: 我已搜尋過現有的 issue 與更新紀錄 / I searched the existing issues and the changelog
+          required: true

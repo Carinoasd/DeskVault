@@ -17,20 +17,27 @@ public sealed record BoxRow(ShelfBox Box, string Name, string Detail, bool IsPor
 public sealed record SnapshotRow(LayoutSnapshot Snapshot, string Name, string Detail, bool MatchesCurrent);
 
 /// <summary>Dashboard page 1: desktop shelves.</summary>
-public sealed partial class ShelvesPageViewModel : ObservableObject
+public sealed partial class ShelvesPageViewModel : ObservableObject, IDisposable
 {
+    private readonly EventSubscriptions _events = new();
     private bool _loading;
 
     public ShelvesPageViewModel()
     {
         Load();
-        AppHost.Current.Repository.ShelvesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(LoadBoxes);
-        AppHost.Current.NativeIcons.Changed += (_, _) => SyncHideNativeIcons();
-        AppHost.Current.DesktopVisibilityChanged += (_, _) => DesktopVisible = AppHost.Current.DesktopWindowsVisible;
+        var host = AppHost.Current;
+        _events.Add(h => host.Repository.ShelvesChanged += h, h => host.Repository.ShelvesChanged -= h,
+            (_, _) => Application.Current?.Dispatcher.BeginInvoke(LoadBoxes));
+        _events.Add(h => host.NativeIcons.Changed += h, h => host.NativeIcons.Changed -= h, (_, _) => SyncHideNativeIcons());
+        _events.Add(h => host.DesktopVisibilityChanged += h, h => host.DesktopVisibilityChanged -= h,
+            (_, _) => DesktopVisible = host.DesktopWindowsVisible);
         // Material and the other appearance values can also be changed from a box menu or the settings page.
-        AppHost.Current.SettingsChanged += (_, _) => LoadSettingValues();
-        Loc.LanguageChanged += (_, _) => { LoadBoxes(); LoadSnapshots(); };
+        _events.Add(h => host.SettingsChanged += h, h => host.SettingsChanged -= h, (_, _) => LoadSettingValues());
+        _events.Add(h => Loc.LanguageChanged += h, h => Loc.LanguageChanged -= h, (_, _) => { LoadBoxes(); LoadSnapshots(); });
     }
+
+    /// <summary>The dashboard closed: no more reloads for this page.</summary>
+    public void Dispose() => _events.Dispose();
 
     public ObservableCollection<BoxRow> Boxes { get; } = new();
     public ObservableCollection<SnapshotRow> Snapshots { get; } = new();

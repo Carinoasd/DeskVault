@@ -13,18 +13,23 @@ public sealed record NoteRow(StickyNote Note, string Title, string Detail);
 public sealed record UpcomingRow(CountdownItem Item, string Title, string NoteTitle, string DaysText, string DateText, CountdownSeverity Severity, string CompleteText);
 
 /// <summary>Dashboard page 3: sticky notes, due-date overview and the edge drop shelf.</summary>
-public sealed partial class NotesPageViewModel : ObservableObject
+public sealed partial class NotesPageViewModel : ObservableObject, IDisposable
 {
+    private readonly EventSubscriptions _events = new();
     private bool _loading;
 
     public NotesPageViewModel()
     {
         Load();
-        CountdownEvents.Changed += (_, _) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(LoadLists);
-        Loc.LanguageChanged += (_, _) => LoadLists();
+        _events.Add(h => CountdownEvents.Changed += h, h => CountdownEvents.Changed -= h,
+            (_, _) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(LoadLists));
+        _events.Add(h => Loc.LanguageChanged += h, h => Loc.LanguageChanged -= h, (_, _) => LoadLists());
         // The clipboard switch can also be turned on from the drop shelf.
-        AppHost.Current.SettingsChanged += (_, _) => SyncClipboard();
+        _events.Add(h => AppHost.Current.SettingsChanged += h, h => AppHost.Current.SettingsChanged -= h, (_, _) => SyncClipboard());
     }
+
+    /// <summary>The dashboard closed: no more reloads for this page.</summary>
+    public void Dispose() => _events.Dispose();
 
     private void SyncClipboard()
     {

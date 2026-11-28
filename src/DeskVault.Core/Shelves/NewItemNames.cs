@@ -22,7 +22,7 @@ public static class NewItemNames
         if (string.IsNullOrWhiteSpace(name) || name.Length > 200) return false;
         if (name != name.TrimStart() || name.EndsWith('.') || name.EndsWith(' ')) return false;
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Any(char.IsControl)) return false;
-        var stem = name.Split('.')[0];
+        var stem = name.Split('.')[0].TrimEnd();
         return !Reserved.Contains(stem);
     }
 

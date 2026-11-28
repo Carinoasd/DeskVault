@@ -689,4 +689,10 @@
     <sys:String x:Key="S.Md.Overdue">已过期 {0} 天</sys:String>
     <sys:String x:Key="S.Count.WarnDays">几天前转橙色</sys:String>
     <sys:String x:Key="S.Count.AlertDays">几天前转红色</sys:String>
+
+    <!-- 1.1 .deskvault 檔案關聯 -->
+    <sys:String x:Key="S.Backup.Associate">关联 .deskvault 备份文件（双击即可打开还原确认）</sys:String>
+    <sys:String x:Key="S.Backup.FileType">DeskVault 完整备份</sys:String>
+    <sys:String x:Key="S.Backup.RestoreFileConfirm">要从“{0}”还原吗？</sys:String>
+    <sys:String x:Key="S.Backup.Busy">已有一个还原正在等待确认</sys:String>
 </ResourceDictionary>

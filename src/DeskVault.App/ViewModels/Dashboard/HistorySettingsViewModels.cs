@@ -89,8 +89,9 @@ public sealed partial class HistoryPageViewModel : ObservableObject
 public sealed record LanguageOption(string Code, string Name);
 
 /// <summary>Dashboard page 7: appearance, language, paths, hotkeys, whitelist, startup, backup and about.</summary>
-public sealed partial class SettingsPageViewModel : ObservableObject
+public sealed partial class SettingsPageViewModel : ObservableObject, IDisposable
 {
+    private readonly EventSubscriptions _events = new();
     private bool _loading;
 
     public SettingsPageViewModel()
@@ -98,9 +99,12 @@ public sealed partial class SettingsPageViewModel : ObservableObject
         Load();
         // Theme, material and language also change outside this page (box and tray menus, the shelves page, an
         // imported backup): the selected cards always follow the stored settings.
-        AppHost.Current.SettingsChanged += (_, _) => SyncAppearance();
-        ThemeService.ThemeChanged += (_, _) => SyncAppearance();
+        _events.Add(h => AppHost.Current.SettingsChanged += h, h => AppHost.Current.SettingsChanged -= h, (_, _) => SyncAppearance());
+        _events.Add(h => ThemeService.ThemeChanged += h, h => ThemeService.ThemeChanged -= h, (_, _) => SyncAppearance());
     }
+
+    /// <summary>The dashboard closed: no more reloads for this page.</summary>
+    public void Dispose() => _events.Dispose();
 
     private void SyncAppearance()
     {
@@ -141,6 +145,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     [ObservableProperty] private bool _restoreIconsOnExit;
     [ObservableProperty] private string? _hotkeyMessage;
     [ObservableProperty] private bool _autoCheckUpdates;
+    [ObservableProperty] private bool _associateBackupFiles;
 
     public string Version => typeof(SettingsPageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
     public string DataFolder => DataPaths.AppDataDir;
@@ -161,6 +166,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
         AutoStart = StartupManager.IsEnabled(AppHost.ExecutablePath);
         RestoreIconsOnExit = s.RestoreIconsOnExit;
         AutoCheckUpdates = s.AutoCheckUpdates;
+        AssociateBackupFiles = s.AssociateBackupFiles;
         QuietOnFullScreen = s.QuietOnFullScreen;
         PinnedPaths.Clear();
         foreach (var p in s.PinnedPaths) PinnedPaths.Add(p);
@@ -248,6 +254,21 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     {
         if (_loading) return;
         AppHost.Current.Settings.AutoCheckUpdates = value;
+        Save();
+    }
+
+    partial void OnAssociateBackupFilesChanged(bool value)
+    {
+        if (_loading) return;
+        if (!FullBackupCommands.SetAssociation(value))
+        {
+            // The registry refused: the switch shows what is really in place.
+            _loading = true;
+            AssociateBackupFiles = !value;
+            _loading = false;
+            return;
+        }
+        AppHost.Current.Settings.AssociateBackupFiles = value;
         Save();
     }
 

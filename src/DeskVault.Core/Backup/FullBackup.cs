@@ -204,6 +204,13 @@ public static class FullBackup
             if (check.SchemaVersion != manifest.SchemaVersion) throw new InvalidDataException("Database schema does not match the manifest.");
             return new RestorePackage(manifest, staging, database!, clips);
         }
+        catch (Exception ex) when (ex is EndOfStreamException or ArgumentException or NotSupportedException or OverflowException
+                                       or IndexOutOfRangeException or FormatException)
+        {
+            // A truncated or damaged archive can surface as any of these from the ZIP and deflate readers.
+            TryDeleteDir(staging);
+            throw new InvalidDataException("The backup file is damaged.", ex);
+        }
         catch
         {
             TryDeleteDir(staging);

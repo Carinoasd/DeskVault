@@ -487,3 +487,40 @@
 ### 發布
 
 - 這一輪的 `publish.ps1` 與 Phase K 合併為最後一次發布（見 Phase K），`publish\v1.1.0` 只放最終版本。
+
+## Phase K：資源洩漏稽核、邊界測試、三語文件、`.deskvault` 檔案關聯與 winget 範本 ✅
+
+### 記憶體與 GDI 資源稽核
+
+- **找到並修正的洩漏**：主控台每次關閉再開都會建立新的頁面，但舊頁面的 ViewModel 以 lambda 掛在 `AppHost.SettingsChanged`、`ThemeService.ThemeChanged`、`Loc.LanguageChanged`、`ShelvesChanged`／`WorkspacesChanged`、`NativeIcons.Changed`、`CountdownEvents.Changed` 上，永遠不會被回收，而且之後每次事件都讓已關閉的頁面重查資料庫。改為 `EventSubscriptions`（訂閱時一併記下解除方式），五個頁面 ViewModel 實作 `IDisposable`，`DashboardWindow.Closed` 逐頁釋放；重複檔／大檔掃描在主控台關閉時取消。
+- `QuietModeService` 的 2 秒計時器在退出時停止（`AppHost.Dispose`）。
+- 逐項檢查且無需修改：`DispatcherTimer` 皆在 Tick 或關閉時停止；`FileSystemWatcher` 皆先停用再 `Dispose`；`SHGetFileInfo`／`IShellItemImageFactory` 取得的 HICON／HBITMAP 都在 `finally` 以 `DestroyIcon`／`DeleteObject` 釋放；主題筆刷與圖示 `BitmapSource` 皆 `Freeze()`；`SystemEvents.DisplaySettingsChanged` 在 `Dispose` 解除；`DropShelfWindow`、拖曳殘影與所有 Fluent 視窗在 `Closed` 解除 `ThemeChanged`；快速預覽關閉時清掉圖片與文字。
+- **沙盒實測** `tools\leakcheck.ps1`（`--leakcheck N`，只在沙盒有效）：反覆開關主控台 8 頁、快速預覽（文字與圖片）、Dry Run 與授權視窗並切換深淺色，每 5 輪在完整 GC 後記錄 GDI／USER 物件、控制代碼、受控記憶體，以及已關閉的視窗與頁面 ViewModel 仍存活的數量。30 輪結果：暖機（第 5 輪）後 GDI 物件固定 89、USER 物件固定 59、控制代碼 853–863、受控記憶體 12,396–12,444 KB，已追蹤的 330 個已關閉視窗與 ViewModel 始終只有 3 個仍存活（數量不隨輪數增加，沒有累積）。
+- `SourceAuditTests.DashboardPages_ReleaseTheirLongLivedSubscriptions` 防止頁面 ViewModel 再直接 `+=` 長壽命事件。
+
+### 邊界與惡意輸入測試（`EdgeCaseTests`、`BackupTests`、`FileAssociationTests`）
+
+- 超過 260 字元的路徑：歸檔、復原、重複檔掃描與「下一個可用檔名」都正常（目的地也超過 300 字元）。
+- emoji（含 ZWJ 家庭表情）、各種符號、前置空白、方向覆寫字元的檔名：搬移與復原後檔名與內容完全一致。
+- 只能用 `\?\` 建立的「結尾空白／句點」檔名：歸檔與拖放搬移可能失敗，但絕不丟例外、檔案絕不遺失。
+- 新建名稱：`CON .txt`（裝置名加空白）等 Windows 不接受的名稱一律拒絕（同時修正了這個漏網情況）。
+- 設定檔：非 JSON、`null`、陣列、截斷、未知列舉字串、無效日期、超大數字、10 萬層巢狀 → 一律回到預設值；合法 JSON 但值不合理（null 清單、未知列舉數字、超出範圍、無效歸檔根目錄、null 快捷鍵）→ 新增 `AppSettings.Normalize()` 逐項校正，匯入的設定檔也一樣。
+- **縱深防禦**：歸檔根目錄空白時，`{ArchiveRoot}\文件` 會變成目前磁碟機根目錄下的 `\文件`；規則目的地改為必須是完整路徑（`Path.IsPathFullyQualified`），不再只靠執行前的根目錄檢查。
+- `.deskvault`：真實備份在 11 個位置截斷一律拒絕；隨機翻轉 60 次位元組時，只有翻到 ZIP 中繼資料（時間戳記等）才可能通過，且此時解出的資料庫與圖片和原本逐位元相同；任何損毀都不留下暫存檔。ZIP／Deflate 讀取時可能丟出的 `ArgumentException`、`EndOfStreamException` 等一律轉成「未通過驗證」。
+- 計算機與換算：emoji、全形數字、NUL、方向覆寫、`9^9^9`、超長 0x／0b、64 層括號、1 萬個空白、`NaN GB` 等全部不丟例外、不輸出非有限值，另有 2 萬筆隨機換算輸入。
+
+### 三語文件
+
+- `README.md`（繁中）、`README.zh-CN.md`、`README.en.md`：語言切換列、Build／Release／GPL-3.0 徽章、雙欄截圖、功能、快速開始（下載、SHA-256 驗證、快捷鍵、資料位置、移除方式）、安全設計、從原始碼建置、命令列參數、授權與贊助 QR Code。
+- `CHANGELOG.md`（1.0.0 → 1.1.0）、`SECURITY.md`（支援版本、私下回報、範圍、驗證下載檔）、`CONTRIBUTING.md`（開發環境、分支與 PR、必須遵守的規則、授權）、`.github/ISSUE_TEMPLATE/`（問題回報、功能建議、安全問題導向 Security 分頁）。
+
+### `.deskvault` 檔案關聯（設定與備份）
+
+- 開關「關聯 .deskvault 備份檔（雙擊即可開啟還原確認）」，預設關閉；只寫入 `HKCU\Software\Classes`（`.deskvault` → `DeskVault.Backup`、圖示、`"DeskVault.exe" "%1"`），關閉時只移除自己的 ProgID，副檔名的預設值仍指向 DeskVault 時才清除；沙盒執行完全不寫登錄。開啟狀態下 exe 換了位置，下次啟動自動更新路徑。
+- 命令列參數 `<檔案>.deskvault`：嚴格辨識（必須是完整路徑與 `.deskvault` 副檔名，略過選項與其值），再走與設定頁相同的完整驗證與危險確認框（標題點名檔案）；同時只允許一個還原確認。新電腦第一次啟動時先處理還原，未還原才顯示引導精靈。
+- DeskVault 已在執行時，第二個執行個體經具名管道把檔案交給它：管道名稱含使用者 SID 雜湊與工作階段，雙方都用 `PipeOptions.CurrentUserOnly`，單次最多 8 KB、2 秒逾時，收到後照樣檢查路徑；監聽器登記在退出保底機制中。沙盒走查實際經由管道開出還原確認（截圖 55）。
+- `FileAssociationTests` 與 `SourceAuditTests.BackupAssociation_IsPerUser_SandboxSafe_AndConfirmed` 檢查只寫 HKCU、沙盒不寫、驗證先於確認、確認先於還原。
+
+### winget
+
+- `packaging/winget/templates/`：版本、安裝程式（portable、x64、`deskvault` 命令、Windows 10 2004 以上）、繁中預設語系（GPL-3.0、發行者、說明、標籤、更新紀錄連結）、簡中與英文語系；`New-WingetManifest.ps1` 依版本與 Release 的 SHA-256 產生 `manifests\c\Carinoasd\DeskVault\<版本>\`，`README.md` 說明送審步驟。以假雜湊產生的清單已通過 `winget validate`。

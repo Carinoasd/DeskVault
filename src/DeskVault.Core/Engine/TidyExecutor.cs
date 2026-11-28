@@ -110,7 +110,8 @@ public sealed class TidyExecutor
             {
                 if (string.IsNullOrWhiteSpace(primary.Action.Target)) return null;
                 var folder = FilenameTemplateResolver.ResolveFolder(primary.Action.Target, tctx);
-                if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathRooted(folder)) return null;
+                // Fully qualified only: an empty archive root turns "{ArchiveRoot}\Docs" into "\Docs" on the current drive.
+                if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder)) return null;
                 var name = string.IsNullOrWhiteSpace(primary.Action.RenameTo)
                     ? candidate.Name
                     : FilenameTemplateResolver.ResolveFileName(primary.Action.RenameTo!, tctx);

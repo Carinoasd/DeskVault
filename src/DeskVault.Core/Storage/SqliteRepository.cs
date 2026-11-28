@@ -60,7 +60,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
             try { s = JsonSerializer.Deserialize<AppSettings>(json, JsonDefaults.Options); }
             catch (JsonException ex) { AppLogger.Warn("Stored settings could not be parsed; defaults used.", ex); }
         }
-        s ??= CreateDefaultSettings();
+        s = Repaired(s);
         change(s);
         using var save = c.CreateCommand();
         save.CommandText = "INSERT INTO settings(key,value) VALUES('app',$v) ON CONFLICT(key) DO UPDATE SET value=excluded.value";
@@ -177,7 +177,15 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
             try { s = JsonSerializer.Deserialize<AppSettings>(json, JsonDefaults.Options); }
             catch (JsonException ex) { AppLogger.Warn("Settings could not be parsed; defaults used.", ex); }
         }
-        return s ?? CreateDefaultSettings();
+        return Repaired(s);
+    }
+
+    /// <summary>Defaults for missing settings, repaired values for damaged ones, and the default archive root when none is valid.</summary>
+    private static AppSettings Repaired(AppSettings? s)
+    {
+        var settings = (s ?? CreateDefaultSettings()).Normalize();
+        if (settings.ArchiveRoot.Length == 0) settings.ArchiveRoot = DataPaths.DefaultArchiveRoot;
+        return settings;
     }
 
     public static AppSettings CreateDefaultSettings() => new()

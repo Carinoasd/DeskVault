@@ -689,4 +689,10 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Md.Overdue">{0} days overdue</sys:String>
     <sys:String x:Key="S.Count.WarnDays">Orange from (days before)</sys:String>
     <sys:String x:Key="S.Count.AlertDays">Red from (days before)</sys:String>
+
+    <!-- 1.1 .deskvault 檔案關聯 -->
+    <sys:String x:Key="S.Backup.Associate">Open .deskvault backups with DeskVault (double-click shows the restore confirmation)</sys:String>
+    <sys:String x:Key="S.Backup.FileType">DeskVault backup</sys:String>
+    <sys:String x:Key="S.Backup.RestoreFileConfirm">Restore from “{0}”?</sys:String>
+    <sys:String x:Key="S.Backup.Busy">Another restore is waiting for confirmation</sys:String>
 </ResourceDictionary>

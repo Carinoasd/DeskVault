@@ -337,6 +337,57 @@ public class BackupTests : IDisposable
         AssertRejected(junk);
     }
 
+    /// <summary>
+    /// A real backup cut short at many points is always refused with InvalidDataException and leaves nothing behind.
+    /// With random bytes flipped it is refused too, unless the flip only hit ZIP metadata (a timestamp, attributes):
+    /// then every unpacked file still matches its SHA-256, so altered content can never get through.
+    /// </summary>
+    [Fact]
+    public void TruncatedOrCorruptedBackups_AreRejected_WithoutLeftovers()
+    {
+        var repo = SeededRepository("trunc");
+        var clipDir = _sb.Dir("clip_trunc");
+        File.WriteAllBytes(Path.Combine(clipDir, "CCCC.png"), Enumerable.Range(0, 3000).Select(i => (byte)(i * 7)).ToArray());
+        var good = Path.Combine(_sb.Root, "good" + FullBackup.Extension);
+        FullBackup.Create(repo, good, "1.1.0", clipDir, new[] { "CCCC.png" });
+        var bytes = File.ReadAllBytes(good);
+        var intact = FullBackup.OpenForRestore(good, StagingRoot);
+        var database = File.ReadAllBytes(intact.DatabaseFile);
+        var clip = File.ReadAllBytes(intact.ClipFiles.Single());
+        FullBackup.TryDeleteDir(intact.StagingDir);
+
+        var cuts = new[] { 0, 1, 4, 22, 30, 100, bytes.Length / 4, bytes.Length / 2, bytes.Length - 100, bytes.Length - 23, bytes.Length - 1 };
+        foreach (var cut in cuts.Where(c => c >= 0 && c < bytes.Length).Distinct())
+        {
+            var file = Path.Combine(_sb.Root, $"cut{cut}{FullBackup.Extension}");
+            File.WriteAllBytes(file, bytes[..cut]);
+            AssertRejected(file);
+        }
+
+        var rng = new Random(3);
+        var refused = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            var damaged = (byte[])bytes.Clone();
+            for (var n = 0; n < 1 + i % 3; n++) damaged[rng.Next(damaged.Length)] ^= (byte)(1 + rng.Next(255));
+            var file = Path.Combine(_sb.Root, $"flip{i}{FullBackup.Extension}");
+            File.WriteAllBytes(file, damaged);
+            try
+            {
+                var package = FullBackup.OpenForRestore(file, StagingRoot);
+                Assert.Equal(database, File.ReadAllBytes(package.DatabaseFile));
+                Assert.All(package.ClipFiles, c => Assert.Equal(clip, File.ReadAllBytes(c)));
+                FullBackup.TryDeleteDir(package.StagingDir);
+            }
+            catch (InvalidDataException)
+            {
+                refused++;
+            }
+            Assert.Empty(Directory.GetFileSystemEntries(StagingRoot));
+        }
+        Assert.True(refused > 30, $"only {refused} of 60 damaged files were refused");
+    }
+
     [Fact]
     public void RestoreFrom_RefusesAnInvalidFile_AndKeepsTheLiveData()
     {

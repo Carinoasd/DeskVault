@@ -79,11 +79,55 @@ public sealed class AppSettings
     /// </summary>
     public List<long> UnreviewedWorkspaces { get; set; } = new();
 
+    /// <summary>Double-clicking a .deskvault file opens DeskVault's restore confirmation (per-user file association).</summary>
+    public bool AssociateBackupFiles { get; set; }
+
     // ---- 1.1: updates
     public bool AutoCheckUpdates { get; set; } = true;
     public DateTime? LastUpdateCheck { get; set; }
 
     public bool IsTidyPaused(DateTime now) => TidyPausedUntil is { } until && until > now;
+
+    /// <summary>
+    /// Repairs what a damaged or hand-edited settings file can hold although it is valid JSON: missing lists and
+    /// texts, unknown enum values, numbers outside the ranges the settings pages allow, NaN. Returns this instance.
+    /// </summary>
+    public AppSettings Normalize()
+    {
+        var d = new AppSettings();
+        Language = Language is { } lang && new[] { "zh-TW", "zh-CN", "en" }.FirstOrDefault(l => l.Equals(lang, StringComparison.OrdinalIgnoreCase)) is { } known
+            ? known
+            : "";
+        if (!Enum.IsDefined(Theme)) Theme = d.Theme;
+        if (!Enum.IsDefined(Material)) Material = d.Material;
+        if (!Enum.IsDefined(LayoutStyle)) LayoutStyle = d.LayoutStyle;
+        if (!Enum.IsDefined(TidyMode)) TidyMode = d.TidyMode;
+        if (!Enum.IsDefined(DropShelfEdge)) DropShelfEdge = d.DropShelfEdge;
+        if (!Enum.IsDefined(AutoIntakeStrategy)) AutoIntakeStrategy = d.AutoIntakeStrategy;
+        BoxOpacity = InRange(BoxOpacity, d.BoxOpacity, 0.3, 1.0);
+        BoxFontSize = InRange(BoxFontSize, d.BoxFontSize, 11, 16);
+        BoxCornerRadius = InRange(BoxCornerRadius, d.BoxCornerRadius, 0, 16);
+        IconSize = Math.Clamp(IconSize, 24, 72);
+        ScanIntervalMinutes = Math.Clamp(ScanIntervalMinutes, 1, 240);
+        ClipboardMaxItems = Clipboard.ClipboardPolicy.ClampMaxItems(ClipboardMaxItems);
+        // Only a fully qualified folder: "" (filled in with the default archive root on load) for anything else.
+        ArchiveRoot = ArchiveRoot is { } root && Path.IsPathFullyQualified(root.Trim()) ? root.Trim() : "";
+        HotkeySearch ??= d.HotkeySearch;
+        HotkeyDropShelf ??= d.HotkeyDropShelf;
+        HotkeyToggleDesktop ??= d.HotkeyToggleDesktop;
+        WatchFolders = Texts(WatchFolders);
+        WhitelistExtensions = Texts(WhitelistExtensions);
+        WhitelistNames = Texts(WhitelistNames);
+        PinnedPaths = Texts(PinnedPaths);
+        UnreviewedWorkspaces ??= new List<long>();
+        return this;
+    }
+
+    private static double InRange(double value, double fallback, double min, double max) =>
+        double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
+
+    private static List<string> Texts(List<string>? list) =>
+        list?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? new List<string>();
 
     public AppSettings Clone()
     {

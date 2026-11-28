@@ -208,6 +208,7 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        Quiet?.Dispose();
         Updates?.Dispose();
         ClipboardHistory?.Dispose();
         DesktopBehavior?.Dispose();

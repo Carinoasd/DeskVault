@@ -1,0 +1,163 @@
+<div align="center">
+
+<img src="src/DeskVault.App/Assets/DeskVault.png" alt="DeskVault" width="96">
+
+# DeskVault
+
+**Windows 全能桌面收纳、便笺与智能归档管家**
+
+[繁體中文](README.md) · **简体中文** · [English](README.en.md)
+
+[![Build](https://github.com/Carinoasd/DeskVault/actions/workflows/build.yml/badge.svg)](https://github.com/Carinoasd/DeskVault/actions/workflows/build.yml)
+[![Release](https://github.com/Carinoasd/DeskVault/actions/workflows/release.yml/badge.svg)](https://github.com/Carinoasd/DeskVault/actions/workflows/release.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+
+</div>
+
+DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费提醒，收进半透明的分页收纳盒与便笺，并以“冷却期＋建议模式＋Dry Run＋一键撤销”安全地自动归档桌面杂乱文件。免安装单文件，不联网（检查更新除外），不注入 Explorer。
+
+- **兼容**：Windows 10 IoT Enterprise LTSC 2021、Windows 10、Windows 11（x64）
+- **语言**：繁體中文／简体中文／English，首次启动按系统语言自动选择，可随时切换
+- **技术**：C# / .NET 8 / WPF ＋ WPF-UI（Fluent）＋ CommunityToolkit.Mvvm ＋ SQLite
+
+## 截图
+
+截图为繁体中文界面；切换到简体中文后所有文字都会跟着改变。
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/01-dashboard-shelves.png" alt="控制台"><br><sub>控制台：桌面收纳盒</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/11-shelf-box.png" alt="分页收纳盒"><br><sub>分页收纳盒</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/23-multiselect.png" alt="多选"><br><sub>多选与整批拖拽</sub></td>
+    <td align="center"><img src="docs/screenshots/45-color-tags.png" alt="色标"><br><sub>色标与筛选</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/27-quick-preview-text.png" alt="快速预览"><br><sub>空格键快速预览</sub></td>
+    <td align="center"><img src="docs/screenshots/30-clipboard-history.png" alt="剪贴板历史"><br><sub>暂存架与剪贴板历史</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/49-alt-q-calculator.png" alt="Alt+Q 计算器"><br><sub><code>Alt+Q</code> 计算器</sub></td>
+    <td align="center"><img src="docs/screenshots/51-alt-q-commands.png" alt="Alt+Q 系统指令"><br><sub><code>Alt+Q</code> 系统指令</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/08-dry-run.png" alt="Dry Run"><br><sub>归档前 Dry Run 预览</sub></td>
+    <td align="center"><img src="docs/screenshots/52-rule-test.png" alt="规则试算"><br><sub>规则试算</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/15-sticky-note.png" alt="便笺"><br><sub>便笺与到期提醒</sub></td>
+    <td align="center"><img src="docs/screenshots/53-history-stats.png" alt="操作历史"><br><sub>操作历史与清理统计</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/34-workspaces.png" alt="工作场景"><br><sub>工作场景</sub></td>
+    <td align="center"><img src="docs/screenshots/20-dark-live-shelves.png" alt="深色主题"><br><sub>深色主题</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/55-open-backup-confirm.png" alt="打开备份文件"><br><sub>双击 <code>.deskvault</code> 打开还原确认</sub></td>
+    <td align="center"><img src="docs/screenshots/56-backup-association.png" alt="备份设置"><br><sub>备份与文件关联</sub></td>
+  </tr>
+</table>
+
+## 功能
+
+| 模块 | 要点 |
+|---|---|
+| 分页收纳盒 | 虚拟分组（只存引用，不搬原文件）与文件夹映射；多分页、滚轮切换；文件夹钻入＋面包屑；失效链接灰显；以管理员身份运行；卷帘折叠、磁吸、锁定；多显示器布局快照；网格图标或紧凑列表；字号与圆角可调 |
+| 收纳盒操作 | 拖拽排序（插入线）、跨分页／跨盒移动（`Ctrl` 复制）；`Ctrl`／`Shift`／`Ctrl+A`／框选多选、整批拖拽与右键菜单；方向键、`F2` 重命名、`Enter` 打开、`Delete` 移除；6 色色标；盒内即时筛选（拼音首字母）；文件夹盒可新建文件夹与 `.txt`／`.md` |
+| 桌面行为 | 桌面新文件自动入盒（未读角标）；`Win + D` 时盒子保持可见；双击壁纸隐藏／显示全部盒子；回收站与“此电脑”系统项目；可隐藏 Windows 原生桌面图标（退出时恢复） |
+| 便笺与到期提醒 | 备忘、可拖拽排序的待办、到期卡片（自定义橙／红提醒天数、续费后自动顺延）、5 色色条、导出 Markdown |
+| 暂存架 | 屏幕边缘 2px 感应条或 `Alt+W`；累积多批文件再一次拖出、打包 ZIP；剪贴板历史分页（搜索、置顶、纯文本写回，隐私内容一律不记录） |
+| 快速预览 | 收纳盒、暂存架与 `Alt+Q` 均可按 `Space`：图片、文本与代码、文件信息与 SHA-256 |
+| 自动归档 | 建议／全自动／手动三种模式、冷却期、锁定文件延后、白名单与置顶豁免、积木式规则编辑器、规则试算、Dry Run 预览、整批／单文件撤销、累计清理统计 |
+| `Alt+Q` 极速搜索 | 收纳盒＋桌面＋已归档文件；拼音首字母、模糊匹配、Frecency；`=` 计算器、进制与容量换算、`>` 系统指令 |
+| 工作场景 | 一键打开多个程序、文件夹与网址，可捕获当前窗口位置并自动归位 |
+| 清理双宝 | 重复文件三段哈希比对、大文件雷达 Top 50；删除一律进回收站 |
+| 备份与更新 | 单文件 `.deskvault` 完整备份与校验还原；只从 GitHub 官方 Release 检查更新，哈希校验失败自动回滚 |
+| 免打扰 | 全屏游戏、视频与演示时自动暂停感应条、双击壁纸与通知；也可手动开启 1 小时或直到关闭 |
+
+完整版本变化见 [CHANGELOG.md](CHANGELOG.md)（繁体中文）。
+
+## 快速开始
+
+1. 到 [Releases](https://github.com/Carinoasd/DeskVault/releases/latest) 下载 `DeskVault.exe`（免安装单文件，已内置 .NET 8 运行时）。
+2. 如需确认文件完整，可比对 Release 附带的 `SHA256SUMS.txt`：
+
+   ```powershell
+   Get-FileHash .\DeskVault.exe -Algorithm SHA256
+   ```
+
+3. 双击运行，按引导向导选择语言、让“智能分类”把桌面快捷方式收进盒子，并决定是否隐藏原生桌面图标。
+
+| 快捷键 | 作用 |
+|---|---|
+| `Alt+Q` | 极速搜索；`=` 开头为计算器，`>` 开头为系统指令 |
+| `Alt+W` | 文件暂存架 |
+| `Alt+H` | 显示／隐藏全部盒子与便笺 |
+| `Space` | 快速预览选中的项目 |
+| `Ctrl+F` 或直接输入 | 收纳盒内即时筛选 |
+
+数据保存在 `%LocalAppData%\DeskVault\`（SQLite 数据库、图标缓存、日志、升级前备份）。
+卸载时先在“设置与备份”关闭开机自启动与 `.deskvault` 文件关联，从托盘菜单“退出”（原生桌面图标会自动恢复），再删除 `DeskVault.exe` 与上述文件夹即可。
+
+## 安全设计
+
+- **不劫持 Explorer**：盒子是独立的 `WS_EX_TOOLWINDOW` 窗口，通过 `WM_WINDOWPOSCHANGING` 固定在底层；原生桌面图标只用 `ShowWindow` 切换，退出（含保底退出）时一定恢复。
+- **Hook 最小化**：只有进程外的 `SetWinEventHook`、独立线程的 `WH_MOUSE_LL` 与 `AddClipboardFormatListener`，全部登记在退出保底机制中解除。
+- **文件安全**：删除一律送回收站；移动永不覆盖、跨磁盘先校验再删除源文件；公共桌面、快捷方式与置顶项目永不自动移动；清空回收站前一定确认。
+- **剪贴板隐私**：密码管理器等标记为隐私（`ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory = 0` 等）的内容一律不读取。
+- **备份还原**：`.deskvault` 防 Zip-Slip、校验 SHA-256 清单、限制总量并检查磁盘空间；数据库只导入已知的表与列，还原前自动另存紧急备份。
+- **更新**：只接受本项目的 GitHub Release 下载地址，SHA-256 与 64 位可执行文件校验通过才替换，失败自动回滚。
+
+漏洞报告方式见 [SECURITY.md](SECURITY.md)。
+
+## 从源码构建
+
+需要 Windows 与 .NET 8 SDK：
+
+```powershell
+dotnet build DeskVault.sln
+```
+
+```powershell
+dotnet test DeskVault.sln
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\publish.ps1
+```
+
+沙盒走查（以 `%TEMP%` 下的临时文件夹作为桌面并自动截图，不碰真实桌面、设置与剪贴板）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\smoke.ps1 -Fresh -ExtraArgs --demo
+```
+
+推送 `v*` 标签时，[release 工作流](.github/workflows/release.yml) 会构建、测试并发布 `DeskVault.exe` 与 `SHA256SUMS.txt`。
+
+### 命令行参数
+
+| 参数 | 说明 |
+|---|---|
+| `<文件>.deskvault` | 打开还原确认（文件关联或拖到 exe 上）；已在运行时交给正在运行的 DeskVault |
+| `--startup` | 由开机自启动调用 |
+| `--lang zh-TW \| zh-CN \| en` | 指定界面语言 |
+| `--theme Light \| Dark \| System` | 指定主题 |
+| `--capture <文件夹>` | 诊断：把所有窗口渲染成 PNG 后退出 |
+| `--demo` | 仅限沙盒（设置 `DESKVAULT_DESKTOP`）：配合 `--capture` 自动走过各画面 |
+
+参与开发请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 许可协议
+
+DeskVault 以 [GNU General Public License v3.0](LICENSE) 开源，Copyright (c) 2026 Carinoasd。
+
+- 可以自由使用、研究、修改与再分发；分发原版或修改版时，必须同样以 GPL-3.0 公开完整源码并保留版权与许可声明。
+- 未经授权，不得将本项目或其修改版改为闭源后复制、销售；需要闭源或商业授权请通过 GitHub 联系 [Carinoasd](https://github.com/Carinoasd)。
+- 第三方组件与许可列于 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)，程序内“设置与备份 → 关于”也可查看。
+
+## 支持与赞助
+
+如果 DeskVault 对你有帮助，欢迎扫描支付宝二维码支持开发，谢谢！
+
+<img src="docs/sponsor-qr.jpg" alt="支付宝赞助二维码" width="220">

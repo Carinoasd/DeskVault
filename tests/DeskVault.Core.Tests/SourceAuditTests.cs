@@ -250,6 +250,74 @@ public class SourceAuditTests
     /// same bright blue track as the primary buttons with a white knob, readable (WCAG AA, 4.5:1) in both themes.
     /// </summary>
     /// <summary>
+    /// The .deskvault association writes HKEY_CURRENT_USER\Software\Classes only (never HKLM), never in a sandboxed run,
+    /// and a launch with a backup file only reaches the restore confirmation. The pipe that hands a file to the running
+    /// instance is per user, registered with the exit guard and disposed on exit.
+    /// </summary>
+    [Fact]
+    public void BackupAssociation_IsPerUser_SandboxSafe_AndConfirmed()
+    {
+        var registry = File.ReadAllText(Path.Combine(RepoRoot(), "src", "DeskVault.Win32", "BackupFileAssociationRegistry.cs"));
+        Assert.DoesNotContain("LocalMachine", registry);
+        Assert.DoesNotContain("ClassesRoot", registry);
+        Assert.Contains("Registry.CurrentUser.CreateSubKey(BackupFileAssociation.ClassesKey", registry);
+
+        var commands = File.ReadAllText(Path.Combine(AppDir, "Services", "FullBackupCommands.cs"));
+        var set = MethodBody(commands, "public static bool SetAssociation(bool enabled)");
+        Assert.True(set.IndexOf("DataPaths.IsSandboxed", StringComparison.Ordinal) < set.IndexOf("BackupFileAssociationRegistry", StringComparison.Ordinal));
+        Assert.Contains("DataPaths.IsSandboxed", MethodBody(commands, "public static void RefreshAssociation()"));
+        // Explorer and the settings page share one path: full validation, then the danger confirmation.
+        Assert.Contains("RestoreFileAsync(file, Loc.F(\"S.Backup.RestoreFileConfirm\"", commands);
+        var check = MethodBody(commands, "private static async Task RestoreCheckedAsync(string file, string question)");
+        Assert.True(check.IndexOf("FullBackup.OpenForRestore", StringComparison.Ordinal) < check.IndexOf("InputDialog.Confirm", StringComparison.Ordinal));
+        Assert.True(check.IndexOf("InputDialog.Confirm", StringComparison.Ordinal) < check.IndexOf("repo.RestoreFrom", StringComparison.Ordinal));
+
+        var pipe = File.ReadAllText(Path.Combine(AppDir, "Services", "OpenRequestListener.cs"));
+        Assert.Contains("PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly", pipe);
+        Assert.Contains("new NamedPipeClientStream(\".\", name, PipeDirection.Out, PipeOptions.CurrentUserOnly)", pipe);
+        Assert.Contains("ExitResources.Shared.Register(", pipe);
+        Assert.Contains("BackupFileAssociation.BackupArgument(new[] { text })", pipe);
+        var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs"));
+        Assert.Contains("_openRequests?.Dispose();", MethodBody(app, "private void CleanUp()"));
+    }
+
+    /// <summary>
+    /// Dashboard pages are built anew every time the dashboard opens. Their view models subscribe to long-lived events
+    /// (settings, theme, language, repository) only through EventSubscriptions and are disposable; the dashboard
+    /// disposes every page when it closes (a running scan stops), and AppHost stops the quiet-mode timer on exit.
+    /// </summary>
+    [Fact]
+    public void DashboardPages_ReleaseTheirLongLivedSubscriptions()
+    {
+        // "x.Changed += handler" outside EventSubscriptions ("_events.Add(h => x.Changed += h, ...)" is the allowed form).
+        var direct = new Regex(@"\b(AppHost\.Current|ThemeService|Loc|CountdownEvents|Repository|NativeIcons|host|repo)(\.[A-Za-z]+)*\s*\+=(?!\s*h\b)");
+        var files = Directory.EnumerateFiles(Path.Combine(AppDir, "ViewModels", "Dashboard"), "*.cs").ToList();
+        Assert.NotEmpty(files);
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(file);
+            var hits = direct.Matches(text).Select(m => m.Value.Trim()).ToList();
+            Assert.True(hits.Count == 0, $"{Path.GetFileName(file)} subscribes directly: {string.Join(" | ", hits)}");
+            if (text.Contains("_events.Add(", StringComparison.Ordinal))
+            {
+                Assert.Contains("IDisposable", text);
+                Assert.Contains("_events.Dispose()", text);
+            }
+        }
+        var cleaners = File.ReadAllText(Path.Combine(AppDir, "ViewModels", "Dashboard", "CleanerViewModels.cs"));
+        Assert.Contains("public void Dispose() => _cts?.Cancel();", cleaners);
+
+        var window = File.ReadAllText(Path.Combine(AppDir, "Views", "DashboardWindow.xaml.cs"));
+        Assert.Contains("Closed += (_, _) => _pages.DisposeAll();", window);
+        Assert.Contains("DataContext: IDisposable vm }) vm.Dispose();", window);
+        var host = File.ReadAllText(Path.Combine(AppDir, "Services", "AppHost.cs"));
+        Assert.Contains("Quiet?.Dispose();", host);
+        // The resource check that cycles every window only runs in a sandbox.
+        var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs"));
+        Assert.Contains("if (DataPaths.IsSandboxed && int.TryParse(ArgValue(e.Args, \"--leakcheck\")", app);
+    }
+
+    /// <summary>
     /// WCAG AA: every text colour of the dashboard palette and the floating pop-ups reaches 4.5:1 on the surfaces it is
     /// drawn on, in the light and the dark theme. The pop-up background is about 96 % opaque, so it is checked over a
     /// white and a black desktop; white text on the accent (drag-all handle, count badge) and on the note badge too.

@@ -12,14 +12,20 @@ namespace DeskVault.App.ViewModels.Dashboard;
 public sealed record WorkspaceRow(WorkspaceProfile Profile, string Name, string Summary, Brush Brush);
 
 /// <summary>Dashboard page: one-click workspaces (create, capture windows, edit, launch, delete).</summary>
-public sealed partial class WorkspacesPageViewModel : ObservableObject
+public sealed partial class WorkspacesPageViewModel : ObservableObject, IDisposable
 {
+    private readonly EventSubscriptions _events = new();
+
     public WorkspacesPageViewModel()
     {
         Load();
-        AppHost.Current.Repository.WorkspacesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(Load);
-        Loc.LanguageChanged += (_, _) => Load();
+        var repo = AppHost.Current.Repository;
+        _events.Add(h => repo.WorkspacesChanged += h, h => repo.WorkspacesChanged -= h, (_, _) => Application.Current?.Dispatcher.BeginInvoke(Load));
+        _events.Add(h => Loc.LanguageChanged += h, h => Loc.LanguageChanged -= h, (_, _) => Load());
     }
+
+    /// <summary>The dashboard closed: no more reloads for this page.</summary>
+    public void Dispose() => _events.Dispose();
 
     public ObservableCollection<WorkspaceRow> Workspaces { get; } = new();
 

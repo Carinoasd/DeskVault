@@ -182,6 +182,13 @@
                     <ui:Button Content="{DynamicResource S.Backup.Create}" Command="{Binding CreateFullCommand}" />
                 </StackPanel>
             </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,8" x:Name="AssociationCard">
+                <ui:CardControl.Icon><ui:FontIcon Glyph="&#xE8E5;" FontFamily="Segoe MDL2 Assets" /></ui:CardControl.Icon>
+                <ui:CardControl.Header>
+                    <TextBlock Text="{DynamicResource S.Backup.Associate}" Style="{StaticResource DV.Body}" TextWrapping="Wrap" />
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding AssociateBackupFiles}" />
+            </ui:CardControl>
             <ui:CardControl Margin="0,0,0,8" x:Name="OnboardingCard">
                 <ui:CardControl.Icon><ui:SymbolIcon Symbol="Rocket24" /></ui:CardControl.Icon>
                 <ui:CardControl.Header>

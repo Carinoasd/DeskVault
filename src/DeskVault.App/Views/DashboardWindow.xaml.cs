@@ -21,6 +21,9 @@ public partial class DashboardWindow
         {
             if (Nav.SelectedItem == null) Navigate(DashboardPage.Shelves);
         };
+        // The next open builds new pages: release this window's pages from the settings, theme, language and
+        // repository events, and stop a running scan.
+        Closed += (_, _) => _pages.DisposeAll();
     }
 
     public static Type PageType(DashboardPage page) => page switch
@@ -59,6 +62,15 @@ public partial class DashboardWindow
         }
     }
 
+    /// <summary>The view models of the pages built so far (sandbox resource check).</summary>
+    internal IReadOnlyList<object> PageViewModels() => _pages.ViewModels();
+
+    /// <summary>Sandbox walkthrough (--demo): the settings page's backup section.</summary>
+    internal void DemoBackupSection()
+    {
+        if (_pages.GetService(PageType(DashboardPage.Settings)) is SettingsPage settings) settings.DemoBackupSection();
+    }
+
     /// <summary>Sandbox walkthrough (--demo): the tidy page's rule test box with an example.</summary>
     internal void DemoRuleTest(string name, double sizeMb, double ageDays)
     {
@@ -78,6 +90,20 @@ public partial class DashboardWindow
             _cache[serviceType] = page;
             return page;
         }
+
+        public IReadOnlyList<object> ViewModels() =>
+            _cache.Values.OfType<FrameworkElement>().Select(p => p.DataContext).OfType<object>().ToList();
+
+        /// <summary>Disposes every page's view model (and the page itself when it is disposable).</summary>
+        public void DisposeAll()
+        {
+            foreach (var page in _cache.Values)
+            {
+                if (page is FrameworkElement { DataContext: IDisposable vm }) vm.Dispose();
+                (page as IDisposable)?.Dispose();
+            }
+            _cache.Clear();
+        }
     }
 }
 
@@ -87,6 +113,9 @@ public static class DashboardLauncher
     private static DashboardWindow? _window;
 
     public static bool IsOpen => _window != null;
+
+    /// <summary>The open dashboard, if any (sandbox resource check).</summary>
+    internal static DashboardWindow? Window => _window;
 
     public static void Show(DashboardPage page = DashboardPage.Shelves)
     {
@@ -121,6 +150,13 @@ public static class DashboardLauncher
     {
         Show(DashboardPage.Tidy);
         _window?.DemoRuleTest(name, sizeMb, ageDays);
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): the settings page at its backup section.</summary>
+    internal static void DemoBackupSection()
+    {
+        Show(DashboardPage.Settings);
+        _window?.DemoBackupSection();
     }
 
     /// <summary>Closes and re-creates the dashboard (every page reloads, e.g. after a restore).</summary>

@@ -256,6 +256,21 @@ public static class DemoSteps
             ArchiveDemoSamples();
             Views.DashboardLauncher.Show(Views.DashboardPage.History);
         }));
+        // 1.1: a .deskvault double-clicked in Explorer is handed to the running DeskVault through its pipe, fully
+        // checked, and shown in the restore confirmation naming the file (cancelled right after); then the settings
+        // page's backup section with the association switch.
+        DiagnosticsCapture.Steps.Add(("v11k_open_backup", () =>
+        {
+            var file = System.IO.Path.Combine(DataPaths.AppDataDir, "demo", "家用電腦" + Core.Backup.FullBackup.Extension);
+            Core.Backup.FullBackup.Create(AppHost.Current.Repository, file, UpdateService.CurrentVersion.ToString(), DataPaths.ClipCacheDir,
+                Array.Empty<string>(), includeUnpinnedClips: false);
+            OpenRequestListener.TrySend(App.OpenPipeName, file);
+        }));
+        DiagnosticsCapture.Steps.Add(("v11k_open_backup_close", () =>
+        {
+            foreach (var w in System.Windows.Application.Current.Windows.OfType<Views.InputDialog>().ToList()) w.Close();
+        }));
+        DiagnosticsCapture.Steps.Add(("v11k_settings_backup", Views.DashboardLauncher.DemoBackupSection));
         DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
         DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
         DiagnosticsCapture.Steps.Add(("search", () => AppHost.Current.Search?.ShowWithQuery("wx")));
@@ -301,7 +316,7 @@ public static class DemoSteps
     }
 
     /// <summary>A config file, a picture and a PDF inside the sandbox home (outside the watched desktop).</summary>
-    private static IReadOnlyList<string> CreatePreviewSamples()
+    internal static IReadOnlyList<string> CreatePreviewSamples()
     {
         var dir = System.IO.Path.Combine(DataPaths.AppDataDir, "demo");
         System.IO.Directory.CreateDirectory(dir);
