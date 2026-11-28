@@ -138,3 +138,7 @@
 - `SourceAuditTests` 自動檢查：無 `TODO` / `FIXME` / `NotImplementedException`；無 WebView2、WinRT Toast、`Microsoft.UI.Xaml`、Mica／Acrylic／Tabbed backdrop、`SetParent`；三語字典鍵完全一致且無空字串、佔位符一致、中文字典無未翻譯英文。
 - Win10 LTSC 相容：只使用 Win32 經典 API（`RegisterHotKey`、`Shell_NotifyIcon`、`SHFileOperation`、`IShellItemImageFactory`、`GetDpiForMonitor`）；圖示字型用 Win10 內建的 `Segoe MDL2 Assets`；`FluentWindow` 一律 `WindowBackdropType=None`；介面字型含 `Segoe UI`／微軟正黑體／微軟雅黑後備。
 - 測試與煙霧測試全程只使用 `%TEMP%\DeskVault_TestSandbox` 與 `%TEMP%\DeskVault_Smoke`，結束後已清除；確認真實 `%LocalAppData%\DeskVault`、`文件\DeskVault_Archive`、HKCU Run 機碼都不存在，原生桌面圖示從未被切換。
+
+### 交付後安全修正
+
+- 自動安全審查指出非系統磁碟根目錄的歸檔資料夾會繼承寬鬆權限。新增 `src/DeskVault.Win32/PrivateFolder.cs`：使用者設定檔以外的新歸檔根目錄以私人 ACL 建立（目前使用者、SYSTEM、Administrators 完全控制，停用繼承）；引導精靈預設推薦個人「文件」資料夾，其他磁碟路徑改為 `X:\DeskVault_Archive\<使用者名稱>`。Release build 0 警告 0 錯誤，151 / 151 測試通過，已重新發布 exe。

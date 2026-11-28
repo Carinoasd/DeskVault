@@ -87,12 +87,18 @@ public sealed partial class OnboardingViewModel : ObservableObject
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
-        var best = drives.Where(d => !string.Equals(d.Name, systemRoot, StringComparison.OrdinalIgnoreCase) && d.AvailableFreeSpace > 20L * 1024 * 1024 * 1024)
+        // The per-user Documents folder stays the default; another drive is only recommended when the
+        // system drive is nearly full. Archives on other drives live in a per-user subfolder that is
+        // created with a private ACL (see PrivateFolder).
+        var system = drives.FirstOrDefault(d => string.Equals(d.Name, systemRoot, StringComparison.OrdinalIgnoreCase));
+        var systemLow = system == null || system.AvailableFreeSpace < 10L * 1024 * 1024 * 1024;
+        var best = !systemLow ? null : drives
+            .Where(d => !string.Equals(d.Name, systemRoot, StringComparison.OrdinalIgnoreCase) && d.AvailableFreeSpace > 20L * 1024 * 1024 * 1024)
             .OrderByDescending(d => d.AvailableFreeSpace).FirstOrDefault();
         foreach (var d in drives)
         {
             var isSystem = string.Equals(d.Name, systemRoot, StringComparison.OrdinalIgnoreCase);
-            var path = isSystem ? defaultRoot : Path.Combine(d.Name, "DeskVault_Archive");
+            var path = isSystem ? defaultRoot : Path.Combine(d.Name, "DeskVault_Archive", Environment.UserName);
             var label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name.TrimEnd('\\') : $"{d.VolumeLabel} ({d.Name.TrimEnd('\\')})";
             var used = d.TotalSize > 0 ? 1 - (double)d.AvailableFreeSpace / d.TotalSize : 0;
             var recommended = best == null ? isSystem : d == best;
@@ -142,6 +148,14 @@ public sealed partial class OnboardingViewModel : ObservableObject
         var host = AppHost.Current;
         var s = host.Settings;
         s.ArchiveRoot = string.IsNullOrWhiteSpace(ArchiveRoot) ? DataPaths.DefaultArchiveRoot : ArchiveRoot;
+        try
+        {
+            Win32.PrivateFolder.Ensure(s.ArchiveRoot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            AppLogger.Warn("Could not create the archive root with a private ACL: " + s.ArchiveRoot, ex);
+        }
         s.TidyMode = Mode;
         s.TidyEnabled = true;
         if (s.WatchFolders.Count == 0) s.WatchFolders.Add(DataPaths.UserDesktop);

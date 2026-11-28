@@ -9,7 +9,7 @@
 | **免安裝執行檔** | `C:\AI\DeskVault\publish\win-x64\DeskVault.exe` |
 | 型式 | 單一檔案、self-contained（內含 .NET 8 執行階段，目標電腦不需安裝 .NET） |
 | 大小 | 70.8 MB |
-| SHA-256 | `C5D2955CC8F2CA1833B4FC02C6D18E536847B3D3FE9AB0E11444F5B585936A2E` |
+| SHA-256 | `A9B2794F58EE0CA5DA3A08EE232E4119BDE80F73241EB5D6BC1ECB45F0615EDA` |
 | 產生指令 | `dotnet publish -c Release -r win-x64 --self-contained true`（或執行 `publish.ps1`） |
 | 原始碼 | `C:\AI\DeskVault`（`DeskVault.sln`，131 個 .cs / .xaml，約 1.8 萬行） |
 | 使用者資料 | 執行後存在 `%LocalAppData%\DeskVault\`（資料庫、圖示快取、日誌） |
@@ -71,6 +71,7 @@ feat: complete Phase 7 - Onboarding, packaging and delivery
 - 程式不劫持、不注入 Explorer／WorkerW；不使用 Mica、WebView2、WinRT Toast。
 - 所有刪除走系統資源回收桶；收納盒參照拖出只允許複製／連結，絕不擅自搬移免安裝 `.exe`。
 - 開發途中自動安全審查回報「拖檔給批次檔時的命令列特殊字元」問題，已修正並加測試（見 `PROGRESS.md` Phase 3）。
+- 交付後的安全審查指出：歸檔資料夾若放在 `D:\DeskVault_Archive`，會繼承磁碟根目錄權限，其他本機使用者可能讀到您的截圖與文件。已修正：預設與推薦位置維持個人「文件」資料夾（只有系統碟快滿時才推薦其他磁碟）；其他磁碟改用 `X:\DeskVault_Archive\<使用者名稱>`，並在建立時設定僅限您本人、SYSTEM 與 Administrators 存取、不繼承上層權限的 ACL。
 
 ## 6. 已知限制與建議
 
