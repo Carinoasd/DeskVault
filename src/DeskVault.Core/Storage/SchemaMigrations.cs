@@ -8,7 +8,7 @@ namespace DeskVault.Core.Storage;
 /// </summary>
 public static class SchemaMigrations
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     /// <summary>The 1.0.x schema (exposed so tests can build a genuine 1.0.x database).</summary>
     internal static readonly string[] V1 =
@@ -79,6 +79,12 @@ public static class SchemaMigrations
         "UPDATE items SET kind = CASE lower(path) WHEN 'virtual://recycle-bin' THEN 1 WHEN 'virtual://this-pc' THEN 2 ELSE 0 END",
     };
 
+    /// <summary>1.1 (later in the cycle): colour tags on shelf items.</summary>
+    private static readonly (string Table, string Column, string Definition)[] V3Columns =
+    {
+        ("items", "color", "INTEGER NOT NULL DEFAULT 0"),
+    };
+
     public static int GetVersion(SqliteConnection connection)
     {
         using var cmd = connection.CreateCommand();
@@ -105,6 +111,11 @@ public static class SchemaMigrations
             foreach (var (table, column, definition) in V2Columns)
                 if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
             foreach (var sql in V2Tables) Run(sql);
+        }
+        if (version < 3)
+        {
+            foreach (var (table, column, definition) in V3Columns)
+                if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
         }
         Run($"PRAGMA user_version = {CurrentVersion}");
         tx.Commit();

@@ -609,4 +609,26 @@
     <sys:String x:Key="S.Ws.ReviewConfirm">「{0}」來自還原的備份，第一次啟動前請確認下列項目</sys:String>
     <sys:String x:Key="S.Ws.AdminMark">（系統管理員）</sys:String>
     <sys:String x:Key="S.Update.RollbackFailed">無法自動還原舊版程式，備份位於 {0}</sys:String>
+
+    <!-- 1.1: colour tags, new items in folder boxes, box shape -->
+    <sys:String x:Key="S.Item.ColorTag">色標</sys:String>
+    <sys:String x:Key="S.Color.Red">紅色</sys:String>
+    <sys:String x:Key="S.Color.Orange">橘色</sys:String>
+    <sys:String x:Key="S.Color.Green">綠色</sys:String>
+    <sys:String x:Key="S.Color.Blue">藍色</sys:String>
+    <sys:String x:Key="S.Color.Purple">紫色</sys:String>
+    <sys:String x:Key="S.Color.Gray">灰色</sys:String>
+    <sys:String x:Key="S.Color.Clear">清除色標</sys:String>
+    <sys:String x:Key="S.Shelf.NewFolder">新建資料夾</sys:String>
+    <sys:String x:Key="S.Shelf.NewTextFile">新建文字檔 (.txt)</sys:String>
+    <sys:String x:Key="S.Shelf.NewMarkdown">新建 Markdown (.md)</sys:String>
+    <sys:String x:Key="S.Shelf.NewFolderName">新資料夾</sys:String>
+    <sys:String x:Key="S.Shelf.NewTextName">新文字文件</sys:String>
+    <sys:String x:Key="S.Shelf.NameInvalid">名稱無效</sys:String>
+    <sys:String x:Key="S.Shelf.NameUnavailable">名稱無效，或已有同名項目</sys:String>
+    <sys:String x:Key="S.Shelf.RenameFilePrompt">新名稱</sys:String>
+    <sys:String x:Key="S.Shelf.CreateFailed">無法建立</sys:String>
+    <sys:String x:Key="S.Shelf.RenameFailed">無法重新命名</sys:String>
+    <sys:String x:Key="S.Shelves.FontSize">字體大小</sys:String>
+    <sys:String x:Key="S.Shelves.CornerRadius">盒體圓角</sys:String>
 </ResourceDictionary>

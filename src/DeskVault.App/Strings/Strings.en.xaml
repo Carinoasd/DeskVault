@@ -609,4 +609,26 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Ws.ReviewConfirm">“{0}” comes from a restored backup. Check these entries before it starts for the first time</sys:String>
     <sys:String x:Key="S.Ws.AdminMark">(administrator)</sys:String>
     <sys:String x:Key="S.Update.RollbackFailed">The previous version could not be put back automatically; its backup is {0}</sys:String>
+
+    <!-- 1.1: colour tags, new items in folder boxes, box shape -->
+    <sys:String x:Key="S.Item.ColorTag">Color tag</sys:String>
+    <sys:String x:Key="S.Color.Red">Red</sys:String>
+    <sys:String x:Key="S.Color.Orange">Orange</sys:String>
+    <sys:String x:Key="S.Color.Green">Green</sys:String>
+    <sys:String x:Key="S.Color.Blue">Blue</sys:String>
+    <sys:String x:Key="S.Color.Purple">Purple</sys:String>
+    <sys:String x:Key="S.Color.Gray">Gray</sys:String>
+    <sys:String x:Key="S.Color.Clear">Clear color tag</sys:String>
+    <sys:String x:Key="S.Shelf.NewFolder">New folder</sys:String>
+    <sys:String x:Key="S.Shelf.NewTextFile">New text file (.txt)</sys:String>
+    <sys:String x:Key="S.Shelf.NewMarkdown">New Markdown file (.md)</sys:String>
+    <sys:String x:Key="S.Shelf.NewFolderName">New folder</sys:String>
+    <sys:String x:Key="S.Shelf.NewTextName">New text document</sys:String>
+    <sys:String x:Key="S.Shelf.NameInvalid">Invalid name</sys:String>
+    <sys:String x:Key="S.Shelf.NameUnavailable">The name is invalid or already taken</sys:String>
+    <sys:String x:Key="S.Shelf.RenameFilePrompt">New name</sys:String>
+    <sys:String x:Key="S.Shelf.CreateFailed">Could not create the item</sys:String>
+    <sys:String x:Key="S.Shelf.RenameFailed">Could not rename</sys:String>
+    <sys:String x:Key="S.Shelves.FontSize">Font size</sys:String>
+    <sys:String x:Key="S.Shelves.CornerRadius">Corner radius</sys:String>
 </ResourceDictionary>

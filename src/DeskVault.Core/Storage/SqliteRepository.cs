@@ -311,10 +311,13 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         Id = r.GetInt64(0), TabId = r.GetInt64(1), Path = r.GetString(2), Alias = r.IsDBNull(3) ? null : r.GetString(3),
         RunAsAdmin = r.GetInt32(4) != 0, CustomOpener = r.IsDBNull(5) ? null : r.GetString(5), CustomOpenerAsAdmin = r.GetInt32(6) != 0,
-        SortOrder = r.GetInt32(7), AddedAt = PD(r.GetString(8)),
+        SortOrder = r.GetInt32(7), AddedAt = PD(r.GetString(8)), Color = ToColor(r.GetInt32(9)),
     };
 
-    private const string ItemCols = "id,tab_id,path,alias,run_as_admin,custom_opener,custom_opener_admin,sort_order,added_at";
+    /// <summary>Unknown values (a newer version's colours) read as no colour.</summary>
+    private static ItemColor ToColor(int value) => Enum.IsDefined(typeof(ItemColor), value) ? (ItemColor)value : ItemColor.None;
+
+    private const string ItemCols = "id,tab_id,path,alias,run_as_admin,custom_opener,custom_opener_admin,sort_order,added_at,color";
 
     public List<ShelfItem> GetItems(long tabId) =>
         Query($"SELECT {ItemCols} FROM items WHERE tab_id=$t ORDER BY sort_order, id", MapItem, ("$t", tabId));
@@ -330,8 +333,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         if (item.SortOrder == 0)
             item.SortOrder = (int)Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM items WHERE tab_id=$t", r => r.GetInt64(0), ("$t", item.TabId)).First();
-        item.Id = Insert("INSERT INTO items(tab_id,path,alias,run_as_admin,custom_opener,custom_opener_admin,sort_order,added_at,kind) " +
-                         "VALUES($t,$p,$a,$r,$co,$coa,$s,$d,$k)", ("$k", (int)item.Kind),
+        item.Id = Insert("INSERT INTO items(tab_id,path,alias,run_as_admin,custom_opener,custom_opener_admin,sort_order,added_at,kind,color) " +
+                         "VALUES($t,$p,$a,$r,$co,$coa,$s,$d,$k,$c)", ("$k", (int)item.Kind), ("$c", (int)item.Color),
             ("$t", item.TabId), ("$p", item.Path), ("$a", item.Alias), ("$r", item.RunAsAdmin ? 1 : 0), ("$co", item.CustomOpener),
             ("$coa", item.CustomOpenerAsAdmin ? 1 : 0), ("$s", item.SortOrder), ("$d", D(item.AddedAt)));
         if (notify) RaiseShelvesChanged();
@@ -340,9 +343,21 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
 
     public void UpdateItem(ShelfItem item)
     {
-        Exec("UPDATE items SET tab_id=$t,path=$p,alias=$a,run_as_admin=$r,custom_opener=$co,custom_opener_admin=$coa,sort_order=$s,kind=$k WHERE id=$id", ("$k", (int)item.Kind),
+        Exec("UPDATE items SET tab_id=$t,path=$p,alias=$a,run_as_admin=$r,custom_opener=$co,custom_opener_admin=$coa,sort_order=$s,kind=$k,color=$c WHERE id=$id",
+            ("$k", (int)item.Kind), ("$c", (int)item.Color),
             ("$t", item.TabId), ("$p", item.Path), ("$a", item.Alias), ("$r", item.RunAsAdmin ? 1 : 0), ("$co", item.CustomOpener),
             ("$coa", item.CustomOpenerAsAdmin ? 1 : 0), ("$s", item.SortOrder), ("$id", item.Id));
+        RaiseShelvesChanged();
+    }
+
+    /// <summary>Sets the colour tag of several items (one transaction, one change notification).</summary>
+    public void SetItemsColor(IReadOnlyCollection<long> ids, ItemColor color)
+    {
+        if (ids.Count == 0) return;
+        InTransaction(run =>
+        {
+            foreach (var id in ids) run("UPDATE items SET color=$c WHERE id=$id", new (string, object?)[] { ("$c", (int)color), ("$id", id) });
+        });
         RaiseShelvesChanged();
     }
 
@@ -424,6 +439,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
                 {
                     TabId = tabId, Path = item.Path, Alias = item.Alias, RunAsAdmin = item.RunAsAdmin,
                     CustomOpener = item.CustomOpener, CustomOpenerAsAdmin = item.CustomOpenerAsAdmin, AddedAt = DateTime.Now,
+                    Color = item.Color,
                 };
                 InsertItem(clone, notify: false);
                 placed.Add(clone.Id);

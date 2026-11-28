@@ -35,6 +35,9 @@
                           Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                           Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
                         <Image x:Name="IconImage" Source="{Binding DisplayIcon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Ellipse Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-4,-3,0,0"
+                                 Fill="{Binding ColorBrush}" Stroke="#F2FFFFFF" StrokeThickness="1.2"
+                                 Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}" />
                         <Border x:Name="ShieldBadge" Width="15" Height="15" CornerRadius="8" Background="#FFF7F7F7" BorderBrush="#33000000"
                                 BorderThickness="0.5" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-3"
                                 Visibility="{Binding RunAsAdmin, Converter={StaticResource BoolToVis}}">
@@ -52,7 +55,8 @@
                         </Border>
                     </Grid>
                     <TextBlock x:Name="NameText" Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap"
-                               TextTrimming="CharacterEllipsis" MaxHeight="32" FontSize="12" Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" MaxHeight="{DynamicResource Glass.ItemNameMaxHeight}"
+                               FontSize="{DynamicResource Glass.ItemFontSize}" Margin="0,4,0,0"
                                Foreground="{DynamicResource Glass.Text}" />
                 </StackPanel>
             </Border>
@@ -87,6 +91,9 @@
                 <DockPanel>
                     <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,7,0" VerticalAlignment="Center">
                         <Image x:Name="IconImage" Source="{Binding DisplayIcon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Ellipse Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-3,-2,0,0"
+                                 Fill="{Binding ColorBrush}" Stroke="#F2FFFFFF" StrokeThickness="1"
+                                 Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}" />
                         <Border Width="10" Height="10" CornerRadius="5" Background="#FFF7F7F7" BorderBrush="#33000000" BorderThickness="0.5"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-2"
                                 Visibility="{Binding RunAsAdmin, Converter={StaticResource BoolToVis}}">
@@ -94,8 +101,8 @@
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </Grid>
-                    <TextBlock x:Name="NameText" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" FontSize="12"
-                               VerticalAlignment="Center" Foreground="{DynamicResource Glass.Text}" />
+                    <TextBlock x:Name="NameText" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               FontSize="{DynamicResource Glass.ItemFontSize}" VerticalAlignment="Center" Foreground="{DynamicResource Glass.Text}" />
                 </DockPanel>
             </Border>
             <DataTemplate.Triggers>
@@ -123,7 +130,7 @@
     </ctl:DesktopGlassWindow.Resources>
 
     <Grid>
-        <Border x:Name="Frame" CornerRadius="8" BorderThickness="1"
+        <Border x:Name="Frame" CornerRadius="{DynamicResource Glass.CornerRadius}" BorderThickness="1"
                 Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -132,7 +139,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Title bar: drag to move, double-click to roll up -->
-                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="7,7,0,0"
+                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="{DynamicResource Glass.TitleCornerRadius}"
                         MouseLeftButtonDown="OnTitleDown" MouseRightButtonUp="OnTitleRightClick">
                     <DockPanel Margin="10,0,4,0">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -165,8 +172,8 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <!-- Tabs -->
-                <ItemsControl x:Name="TabStrip" Grid.Row="0" ItemsSource="{Binding Tabs}" Margin="6,6,6,0"
-                              Visibility="{Binding ShowTabs, Converter={StaticResource BoolToVis}}">
+                <ItemsControl x:Name="TabStrip" Grid.Row="0" ItemsSource="{Binding Tabs}" Margin="6,6,6,0" Background="Transparent"
+                              PreviewMouseWheel="OnTabStripWheel" Visibility="{Binding ShowTabs, Converter={StaticResource BoolToVis}}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
@@ -236,6 +243,7 @@
                                    Foreground="{DynamicResource Glass.SubText}" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <Button DockPanel.Dock="Right" Style="{StaticResource GlassIconButton}" Content="&#xE711;" FontSize="9" Width="22"
                                 Click="OnFilterClear" ToolTip="{DynamicResource S.Common.Close}" />
+                        <StackPanel x:Name="ColorFilters" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,2,0" />
                         <TextBox x:Name="FilterBox" Style="{StaticResource GlassTextBox}" Background="Transparent" FontSize="12.5"
                                  VerticalContentAlignment="Center" Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
                                  PreviewKeyDown="OnFilterKeyDown" />
@@ -243,8 +251,10 @@
                 </Border>
 
                 <!-- Items -->
-                <ScrollViewer x:Name="ContentScroll" Grid.Row="3" Style="{StaticResource GlassScrollViewer}" Margin="4,6,4,6"
-                              MouseRightButtonUp="OnContentRightClick" SizeChanged="OnContentSizeChanged">
+                <ScrollViewer x:Name="ContentScroll" Grid.Row="3" Style="{StaticResource GlassScrollViewer}" Margin="4,6,4,6" Background="Transparent"
+                              MouseRightButtonUp="OnContentRightClick" SizeChanged="OnContentSizeChanged"
+                              PreviewMouseLeftButtonDown="OnContentMouseDown" PreviewMouseMove="OnContentMouseMove"
+                              PreviewMouseLeftButtonUp="OnContentMouseUp" LostMouseCapture="OnContentLostCapture">
                     <!-- Press / drag / click are handled here with Preview events so no child element can swallow them -->
                     <ItemsControl x:Name="EntriesList" ItemsSource="{Binding Entries}" Background="Transparent" MinHeight="40"
                                   ItemTemplate="{StaticResource GridEntryTemplate}"
@@ -269,6 +279,8 @@
                             BorderBrush="{DynamicResource Glass.Accent}" Background="{DynamicResource Glass.Hover}" />
                     <Border x:Name="InsertLine" Width="4" CornerRadius="2" Visibility="Collapsed" BorderThickness="0.5"
                             Background="{DynamicResource Glass.Accent}" BorderBrush="#CCFFFFFF" />
+                    <Border x:Name="Marquee" CornerRadius="2" BorderThickness="1" Visibility="Collapsed"
+                            Background="{DynamicResource Glass.Marquee}" BorderBrush="{DynamicResource Glass.Accent}" />
                 </Canvas>
 
                 <!-- Drop hint -->

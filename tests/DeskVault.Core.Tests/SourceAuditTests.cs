@@ -456,6 +456,35 @@ public class SourceAuditTests
     }
 
     /// <summary>
+    /// Box interactions: marquee from the empty part of the list, arrow keys / F2 / Delete, the wheel over the tab
+    /// strip, colour dots and the colour filter, new items only in folder views, the roll-up animation honouring the
+    /// Windows animation setting, and the font size / corner radius applied live from the dashboard.
+    /// </summary>
+    [Fact]
+    public void ShelfBoxes_OfferMarqueeKeyboardColoursAndShape()
+    {
+        var views = Path.Combine(AppDir, "Views");
+        var xaml = File.ReadAllText(Path.Combine(views, "ShelfBoxWindow.xaml"));
+        foreach (var hook in new[] { "PreviewMouseLeftButtonDown=\"OnContentMouseDown\"", "PreviewMouseWheel=\"OnTabStripWheel\"", "x:Name=\"Marquee\"",
+                     "x:Name=\"ColorFilters\"", "Fill=\"{Binding ColorBrush}\"", "FontSize=\"{DynamicResource Glass.ItemFontSize}\"",
+                     "CornerRadius=\"{DynamicResource Glass.CornerRadius}\"" })
+            Assert.Contains(hook, xaml);
+        var box = File.ReadAllText(Path.Combine(views, "ShelfBoxWindow.xaml.cs"));
+        var keys = MethodBody(box, "protected override void OnPreviewKeyDown(");
+        foreach (var key in new[] { "Key.F2", "Key.Delete", "Key.Left", "Key.Down", "Key.Enter", "Key.Space" }) Assert.Contains(key, keys);
+        Assert.Contains("ShelfCommands.RemoveItems(stored)", MethodBody(box, "private void RemoveSelectedEntries("));
+        Assert.Contains("ShelfCommands.RecycleEntries(files)", MethodBody(box, "private void RemoveSelectedEntries("));
+        Assert.Contains("_vm.CurrentFolder is { } folder", MethodBody(box, "private MenuBuilder BuildBoxMenu("));
+
+        var glass = File.ReadAllText(Path.Combine(AppDir, "Controls", "DesktopGlassWindow.cs"));
+        Assert.Contains("SystemParameters.ClientAreaAnimation", MethodBody(glass, "private void AnimateRoll("));
+        var page = File.ReadAllText(Path.Combine(views, "Pages", "ShelvesPage.xaml"));
+        Assert.Contains("Value=\"{Binding BoxFontSize}\"", page);
+        Assert.Contains("Value=\"{Binding BoxCornerRadius}\"", page);
+        Assert.Contains("ThemeService.ApplyBoxShape(settings.BoxFontSize, settings.BoxCornerRadius);", File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs")));
+    }
+
+    /// <summary>
     /// The drop shelf floats above other programs: it uses the nearly opaque pop-up palette (94–96 %, following the
     /// dashboard theme, readable text), never the translucent desktop glass of the boxes.
     /// </summary>

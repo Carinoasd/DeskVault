@@ -39,6 +39,8 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     [ObservableProperty] private ShelfLayoutStyle _layoutStyle;
     [ObservableProperty] private BoxMaterial _material;
     [ObservableProperty] private double _opacityPercent;
+    [ObservableProperty] private double _boxFontSize;
+    [ObservableProperty] private double _boxCornerRadius;
     [ObservableProperty] private double _iconSize;
     [ObservableProperty] private bool _gridSnap;
     [ObservableProperty] private bool _lockLayout;
@@ -75,6 +77,8 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
             Material = s.Material;
             OpacityPercent = Math.Round(s.BoxOpacity * 100);
             IconSize = s.IconSize;
+            BoxFontSize = s.BoxFontSize;
+            BoxCornerRadius = s.BoxCornerRadius;
             GridSnap = s.GridSnap;
             LockLayout = s.LockLayout;
             AutoApplySnapshots = s.AutoApplySnapshots;
@@ -168,6 +172,26 @@ public sealed partial class ShelvesPageViewModel : ObservableObject
     {
         if (_loading) return;
         AppHost.Current.Settings.IconSize = (int)Math.Round(value);
+        Save();
+    }
+
+    /// <summary>Font size of the names in boxes, applied to every open box while the slider moves.</summary>
+    partial void OnBoxFontSizeChanged(double value)
+    {
+        if (_loading) return;
+        var s = AppHost.Current.Settings;
+        s.BoxFontSize = Math.Clamp(Math.Round(value), 11, 16);
+        ThemeService.ApplyBoxShape(s.BoxFontSize, s.BoxCornerRadius);
+        Save();
+    }
+
+    /// <summary>Corner radius of boxes and notes, applied live.</summary>
+    partial void OnBoxCornerRadiusChanged(double value)
+    {
+        if (_loading) return;
+        var s = AppHost.Current.Settings;
+        s.BoxCornerRadius = Math.Clamp(Math.Round(value), 0, 16);
+        ThemeService.ApplyBoxShape(s.BoxFontSize, s.BoxCornerRadius);
         Save();
     }
 

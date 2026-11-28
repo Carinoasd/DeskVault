@@ -1,6 +1,14 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib"
                     xmlns:ctl="clr-namespace:DeskVault.App.Controls">
+
+    <!-- Box shape (ThemeService.ApplyBoxShape replaces them with the user's font size and corner radius) -->
+    <sys:Double x:Key="Glass.ItemFontSize">12</sys:Double>
+    <sys:Double x:Key="Glass.ItemNameMaxHeight">32</sys:Double>
+    <CornerRadius x:Key="Glass.CornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="Glass.TitleCornerRadius">7,7,0,0</CornerRadius>
+    <CornerRadius x:Key="Glass.TitleCornerRadiusCollapsed">7</CornerRadius>
 
     <ctl:BoolToVisibilityConverter x:Key="BoolToVis" />
     <ctl:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />

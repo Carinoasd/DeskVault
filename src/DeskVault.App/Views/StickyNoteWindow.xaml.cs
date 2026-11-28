@@ -43,7 +43,8 @@ public partial class StickyNoteWindow
     protected override void OnCollapsedVisualChanged(bool collapsed)
     {
         _vm.IsCollapsed = collapsed;
-        TitleBar.CornerRadius = collapsed ? new CornerRadius(7) : new CornerRadius(7, 7, 0, 0);
+        TitleBar.SetResourceReference(System.Windows.Controls.Border.CornerRadiusProperty,
+            collapsed ? "Glass.TitleCornerRadiusCollapsed" : "Glass.TitleCornerRadius");
         Body.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         Grips.Visibility = Body.Visibility;
         CollapseButton.Content = collapsed ? "\uE70D" : "\uE70E";

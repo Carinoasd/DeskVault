@@ -49,6 +49,7 @@ public sealed class ShelfItem
     public bool CustomOpenerAsAdmin { get; set; }
     public int SortOrder { get; set; }
     public DateTime AddedAt { get; set; } = DateTime.Now;
+    public ItemColor Color { get; set; }
 
     public ShelfItemKind Kind => VirtualItems.KindOf(Path);
 

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using DeskVault.Core.Layout;
 using DeskVault.Core.Models;
@@ -119,6 +121,7 @@ public abstract class DesktopGlassWindow : Window
 
     public void Initialize(PixelRect bounds, bool collapsed)
     {
+        FinishRoll();
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
         _expandedBounds = bounds;
         _collapsed = collapsed;
@@ -166,6 +169,7 @@ public abstract class DesktopGlassWindow : Window
     /// <summary>Moves/resizes from outside (layout styles, snapshots, monitor changes).</summary>
     public void SetBounds(PixelRect expanded, bool collapsed, bool persist)
     {
+        FinishRoll();
         _expandedBounds = expanded;
         _hoverExpanded = false;
         if (_collapsed != collapsed)
@@ -183,25 +187,92 @@ public abstract class DesktopGlassWindow : Window
 
     public void SetCollapsed(bool collapsed)
     {
+        var contentWasShown = !_collapsed || _hoverExpanded;
         _hoverExpanded = false;
         _collapsed = collapsed;
-        OnCollapsedVisualChanged(collapsed);
-        ApplyBounds();
         OnGeometryCommitted(_expandedBounds, _collapsed);
+        void Apply()
+        {
+            OnCollapsedVisualChanged(collapsed);
+            ApplyBounds();
+        }
+        // Rolling up a box that is only open while hovered, or opening one that is: nothing visible changes.
+        if (contentWasShown == !collapsed) Apply();
+        else AnimateRoll(collapsed, Apply);
     }
 
     private void ExpandTemporarily()
     {
         _hoverExpanded = true;
-        OnCollapsedVisualChanged(false);
-        ApplyBounds();
+        AnimateRoll(false, () =>
+        {
+            OnCollapsedVisualChanged(false);
+            ApplyBounds();
+        });
     }
 
     private void CollapseAfterHover()
     {
         _hoverExpanded = false;
-        OnCollapsedVisualChanged(true);
-        ApplyBounds();
+        AnimateRoll(true, () =>
+        {
+            OnCollapsedVisualChanged(true);
+            ApplyBounds();
+        });
+    }
+
+    // ------------------------------------------------------------- roll-up animation
+
+    private const int RollMilliseconds = 160;
+    private Action? _rollFinish;
+    private int _rollToken;
+
+    /// <summary>Applies the end state of a roll that is still animating.</summary>
+    private void FinishRoll()
+    {
+        var finish = _rollFinish;
+        _rollFinish = null;
+        finish?.Invoke();
+    }
+
+    /// <summary>
+    /// Rolls the window up to its title bar or down again with a short eased clip, never resizing the window on every
+    /// frame: rolling up shrinks the visible part and then the window; rolling down grows the window and then reveals
+    /// the content. Applied at once when the window is hidden or Windows' "animate controls and elements inside
+    /// windows" setting is off.
+    /// </summary>
+    private void AnimateRoll(bool collapse, Action applyState)
+    {
+        FinishRoll();
+        var root = Content as FrameworkElement;
+        if (root == null || !IsVisible || _hwnd == IntPtr.Zero || !SystemParameters.ClientAreaAnimation || root.ActualWidth <= 0)
+        {
+            applyState();
+            return;
+        }
+        var fullDip = Math.Max(CollapsedHeightDip, _expandedBounds.Height / ScaleAt(_expandedBounds));
+        var closed = new Rect(0, 0, root.ActualWidth, CollapsedHeightDip);
+        var open = new Rect(0, 0, root.ActualWidth, fullDip);
+        var radius = TryFindResource("Glass.CornerRadius") is CornerRadius r ? r.TopLeft : 8;
+        var clip = new RectangleGeometry(collapse ? open : closed, radius, radius);
+        root.Clip = clip;
+        if (!collapse) applyState();
+        var token = ++_rollToken;
+        _rollFinish = () =>
+        {
+            clip.BeginAnimation(RectangleGeometry.RectProperty, null);
+            root.Clip = null;
+            if (collapse) applyState();
+        };
+        var animation = new RectAnimation(collapse ? open : closed, collapse ? closed : open, TimeSpan.FromMilliseconds(RollMilliseconds))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        animation.Completed += (_, _) =>
+        {
+            if (token == _rollToken) FinishRoll();
+        };
+        clip.BeginAnimation(RectangleGeometry.RectProperty, animation);
     }
 
     protected override void OnMouseEnter(MouseEventArgs e)

@@ -314,6 +314,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
             Loc.Apply(backup.Settings.Language);
             ThemeService.ApplyTheme(backup.Settings.Theme);
             ThemeService.ApplyMaterial(backup.Settings.Material, backup.Settings.BoxOpacity);
+            ThemeService.ApplyBoxShape(backup.Settings.BoxFontSize, backup.Settings.BoxCornerRadius);
             AppHost.Current.Hotkeys?.RegisterFromSettings();
             Load();
             ToastService.ShowInfo(Loc.T("S.Set.Imported"), dlg.FileName);

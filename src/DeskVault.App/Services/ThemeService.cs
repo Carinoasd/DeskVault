@@ -148,6 +148,23 @@ public static class ThemeService
         }
     }
 
+    /// <summary>
+    /// Font size of the names in boxes (11–16) and the corner radius of boxes and notes (0–16 DIP), applied live.
+    /// Two lines of a name stay visible at every size.
+    /// </summary>
+    public static void ApplyBoxShape(double fontSize, double cornerRadius)
+    {
+        var res = Application.Current.Resources;
+        var size = Math.Clamp(fontSize, 11, 16);
+        var r = Math.Clamp(cornerRadius, 0, 16);
+        var inner = Math.Max(0, r - 1);
+        res["Glass.ItemFontSize"] = size;
+        res["Glass.ItemNameMaxHeight"] = Math.Ceiling(size * 2.67);
+        res["Glass.CornerRadius"] = new CornerRadius(r);
+        res["Glass.TitleCornerRadius"] = new CornerRadius(inner, inner, 0, 0);
+        res["Glass.TitleCornerRadiusCollapsed"] = new CornerRadius(inner);
+    }
+
     /// <summary>Glass brushes for boxes, notes and the drop shelf. <paramref name="opacity"/> is 0.3–1.</summary>
     public static void ApplyMaterial(BoxMaterial material, double opacity)
     {
@@ -156,6 +173,7 @@ public static class ThemeService
         switch (material)
         {
             case BoxMaterial.Dark:
+                res["Glass.Marquee"] = Brush(Color.FromArgb(0x38, 0x4C, 0xC2, 0xFF));
                 res["Glass.Background"] = Brush(Color.FromArgb(a, 0x1F, 0x22, 0x29));
                 res["Glass.Border"] = Brush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
@@ -167,6 +185,7 @@ public static class ThemeService
                 res["Glass.Input"] = Brush(Color.FromArgb(0x30, 0x00, 0x00, 0x00));
                 break;
             case BoxMaterial.Clear:
+                res["Glass.Marquee"] = Brush(Color.FromArgb(0x40, 0x8F, 0xD3, 0xFF));
                 res["Glass.Background"] = Brush(Color.FromArgb((byte)(a * 0.45), 0x10, 0x14, 0x1C));
                 res["Glass.Border"] = Brush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x33, 0x00, 0x00, 0x00));
@@ -178,6 +197,7 @@ public static class ThemeService
                 res["Glass.Input"] = Brush(Color.FromArgb(0x40, 0x00, 0x00, 0x00));
                 break;
             default:
+                res["Glass.Marquee"] = Brush(Color.FromArgb(0x30, 0x00, 0x5F, 0xB8));
                 res["Glass.Background"] = Brush(Color.FromArgb(a, 0xF7, 0xF8, 0xFA));
                 res["Glass.Border"] = Brush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x14, 0x00, 0x20, 0x40));

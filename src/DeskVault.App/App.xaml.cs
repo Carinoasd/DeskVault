@@ -65,6 +65,7 @@ public partial class App
         Loc.Apply(settings.Language);
         ThemeService.ApplyTheme(settings.Theme);
         ThemeService.ApplyMaterial(settings.Material, settings.BoxOpacity);
+        ThemeService.ApplyBoxShape(settings.BoxFontSize, settings.BoxCornerRadius);
         _host.Repository.EnsureDefaultRules();
 
         StartDesktop();

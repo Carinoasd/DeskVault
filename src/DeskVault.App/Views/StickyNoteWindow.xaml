@@ -6,14 +6,14 @@
                         xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core"
                         Title="{Binding Title}">
     <Grid>
-        <Border CornerRadius="8" BorderThickness="1" Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
+        <Border CornerRadius="{DynamicResource Glass.CornerRadius}" BorderThickness="1" Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="32" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="7,7,0,0"
+                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="{DynamicResource Glass.TitleCornerRadius}"
                         MouseLeftButtonDown="OnTitleDown" MouseRightButtonUp="OnTitleRightClick">
                     <DockPanel Margin="10,0,4,0">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">

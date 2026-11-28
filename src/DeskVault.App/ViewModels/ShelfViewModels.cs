@@ -26,6 +26,7 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
         IsDirectory = !IsVirtual && Directory.Exists(path);
         IsOffline = !IsVirtual && !IsDirectory && !File.Exists(path);
         RunAsAdmin = item?.RunAsAdmin ?? false;
+        Color = item?.Color ?? ItemColor.None;
         _shown = Shown(path, item);
     }
 
@@ -38,8 +39,12 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
     /// <summary>True when a fresh folder listing shows the same file or folder.</summary>
     internal bool LooksLike(ShelfEntryViewModel listed) => Item == null && listed.Item == null && Path == listed.Path && IsDirectory == listed.IsDirectory;
 
-    /// <summary>Takes the freshly stored copy of the reference (its tab and position may differ) without touching the tile.</summary>
-    internal void Rebind(ShelfItem item) => Item = item;
+    /// <summary>Takes the freshly stored copy of the reference (its tab, position or colour may differ) without rebuilding the tile.</summary>
+    internal void Rebind(ShelfItem item)
+    {
+        Item = item;
+        Color = item.Color;
+    }
 
     /// <summary>A built-in shell item (Recycle Bin, This PC): never a file.</summary>
     public bool IsVirtual { get; }
@@ -72,6 +77,17 @@ public sealed partial class ShelfEntryViewModel : ObservableObject
     [ObservableProperty] private bool _isDragSource;
     [ObservableProperty] private bool _isSelected;
     [ObservableProperty] private bool _isFilteredOut;
+    [ObservableProperty] private ItemColor _color;
+
+    public Brush? ColorBrush => TagColors.Brush(Color);
+
+    public bool HasColor => Color != ItemColor.None;
+
+    partial void OnColorChanged(ItemColor value)
+    {
+        OnPropertyChanged(nameof(ColorBrush));
+        OnPropertyChanged(nameof(HasColor));
+    }
 
     public string ToolTipText => IsVirtual ? Name : IsOffline ? Loc.T("S.Shelf.Offline") + "\n" + Path : Path;
 
@@ -130,6 +146,8 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _listTileWidth = 150;
     [ObservableProperty] private bool _isFilterOpen;
     [ObservableProperty] private string _filterText = "";
+    /// <summary>The colour the filter bar shows only (None: every colour).</summary>
+    [ObservableProperty] private ItemColor _filterColor;
 
     public bool IsPortal => Box.Mode == BoxMode.FolderPortal;
     public bool IsDrilled => DrillPath != null;
@@ -139,24 +157,32 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
     /// <summary>The badge next to the box name when the tab strip is hidden (one tab only).</summary>
     public int TitleUnread => !ShowTabs && !IsPortal && !IsDrilled ? ActiveTab?.Unread ?? 0 : 0;
 
-    public bool IsFiltering => IsFilterOpen && FilterText.Trim().Length > 0;
+    public bool IsFiltering => IsFilterOpen && (FilterText.Trim().Length > 0 || FilterColor != ItemColor.None);
 
     /// <summary>Entries shown right now (the filter hides the others).</summary>
     public IEnumerable<ShelfEntryViewModel> VisibleEntries => Entries.Where(e => !e.IsFilteredOut);
 
     partial void OnFilterTextChanged(string value) => ApplyFilter();
 
+    partial void OnFilterColorChanged(ItemColor value) => ApplyFilter();
+
     partial void OnIsFilterOpenChanged(bool value)
     {
-        if (!value) FilterText = "";
+        if (!value)
+        {
+            FilterText = "";
+            FilterColor = ItemColor.None;
+        }
         ApplyFilter();
     }
 
-    /// <summary>In-box type-to-filter: substring, pinyin initials and full pinyin (no loose fuzzy matches).</summary>
+    /// <summary>In-box filter: substring, pinyin initials and full pinyin of the name (no loose fuzzy matches), and one colour tag.</summary>
     public void ApplyFilter()
     {
         var q = IsFilterOpen ? FilterText.Trim() : "";
-        foreach (var e in Entries) e.IsFilteredOut = q.Length > 0 && SearchMatcher.Score(q, e.Name) < 45;
+        var color = IsFilterOpen ? FilterColor : ItemColor.None;
+        foreach (var e in Entries)
+            e.IsFilteredOut = (q.Length > 0 && SearchMatcher.Score(q, e.Name) < 45) || (color != ItemColor.None && e.Color != color);
         OnPropertyChanged(nameof(IsFiltering));
     }
 
@@ -311,7 +337,8 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         if (!force && key != null && key == _listed)
         {
             var next = items != null ? ReuseFor(items, Entries) : ReuseFor(ListFolder(folder!).ToList());
-            if (Reconcile(next, size)) ApplyFilter();
+            // A kept tile may have changed colour under an active colour filter.
+            if (Reconcile(next, size) || IsFiltering) ApplyFilter();
             UpdateBreadcrumb();
             return;
         }

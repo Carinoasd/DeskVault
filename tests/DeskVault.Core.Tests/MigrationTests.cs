@@ -69,7 +69,7 @@ public class MigrationTests : IDisposable
         var repo = new SqliteRepository(file);
 
         Assert.Equal(SchemaMigrations.CurrentVersion, repo.SchemaVersion);
-        Assert.Equal(2, SchemaMigrations.CurrentVersion);
+        Assert.Equal(3, SchemaMigrations.CurrentVersion);
 
         var boxes = repo.GetBoxes();
         Assert.Equal(2, boxes.Count);
@@ -145,7 +145,7 @@ public class MigrationTests : IDisposable
         // A database touched by an interrupted pre-release: one 1.1 column exists, user_version is still 1.
         var file = CreateVersion1Database(_sb.Root, c => Exec(c, "ALTER TABLE boxes ADD COLUMN view_mode INTEGER NOT NULL DEFAULT 0"));
         var repo = new SqliteRepository(file);
-        Assert.Equal(2, repo.SchemaVersion);
+        Assert.Equal(SchemaMigrations.CurrentVersion, repo.SchemaVersion);
         Assert.Equal(2, repo.GetBoxes().Count);
     }
 

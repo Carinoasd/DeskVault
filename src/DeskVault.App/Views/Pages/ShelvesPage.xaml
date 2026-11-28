@@ -82,6 +82,24 @@
                     </Border>
                     <Border Style="{StaticResource DV.Row}">
                         <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource DV.Caption}">
+                                <Run Text="{Binding BoxFontSize, Mode=OneWay, StringFormat={}{0:0}}" /><Run Text=" pt" />
+                            </TextBlock>
+                            <Slider DockPanel.Dock="Right" Width="240" Minimum="11" Maximum="16" Value="{Binding BoxFontSize}" IsSnapToTickEnabled="True" TickFrequency="1" />
+                            <TextBlock Text="{DynamicResource S.Shelves.FontSize}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource DV.Row}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource DV.Caption}">
+                                <Run Text="{Binding BoxCornerRadius, Mode=OneWay, StringFormat={}{0:0}}" /><Run Text=" px" />
+                            </TextBlock>
+                            <Slider DockPanel.Dock="Right" Width="240" Minimum="0" Maximum="16" Value="{Binding BoxCornerRadius}" IsSnapToTickEnabled="True" TickFrequency="1" />
+                            <TextBlock Text="{DynamicResource S.Shelves.CornerRadius}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource DV.Row}">
+                        <DockPanel>
                             <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding GridSnap}" />
                             <TextBlock Text="{DynamicResource S.Shelves.GridSnap}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
                         </DockPanel>

@@ -51,6 +51,9 @@ public enum BoxViewMode { Grid = 0, List = 1 }
 /// <summary>A stored path, or one of the built-in shell items (never a real path).</summary>
 public enum ShelfItemKind { Path = 0, RecycleBin = 1, ThisPc = 2 }
 
+/// <summary>Colour tag of a shelf item (a small dot on the tile; the in-box filter can show one colour only).</summary>
+public enum ItemColor { None = 0, Red = 1, Orange = 2, Green = 3, Blue = 4, Purple = 5, Gray = 6 }
+
 /// <summary>Where new desktop entries go: by smart category, or always into the inbox tab.</summary>
 public enum IntakeStrategy { Smart = 0, Inbox = 1 }
 

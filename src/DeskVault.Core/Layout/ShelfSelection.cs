@@ -8,6 +8,7 @@ public sealed class ShelfSelection
 {
     private readonly HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
     private string? _anchor;
+    private string? _caret;
 
     public int Count => _selected.Count;
 
@@ -15,15 +16,22 @@ public sealed class ShelfSelection
 
     public string? Anchor => _anchor;
 
+    /// <summary>Where the keyboard is: the entry last clicked, reached with an arrow key or touched last by a marquee.</summary>
+    public string? Caret => _caret ?? _anchor;
+
+    /// <summary>The selected keys (no particular order).</summary>
+    public IReadOnlyCollection<string> Keys => _selected;
+
     public bool Contains(string key) => _selected.Contains(key);
 
     public event EventHandler? Changed;
 
     public void Clear()
     {
-        if (_selected.Count == 0 && _anchor == null) return;
+        if (_selected.Count == 0 && _anchor == null && _caret == null) return;
         _selected.Clear();
         _anchor = null;
+        _caret = null;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -33,6 +41,7 @@ public sealed class ShelfSelection
         _selected.Clear();
         _selected.Add(key);
         _anchor = key;
+        _caret = key;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -41,10 +50,11 @@ public sealed class ShelfSelection
     {
         if (!_selected.Remove(key)) _selected.Add(key);
         _anchor = key;
+        _caret = key;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Shift+click (Ctrl+Shift keeps the current selection and adds the range). The anchor stays where it was.</summary>
+    /// <summary>Shift+click or Shift+arrow (Ctrl+Shift keeps the current selection and adds the range). The anchor stays where it was.</summary>
     public void SelectRange(IReadOnlyList<string> order, string to, bool additive = false)
     {
         var end = IndexOf(order, to);
@@ -57,6 +67,7 @@ public sealed class ShelfSelection
         }
         if (!additive) _selected.Clear();
         for (var i = Math.Min(start, end); i <= Math.Max(start, end); i++) _selected.Add(order[i]);
+        _caret = to;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -66,6 +77,25 @@ public sealed class ShelfSelection
         _selected.Clear();
         foreach (var k in order) _selected.Add(k);
         _anchor = order.Count > 0 ? order[0] : null;
+        _caret = _anchor;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// A marquee: exactly <paramref name="keys"/> become selected (nothing is announced when that is already the
+    /// selection). The anchor and the caret move to <paramref name="caret"/> when given.
+    /// </summary>
+    public void SetExactly(IEnumerable<string> keys, string? caret = null)
+    {
+        var next = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+        if (caret != null)
+        {
+            _anchor = caret;
+            _caret = caret;
+        }
+        if (next.SetEquals(_selected)) return;
+        _selected.Clear();
+        _selected.UnionWith(next);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -75,6 +105,7 @@ public sealed class ShelfSelection
         var set = visible as IReadOnlySet<string> ?? visible.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var removed = _selected.RemoveWhere(k => !set.Contains(k));
         if (_anchor != null && !set.Contains(_anchor)) _anchor = null;
+        if (_caret != null && !set.Contains(_caret)) _caret = null;
         if (removed > 0) Changed?.Invoke(this, EventArgs.Empty);
     }
 

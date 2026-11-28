@@ -73,6 +73,8 @@ public partial class ShelfBoxWindow
         };
         ContentScroll.ScrollChanged += (_, _) => InvalidateTiles();
         EntriesList.SizeChanged += (_, _) => InvalidateTiles();
+        _marqueeScroll.Tick += (_, _) => MarqueeAutoScroll();
+        BuildColorFilters();
         ApplyViewMode();
     }
 
@@ -98,7 +100,8 @@ public partial class ShelfBoxWindow
     protected override void OnCollapsedVisualChanged(bool collapsed)
     {
         _vm.IsCollapsed = collapsed;
-        TitleBar.CornerRadius = collapsed ? new CornerRadius(7) : new CornerRadius(7, 7, 0, 0);
+        TitleBar.SetResourceReference(System.Windows.Controls.Border.CornerRadiusProperty,
+            collapsed ? "Glass.TitleCornerRadiusCollapsed" : "Glass.TitleCornerRadius");
         var vis = collapsed ? Visibility.Collapsed : Visibility.Visible;
         Body.Visibility = vis;
         Grips.Visibility = vis;
@@ -175,7 +178,10 @@ public partial class ShelfBoxWindow
         var columns = Math.Max(1, (int)((widthDip - 10) / (_vm.TileWidth + 4)));
         var probe = new System.Windows.Controls.TextBlock
         {
-            FontFamily = FontFamily, FontSize = 12, MaxHeight = 32, Width = _vm.TileWidth - 11,
+            FontFamily = FontFamily,
+            FontSize = TryFindResource("Glass.ItemFontSize") as double? ?? 12,
+            MaxHeight = TryFindResource("Glass.ItemNameMaxHeight") as double? ?? 32,
+            Width = _vm.TileWidth - 11,
             TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
         };
         double NameHeight(string name)
@@ -258,6 +264,14 @@ public partial class ShelfBoxWindow
         var tab = _vm.ActiveTab?.Tab;
         var icons = AppHost.Current.NativeIcons;
         var m = new MenuBuilder();
+        // A folder box or a folder opened inside a box: new items go straight into that folder (never replacing one).
+        if (_vm.CurrentFolder is { } folder && !IsRolledUp)
+        {
+            m.Item("S.Shelf.NewFolder", "\uE8F4", () => ShelfCommands.CreateInFolder(folder, NewItemKind.Folder));
+            m.Item("S.Shelf.NewTextFile", "\uE8A5", () => ShelfCommands.CreateInFolder(folder, NewItemKind.Text));
+            m.Item("S.Shelf.NewMarkdown", "\uE8A5", () => ShelfCommands.CreateInFolder(folder, NewItemKind.Markdown));
+            m.Separator();
+        }
         m.Check("S.NativeIcons.Hide", icons.HideWhileRunning, () => ShelfCommands.SetHideNativeIcons(!icons.HideWhileRunning), icons.IsAvailable);
         m.Note("S.NativeIcons.Note");
         m.Separator();
@@ -324,6 +338,20 @@ public partial class ShelfBoxWindow
     // ------------------------------------------------------------------ tabs
 
     private static ShelfTabViewModel? TabOf(object sender) => (sender as FrameworkElement)?.DataContext as ShelfTabViewModel;
+
+    /// <summary>The mouse wheel over the tab strip steps to the previous / next tab.</summary>
+    private void OnTabStripWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (_vm.Tabs.Count < 2) return;
+        var index = _vm.ActiveTab == null ? 0 : _vm.Tabs.IndexOf(_vm.ActiveTab);
+        var next = Math.Clamp(index + (e.Delta > 0 ? -1 : 1), 0, _vm.Tabs.Count - 1);
+        if (next == index && _vm.ActiveTab != null) return;
+        var tab = _vm.Tabs[next];
+        _selection.Clear();
+        _vm.SelectTab(tab);
+        _vm.ClearUnread(tab);
+    }
 
     private void OnTabClick(object sender, MouseButtonEventArgs e)
     {
@@ -401,6 +429,237 @@ public partial class ShelfBoxWindow
     {
         if (Body.Visibility != Visibility.Visible) return;
         _selection.SelectAll(VisibleOrder());
+    }
+
+    // ------------------------------------------------------------------ marquee selection
+
+    private bool _marqueePending;
+    private bool _marqueeActive;
+    /// <summary>Where the marquee started, in list coordinates (it stays on the content while it scrolls).</summary>
+    private Point _marqueeAnchor;
+    /// <summary>The pointer over the scroll viewer (auto-scroll near its top and bottom edges).</summary>
+    private Point _marqueePointer;
+    private HashSet<string> _marqueeBase = new(StringComparer.OrdinalIgnoreCase);
+    private List<(PixelRect Rect, string Path)> _marqueeTiles = new();
+    private readonly DispatcherTimer _marqueeScroll = new() { Interval = TimeSpan.FromMilliseconds(30) };
+
+    private static bool IsInScrollBar(object? source)
+    {
+        for (var d = source as DependencyObject; d != null; d = ParentOf(d))
+            if (d is System.Windows.Controls.Primitives.ScrollBar) return true;
+        return false;
+    }
+
+    /// <summary>Bounds (relative to <paramref name="target"/>) and paths of the tiles shown right now, in reading order.</summary>
+    private List<(PixelRect Rect, string Path)> VisibleTileRects(Visual target)
+    {
+        var list = new List<(PixelRect, string)>();
+        for (var i = 0; i < _vm.Entries.Count; i++)
+        {
+            if (EntriesList.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement c || !c.IsVisible) continue;
+            var r = c.TransformToVisual(target).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight));
+            list.Add((new PixelRect(r.X, r.Y, r.Width, r.Height), _vm.Entries[i].Path));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// A press on the empty part of the list clears the selection (Ctrl keeps it) and starts a marquee: dragging
+    /// selects every tile the blue rectangle touches, scrolling when it reaches the top or bottom edge.
+    /// </summary>
+    private void OnContentMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataFrom<ShelfEntryViewModel>(e.OriginalSource) != null || IsInScrollBar(e.OriginalSource)) return;
+        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (Keyboard.Modifiers == ModifierKeys.None) _selection.Clear();
+        _marqueeBase = ctrl ? new HashSet<string>(_selection.Keys, StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _marqueeAnchor = e.GetPosition(EntriesList);
+        _marqueePointer = e.GetPosition(ContentScroll);
+        _marqueePending = true;
+        ContentScroll.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnContentMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_marqueePending && !_marqueeActive) return;
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            EndMarquee();
+            return;
+        }
+        _marqueePointer = e.GetPosition(ContentScroll);
+        var current = e.GetPosition(EntriesList);
+        if (!_marqueeActive)
+        {
+            if (Math.Abs(current.X - _marqueeAnchor.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(current.Y - _marqueeAnchor.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            _marqueeActive = true;
+            _marqueeTiles = VisibleTileRects(EntriesList);
+            _marqueeScroll.Start();
+        }
+        UpdateMarquee(current);
+    }
+
+    private void UpdateMarquee(Point current)
+    {
+        var area = GridNavigation.Between(_marqueeAnchor.X, _marqueeAnchor.Y, current.X, current.Y);
+        var hits = GridNavigation.Hits(_marqueeTiles.Select(t => t.Rect).ToList(), area);
+        var keys = new HashSet<string>(_marqueeBase, StringComparer.OrdinalIgnoreCase);
+        foreach (var i in hits) keys.Add(_marqueeTiles[i].Path);
+        _selection.SetExactly(keys, hits.Count > 0 ? _marqueeTiles[hits[^1]].Path : null);
+        // Drawn in the drop layer, which clips it to the visible part of the list.
+        var topLeft = EntriesList.TranslatePoint(new Point(area.X, area.Y), DropLayer);
+        System.Windows.Controls.Canvas.SetLeft(Marquee, topLeft.X);
+        System.Windows.Controls.Canvas.SetTop(Marquee, topLeft.Y);
+        Marquee.Width = area.Width;
+        Marquee.Height = area.Height;
+        Marquee.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Scrolls while the marquee is held near the top or bottom edge of the list.</summary>
+    private void MarqueeAutoScroll()
+    {
+        if (!_marqueeActive)
+        {
+            _marqueeScroll.Stop();
+            return;
+        }
+        const double zone = 24;
+        var y = _marqueePointer.Y;
+        var delta = y < zone ? -((zone - y) / 2 + 2) : y > ContentScroll.ActualHeight - zone ? (y - (ContentScroll.ActualHeight - zone)) / 2 + 2 : 0;
+        if (delta == 0) return;
+        var before = ContentScroll.VerticalOffset;
+        ContentScroll.ScrollToVerticalOffset(before + delta);
+        ContentScroll.UpdateLayout();
+        if (Math.Abs(ContentScroll.VerticalOffset - before) < 0.5) return;
+        UpdateMarquee(ContentScroll.TranslatePoint(_marqueePointer, EntriesList));
+    }
+
+    private void OnContentMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_marqueePending && !_marqueeActive) return;
+        EndMarquee();
+        e.Handled = true;
+    }
+
+    private void OnContentLostCapture(object sender, MouseEventArgs e) => EndMarquee(releaseCapture: false);
+
+    private void EndMarquee(bool releaseCapture = true)
+    {
+        if (!_marqueePending && !_marqueeActive) return;
+        _marqueePending = false;
+        _marqueeActive = false;
+        _marqueeScroll.Stop();
+        _marqueeTiles = new List<(PixelRect, string)>();
+        Marquee.Visibility = Visibility.Collapsed;
+        if (releaseCapture && ContentScroll.IsMouseCaptured) ContentScroll.ReleaseMouseCapture();
+    }
+
+    // ------------------------------------------------------------------ keyboard: arrows, F2, Delete
+
+    /// <summary>Arrow keys, Home and End move the selection over the tiles shown; Shift extends it from the anchor.</summary>
+    private void Navigate(NavDirection direction, bool extend)
+    {
+        if (Body.Visibility != Visibility.Visible) return;
+        var tiles = VisibleTileRects(EntriesList);
+        if (tiles.Count == 0) return;
+        var caret = _selection.Caret;
+        var current = caret == null ? -1 : tiles.FindIndex(t => string.Equals(t.Path, caret, StringComparison.OrdinalIgnoreCase));
+        var next = GridNavigation.Next(tiles.Select(t => t.Rect).ToList(), current, direction);
+        if (next < 0) return;
+        var path = tiles[next].Path;
+        if (extend) _selection.SelectRange(tiles.Select(t => t.Path).ToList(), path);
+        else _selection.Select(path);
+        var entry = _vm.Entries.FirstOrDefault(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (entry != null && EntriesList.ItemContainerGenerator.ContainerFromItem(entry) is FrameworkElement container) container.BringIntoView();
+    }
+
+    /// <summary>The entry the keyboard is on: the caret when it is selected, else the only selected entry.</summary>
+    private ShelfEntryViewModel? KeyboardEntry()
+    {
+        var caret = _selection.Caret;
+        if (caret != null && _selection.Contains(caret))
+            return _vm.VisibleEntries.FirstOrDefault(e => string.Equals(e.Path, caret, StringComparison.OrdinalIgnoreCase));
+        var selected = SelectedEntries();
+        return selected.Count == 1 ? selected[0] : null;
+    }
+
+    /// <summary>F2: a stored reference gets a new display name; a file or folder listed from a folder is renamed.</summary>
+    private void RenameKeyboardEntry()
+    {
+        if (KeyboardEntry() is not { } entry) return;
+        if (entry.Item is { } item) ShelfCommands.RenameItem(item);
+        else if (entry.IsRealPath) ShelfCommands.RenameFile(entry.Path);
+    }
+
+    /// <summary>
+    /// Delete: selected references leave the box (the files stay where they are); in a folder box the selected files
+    /// go to the Recycle Bin after a confirmation, with an undo notification.
+    /// </summary>
+    private void RemoveSelectedEntries()
+    {
+        var entries = SelectedEntries();
+        if (entries.Count == 0) return;
+        var stored = entries.Where(e => e.Item != null).Select(e => e.Item!.Id).ToList();
+        if (stored.Count > 0)
+        {
+            _selection.Clear();
+            ShelfCommands.RemoveItems(stored);
+            return;
+        }
+        var files = entries.Where(e => e.IsRealPath).Select(e => e.Path).ToList();
+        if (files.Count > 0) ShelfCommands.RecycleEntries(files);
+    }
+
+    // ------------------------------------------------------------------ colour tags
+
+    private void BuildColorFilters()
+    {
+        foreach (var color in TagColors.All)
+        {
+            var c = color;
+            var dot = new System.Windows.Shapes.Ellipse
+            {
+                Width = 12, Height = 12, Margin = new Thickness(2, 0, 2, 0), Fill = TagColors.Brush(c), StrokeThickness = 2,
+                Cursor = Cursors.Hand, Tag = c,
+            };
+            dot.SetResourceReference(ToolTipProperty, TagColors.NameKey(c));
+            dot.MouseLeftButtonUp += (_, e) =>
+            {
+                _vm.FilterColor = _vm.FilterColor == c ? ItemColor.None : c;
+                e.Handled = true;
+            };
+            ColorFilters.Children.Add(dot);
+        }
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShelfBoxViewModel.FilterColor)) MarkColorFilter();
+        };
+    }
+
+    /// <summary>The chosen colour gets a ring; the others fade while one is chosen.</summary>
+    private void MarkColorFilter()
+    {
+        foreach (var dot in ColorFilters.Children.OfType<System.Windows.Shapes.Ellipse>())
+        {
+            var chosen = dot.Tag is ItemColor c && c == _vm.FilterColor;
+            if (chosen) dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Glass.Text");
+            else dot.ClearValue(System.Windows.Shapes.Shape.StrokeProperty);
+            dot.Opacity = _vm.FilterColor == ItemColor.None || chosen ? 1 : 0.4;
+        }
+    }
+
+    /// <summary>The six colours and "clear" for the given stored items.</summary>
+    private static void ColorMenu(MenuBuilder s, IReadOnlyCollection<long> ids, ItemColor current)
+    {
+        foreach (var color in TagColors.All)
+        {
+            var c = color;
+            s.ColorItem(TagColors.NameKey(c), TagColors.Brush(c), () => AppHost.Current.Repository.SetItemsColor(ids, c), current == c);
+        }
+        s.Separator();
+        s.Item("S.Color.Clear", "\uE711", () => AppHost.Current.Repository.SetItemsColor(ids, ItemColor.None), current != ItemColor.None);
     }
 
     // ------------------------------------------------------------------ entries: click / start dragging
@@ -613,7 +872,8 @@ public partial class ShelfBoxWindow
         m.Item("S.Item.CopyPath", "\uE8C8", () => ShellActions.CopyPath(entry.Path));
         if (item != null)
         {
-            m.Item("S.Item.Rename", "\uE8AC", () => ShelfCommands.RenameItem(item));
+            m.Item("S.Item.Rename", "\uE8AC", () => ShelfCommands.RenameItem(item), gesture: "F2");
+            m.Sub("S.Item.ColorTag", "\uE8EC", s => ColorMenu(s, new[] { item.Id }, item.Color));
             if (!_vm.IsPortal && _vm.Tabs.Count > 1)
                 m.Sub("S.Item.MoveToTab", "\uE8DE", s =>
                 {
@@ -624,12 +884,16 @@ public partial class ShelfBoxWindow
                     }
                 });
         }
+        else if (entry.IsRealPath)
+        {
+            m.Item("S.Item.Rename", "\uE8AC", () => ShelfCommands.RenameFile(entry.Path), gesture: "F2");
+        }
         m.Check("S.Item.PinExempt", ShelfCommands.IsPinnedExempt(entry.Path), () => ShelfCommands.TogglePinnedExempt(entry.Path));
         m.Separator();
         if (item != null)
-            m.Item("S.Item.RemoveFromBox", "\uE738", () => AppHost.Current.Repository.DeleteItem(item.Id));
+            m.Item("S.Item.RemoveFromBox", "\uE738", () => AppHost.Current.Repository.DeleteItem(item.Id), gesture: "Del");
         else
-            m.Item("S.Common.Recycle", "\uE74D", () => ShelfCommands.RecycleEntries(new[] { entry.Path }), !entry.IsOffline);
+            m.Item("S.Common.Recycle", "\uE74D", () => ShelfCommands.RecycleEntries(new[] { entry.Path }), !entry.IsOffline, gesture: "Del");
         OpenMenu(m, null);
     }
 
@@ -674,6 +938,11 @@ public partial class ShelfBoxWindow
                     }, headerOverride: target.Name);
                 }
             });
+        if (stored.Count > 0)
+        {
+            var colors = stored.Select(i => i.Color).Distinct().ToList();
+            m.Sub("S.Item.ColorTag", "\uE8EC", s => ColorMenu(s, stored.Select(i => i.Id).ToList(), colors.Count == 1 ? colors[0] : ItemColor.None));
+        }
         if (paths.Count > 0)
         {
             m.Check("S.Item.PinExempt", paths.All(ShelfCommands.IsPinnedExempt), () => ShelfCommands.TogglePinnedExempt(paths));
@@ -715,12 +984,31 @@ public partial class ShelfBoxWindow
                 e.Handled = true;
                 break;
             case Key.Enter when !inFilter:
-                var selected = SelectedEntries();
-                if (selected.Count == 1) Activate(selected[0]);
+                if (KeyboardEntry() is { } chosen) Activate(chosen);
                 e.Handled = true;
                 break;
             case Key.Space when !inFilter && Keyboard.Modifiers == ModifierKeys.None:
                 PreviewEntry(FocusEntry());
+                e.Handled = true;
+                break;
+            case Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End when !inFilter && !ctrl:
+                Navigate(e.Key switch
+                {
+                    Key.Left => NavDirection.Left,
+                    Key.Right => NavDirection.Right,
+                    Key.Up => NavDirection.Up,
+                    Key.Down => NavDirection.Down,
+                    Key.Home => NavDirection.Home,
+                    _ => NavDirection.End,
+                }, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+                e.Handled = true;
+                break;
+            case Key.F2 when !inFilter:
+                RenameKeyboardEntry();
+                e.Handled = true;
+                break;
+            case Key.Delete when !inFilter:
+                RemoveSelectedEntries();
                 e.Handled = true;
                 break;
         }
@@ -1128,6 +1416,41 @@ public partial class ShelfBoxWindow
     }
 
     internal void DemoClearSelection() => _selection.Clear();
+
+    /// <summary>Sandbox walkthrough (--demo): a marquee drawn from the tile at <paramref name="from"/> to the one at <paramref name="to"/>.</summary>
+    internal void DemoMarquee(int from, int to)
+    {
+        UpdateLayout();
+        var tiles = VisibleTileRects(EntriesList);
+        if (tiles.Count == 0) return;
+        var a = tiles[Math.Clamp(from, 0, tiles.Count - 1)].Rect;
+        var b = tiles[Math.Clamp(to, 0, tiles.Count - 1)].Rect;
+        _marqueeBase = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _marqueeTiles = tiles;
+        _marqueeAnchor = new Point(a.X + a.Width * 0.3, a.Y + a.Height * 0.25);
+        UpdateMarquee(new Point(b.X + b.Width * 0.7, b.Y + b.Height * 0.75));
+        _marqueeTiles = new List<(PixelRect, string)>();
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): hides the demo marquee and clears the selection.</summary>
+    internal void DemoEndMarquee()
+    {
+        Marquee.Visibility = Visibility.Collapsed;
+        _selection.Clear();
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): opens <paramref name="folder"/> inside the box, as a folder tile would.</summary>
+    internal bool DemoDrillInto(string folder)
+    {
+        if (!Directory.Exists(folder)) return false;
+        _vm.BeginDrillFromItem(folder);
+        return true;
+    }
+
+    internal void DemoDrillUp()
+    {
+        while (_vm.IsDrilled) _vm.DrillUp();
+    }
 
     /// <summary>Sandbox walkthrough (--demo): the "…" menu, kept open for the capture although the app is in the background.</summary>
     internal System.Windows.Controls.ContextMenu DemoOpenMenu()

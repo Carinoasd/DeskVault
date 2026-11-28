@@ -102,6 +102,48 @@ public static class DemoSteps
             ShelfCommands.SetViewMode(box.ViewModel.Box, Core.Models.BoxViewMode.Grid);
         }));
 
+        // 1.1: colour tags (a dot on the tile), the colour filter, a marquee, new items in a folder opened in a box.
+        DiagnosticsCapture.Steps.Add(("v11h_colors", () =>
+        {
+            if (FirstBox() is not { } box) return;
+            box.DemoSelectFullestTab();
+            var ids = box.ViewModel.Entries.Select(e => e.Item?.Id ?? 0).ToList();
+            var repo = AppHost.Current.Repository;
+            void Tag(int index, Core.Models.ItemColor color)
+            {
+                if (index < ids.Count && ids[index] > 0) repo.SetItemsColor(new[] { ids[index] }, color);
+            }
+            Tag(0, Core.Models.ItemColor.Red);
+            Tag(2, Core.Models.ItemColor.Blue);
+            Tag(3, Core.Models.ItemColor.Red);
+            Tag(4, Core.Models.ItemColor.Green);
+        }));
+        DiagnosticsCapture.Steps.Add(("v11h_color_filter", () =>
+        {
+            if (FirstBox() is not { } box) return;
+            box.OpenFilter(null);
+            box.ViewModel.FilterColor = Core.Models.ItemColor.Red;
+        }));
+        DiagnosticsCapture.Steps.Add(("v11h_marquee", () =>
+        {
+            if (FirstBox() is not { } box) return;
+            box.CloseFilter();
+            box.DemoMarquee(1, 4);
+        }));
+        Views.ShelfBoxWindow? folderBox = null;
+        DiagnosticsCapture.Steps.Add(("v11h_folder_menu", () =>
+        {
+            FirstBox()?.DemoEndMarquee();
+            var folder = System.IO.Directory.EnumerateDirectories(DataPaths.UserDesktop).FirstOrDefault();
+            folderBox = folder != null && FirstBox() is { } box && box.DemoDrillInto(folder) ? box : null;
+            menu = folderBox?.DemoOpenMenu();
+        }));
+        DiagnosticsCapture.Steps.Add(("v11h_folder_menu_close", () =>
+        {
+            if (menu != null) menu.IsOpen = false;
+            folderBox?.DemoDrillUp();
+        }));
+
         // 1.1: Space-bar quick preview (text / code, image, any other file) on sandbox files.
         var previewFiles = new List<string>();
         DiagnosticsCapture.Steps.Add(("v11_preview_text", () =>

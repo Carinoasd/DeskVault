@@ -6,6 +6,8 @@ using DeskVault.Core.Models;
 
 namespace DeskVault.App.Services;
 
+public enum NewItemKind { Folder, Text, Markdown }
+
 /// <summary>Box / tab / item operations shared by the shelf windows and the dashboard.</summary>
 public static class ShelfCommands
 {
@@ -232,6 +234,67 @@ public static class ShelfCommands
     {
         if (itemIds.Count == 0) return;
         Repo.DeleteItems(itemIds);
+    }
+
+    /// <summary>
+    /// A new folder or empty text file in the folder a box lists. The name is asked first (a .txt / .md extension is
+    /// added when none is typed); an item of that name already there is never replaced: "name (2)" is used instead.
+    /// </summary>
+    public static void CreateInFolder(string folder, NewItemKind kind)
+    {
+        var (titleKey, suggestion, extension) = kind switch
+        {
+            NewItemKind.Folder => ("S.Shelf.NewFolder", Loc.T("S.Shelf.NewFolderName"), ""),
+            NewItemKind.Text => ("S.Shelf.NewTextFile", Loc.T("S.Shelf.NewTextName") + ".txt", ".txt"),
+            _ => ("S.Shelf.NewMarkdown", Loc.T("S.Shelf.NewTextName") + ".md", ".md"),
+        };
+        var name = InputDialog.Ask(Loc.T(titleKey), suggestion)?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        if (extension.Length > 0 && Path.GetExtension(name).Length == 0) name += extension;
+        var path = Core.Shelves.NewItemNames.FreePath(folder, name, Core.Engine.PathConflictResolver.Exists);
+        if (path == null)
+        {
+            ToastService.ShowInfo(Loc.T("S.Shelf.NameInvalid"), name);
+            return;
+        }
+        try
+        {
+            if (kind == NewItemKind.Folder) Directory.CreateDirectory(path);
+            else using (new FileStream(path, FileMode.CreateNew, FileAccess.Write)) { }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            AppLogger.Warn("Creating a new item failed: " + path, ex);
+            ToastService.ShowInfo(Loc.T("S.Shelf.CreateFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// F2 on a file or folder listed from a folder: renames it in place (never onto another existing item; a change of
+    /// letter case is allowed) and points every box reference at the new name.
+    /// </summary>
+    public static void RenameFile(string path)
+    {
+        var current = Path.GetFileName(path.TrimEnd('\\', '/'));
+        var name = InputDialog.Ask(Loc.T("S.Shelf.RenameFilePrompt"), current)?.Trim();
+        if (string.IsNullOrEmpty(name) || string.Equals(name, current, StringComparison.Ordinal)) return;
+        var target = Core.Shelves.NewItemNames.RenameTarget(path, name, Core.Engine.PathConflictResolver.Exists);
+        if (target == null)
+        {
+            ToastService.ShowInfo(Loc.T("S.Shelf.NameUnavailable"), name);
+            return;
+        }
+        try
+        {
+            if (Directory.Exists(path)) Directory.Move(path, target);
+            else File.Move(path, target);
+            Repo.Relink(path, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            AppLogger.Warn("Rename failed: " + path, ex);
+            ToastService.ShowInfo(Loc.T("S.Shelf.RenameFailed"), ex.Message);
+        }
     }
 
     /// <summary>Pin exemption for a selection: pins all when any is unpinned, otherwise unpins all.</summary>

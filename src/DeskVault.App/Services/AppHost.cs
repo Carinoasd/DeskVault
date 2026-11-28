@@ -178,6 +178,7 @@ public sealed class AppHost : IDisposable
         Loc.Apply(restored.Language);
         ThemeService.ApplyTheme(restored.Theme);
         ThemeService.ApplyMaterial(restored.Material, restored.BoxOpacity);
+        ThemeService.ApplyBoxShape(restored.BoxFontSize, restored.BoxCornerRadius);
         SaveSettings();
         if (hideIcons != previous.HideNativeIcons) NativeIcons.SetHideWhileRunning(hideIcons);
         Hotkeys?.RegisterFromSettings();

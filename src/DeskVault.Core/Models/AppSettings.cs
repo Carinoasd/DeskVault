@@ -8,6 +8,10 @@ public sealed class AppSettings
     public BoxMaterial Material { get; set; } = BoxMaterial.Frost;
     public double BoxOpacity { get; set; } = 0.82;
     public int IconSize { get; set; } = 40;
+    /// <summary>Font size of the names in boxes (11–16).</summary>
+    public double BoxFontSize { get; set; } = 12;
+    /// <summary>Corner radius of boxes and notes in DIP (0–16).</summary>
+    public double BoxCornerRadius { get; set; } = 8;
     public bool ShelvesEnabled { get; set; } = true;
     public ShelfLayoutStyle LayoutStyle { get; set; } = ShelfLayoutStyle.LeftTabbed;
     public bool GridSnap { get; set; } = true;
