@@ -1,0 +1,102 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <!-- 通用 -->
+    <sys:String x:Key="S.Common.OK">确定</sys:String>
+    <sys:String x:Key="S.Common.Cancel">取消</sys:String>
+    <sys:String x:Key="S.Common.Close">关闭</sys:String>
+    <sys:String x:Key="S.Common.More">更多</sys:String>
+    <sys:String x:Key="S.Common.Delete">删除</sys:String>
+    <sys:String x:Key="S.Common.Recycle">移至回收站</sys:String>
+    <sys:String x:Key="S.Common.ItemsCount">{0} 个项目</sys:String>
+    <sys:String x:Key="S.Common.SelectAll">全选</sys:String>
+    <sys:String x:Key="S.Common.SelectNone">全不选</sys:String>
+
+    <!-- 收纳盒 -->
+    <sys:String x:Key="S.Shelf.Offline">路径暂时离线</sys:String>
+    <sys:String x:Key="S.Shelf.RollUp">卷帘折叠</sys:String>
+    <sys:String x:Key="S.Shelf.Back">返回上一层</sys:String>
+    <sys:String x:Key="S.Shelf.OpenInExplorer">在资源管理器中打开</sys:String>
+    <sys:String x:Key="S.Shelf.AddTab">新建分页</sys:String>
+    <sys:String x:Key="S.Shelf.RenameTab">重命名分页</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteTab">删除分页</sys:String>
+    <sys:String x:Key="S.Shelf.MoveTabLeft">分页左移</sys:String>
+    <sys:String x:Key="S.Shelf.MoveTabRight">分页右移</sys:String>
+    <sys:String x:Key="S.Shelf.RenameBox">重命名收纳盒</sys:String>
+    <sys:String x:Key="S.Shelf.AutoCollapse">自动折叠</sys:String>
+    <sys:String x:Key="S.Shelf.LockLayout">锁定布局</sys:String>
+    <sys:String x:Key="S.Shelf.Material">盒体质感</sys:String>
+    <sys:String x:Key="S.Shelf.ChangePortalFolder">更改映射文件夹…</sys:String>
+    <sys:String x:Key="S.Shelf.ConvertToVirtual">改为虚拟分组模式</sys:String>
+    <sys:String x:Key="S.Shelf.ConvertToPortal">改为文件夹映射模式…</sys:String>
+    <sys:String x:Key="S.Shelf.SmartCategorize">一键智能分类…</sys:String>
+    <sys:String x:Key="S.Shelf.NewBox">新建收纳盒</sys:String>
+    <sys:String x:Key="S.Shelf.NewPortalBox">新建文件夹映射盒…</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteBox">删除此收纳盒</sys:String>
+    <sys:String x:Key="S.Shelf.HideAll">隐藏全部盒子与便笺</sys:String>
+    <sys:String x:Key="S.Shelf.DropIntoTab">加入“{0}”</sys:String>
+    <sys:String x:Key="S.Shelf.DropMoveInto">移动到“{0}”</sys:String>
+    <sys:String x:Key="S.Shelf.DropCopyInto">复制到“{0}”</sys:String>
+    <sys:String x:Key="S.Shelf.DropOpenWith">用 {0} 打开</sys:String>
+    <sys:String x:Key="S.Shelf.NewBoxPrompt">新收纳盒名称</sys:String>
+    <sys:String x:Key="S.Shelf.RenameBoxPrompt">重命名收纳盒</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteBoxConfirm">删除收纳盒“{0}”？</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteBoxDetail">只会移除盒子及其中的引用，实体文件不会被删除。</sys:String>
+    <sys:String x:Key="S.Shelf.NewTabPrompt">新分页名称</sys:String>
+    <sys:String x:Key="S.Shelf.RenameTabPrompt">重命名分页</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteTabConfirm">删除分页“{0}”？</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteTabDetail">分页内的 {0} 个引用会一并移除，实体文件不受影响。</sys:String>
+    <sys:String x:Key="S.Shelf.RenameItemPrompt">显示名称（别名）</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleConfirm">将“{0}”移至回收站？</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleDetail">可从回收站或操作历史还原。</sys:String>
+
+    <sys:String x:Key="S.Material.Frost">清新雾白玻璃</sys:String>
+    <sys:String x:Key="S.Material.Dark">深邃暗黑磨砂</sys:String>
+    <sys:String x:Key="S.Material.Clear">高透壁纸优先</sys:String>
+
+    <!-- 项目右键菜单 -->
+    <sys:String x:Key="S.Item.Open">打开</sys:String>
+    <sys:String x:Key="S.Item.RunAsAdmin">以管理员身份运行</sys:String>
+    <sys:String x:Key="S.Item.OpenInExplorer">在资源管理器中打开</sys:String>
+    <sys:String x:Key="S.Item.AlwaysAdmin">总是以管理员身份运行</sys:String>
+    <sys:String x:Key="S.Item.CustomOpener">自定义打开方式</sys:String>
+    <sys:String x:Key="S.Item.ChooseOpener">选择打开程序…</sys:String>
+    <sys:String x:Key="S.Item.ChooseOpenerAdmin">选择打开程序（以管理员身份）…</sys:String>
+    <sys:String x:Key="S.Item.ClearOpener">清除自定义打开方式</sys:String>
+    <sys:String x:Key="S.Item.ClearOpenerNamed">清除（当前：{0}）</sys:String>
+    <sys:String x:Key="S.Item.Reveal">打开所在位置</sys:String>
+    <sys:String x:Key="S.Item.CopyPath">复制路径</sys:String>
+    <sys:String x:Key="S.Item.Rename">重命名…</sys:String>
+    <sys:String x:Key="S.Item.MoveToTab">移到分页</sys:String>
+    <sys:String x:Key="S.Item.PinExempt">钉选豁免自动归档</sys:String>
+    <sys:String x:Key="S.Item.RemoveFromBox">从收纳盒移除</sys:String>
+
+    <!-- 通知 -->
+    <sys:String x:Key="S.Toast.OfflineTitle">路径暂时离线</sys:String>
+    <sys:String x:Key="S.Toast.LaunchFailed">无法打开</sys:String>
+    <sys:String x:Key="S.Toast.HotkeyConflict">快捷键已被其他程序占用</sys:String>
+    <sys:String x:Key="S.Toast.Recycled">已移至回收站</sys:String>
+    <sys:String x:Key="S.Toast.MovedInto">已移动到“{0}”</sys:String>
+    <sys:String x:Key="S.Toast.CopiedInto">已复制到“{0}”</sys:String>
+    <sys:String x:Key="S.Toast.BatchSummary">完成 {0} 项，跳过 {1} 项</sys:String>
+    <sys:String x:Key="S.Toast.Undo">一键撤销</sys:String>
+    <sys:String x:Key="S.Toast.UndoDone">已撤销</sys:String>
+    <sys:String x:Key="S.Toast.UndoSummary">已撤销 {0} 项，未能撤销 {1} 项</sys:String>
+    <sys:String x:Key="S.Toast.ErrorTitle">发生错误</sys:String>
+
+    <!-- 对话框 -->
+    <sys:String x:Key="S.Dialog.PickFolder">选择文件夹</sys:String>
+    <sys:String x:Key="S.Dialog.PickProgram">选择打开程序</sys:String>
+    <sys:String x:Key="S.Dialog.ProgramFilter">程序</sys:String>
+    <sys:String x:Key="S.Dialog.AllFiles">所有文件</sys:String>
+
+    <!-- 智能分类 -->
+    <sys:String x:Key="S.Cat.Title">一键智能分类</sys:String>
+    <sys:String x:Key="S.Cat.SingleBox">单一分页盒（推荐）</sys:String>
+    <sys:String x:Key="S.Cat.MultiBox">每类一个盒子</sys:String>
+    <sys:String x:Key="S.Cat.IncludeLoose">包含散落文件</sys:String>
+    <sys:String x:Key="S.Cat.Selected">已选择</sys:String>
+    <sys:String x:Key="S.Cat.Apply">应用分类</sys:String>
+    <sys:String x:Key="S.Cat.Done">智能分类完成</sys:String>
+    <sys:String x:Key="S.Cat.DoneDetail">已收纳 {0} 个项目，原文件位置不变。</sys:String>
+</ResourceDictionary>

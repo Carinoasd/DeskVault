@@ -39,3 +39,19 @@
 ### 已知事項
 
 - 本機只有 WindowsDesktop 10 執行階段；開發時以 `DOTNET_ROLL_FORWARD=LatestMajor` 執行框架相依版本，最終交付為 self-contained（內含 .NET 8 執行階段）。
+
+---
+
+## Phase 2：分頁桌面收納盒與多螢幕 Win32 層 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln` 0 警告 0 錯誤；`dotnet test` **141 / 141 通過**（新增資源鍵完整性稽核、禁用 API 稽核、`SnapEdges` 測試）。沙盒煙霧測試（`tools/smoke.ps1 -Fresh -ExtraArgs --demo`）實際啟動程式、套用智慧分類並截圖，結束碼 0。
+
+### 新增檔案
+
+- `src/DeskVault.Win32/`：`NativeMethods`、`DesktopLayerHelper`（`WS_EX_TOOLWINDOW`、`WM_WINDOWPOSCHANGING` 強制 `HWND_BOTTOM`、PerMonitorV2 螢幕列舉與 DPI）、`NativeIconToggle`（僅 `ShowWindow` 切換 `SysListView32`，不注入、不改父視窗）、`ShellIconExtractor`（`IShellItemImageFactory` 高畫質圖示＋`SHGetFileInfo` 後備，輸出預乘 BGRA）、`RecycleBinHelper`（`SHFileOperation FO_DELETE + FOF_ALLOWUNDO`，並可從回收桶還原）、`GlobalHotkeyManager`（`RegisterHotKey`）、`FileLockChecker`（`CreateFile` 獨佔探測）、`ProcessLauncher`（一般／`runas`／自訂開啟程式／拖檔帶參數／檔案總管定位）、`StartupManager`（HKCU Run）、`TrayIcon`（`Shell_NotifyIcon`，Explorer 重啟自動補回）
+- `src/DeskVault.App/`：`app.manifest`（PerMonitorV2、Win10/11、長路徑）、`Assets/DeskVault.ico`（由 `tools/make-icon.ps1` 產生）、`App.xaml(.cs)`（單一執行個體、例外攔截、語言偵測、`--capture` 診斷截圖）
+- `Services/`：`AppHost`、`Loc`（ResourceDictionary 三語即時切換）、`ThemeService`（WPF-UI 淺／深色＋`#005FB8` 強調色＋霧白／暗黑／高透盒體質感）、`IconService`（STA 背景執行緒＋記憶體／磁碟 PNG 快取）、`ShelfWindowManager`、`ShelfCommands`、`ShellActions`、`MessageWindow`、`DesktopServices`（原生圖示安全開關＋退出自動恢復、全域快捷鍵、多螢幕變更偵測＋布局快照＋越界修正）、`ToastService`、`UndoToasts`、`DiagnosticsCapture`、`DemoSteps`（僅沙盒）
+- `Controls/`：`DesktopGlassWindow`（貼底、實體像素定位、拖曳＋八向縮放＋8px 網格＋鄰近磁吸、捲簾折疊＋150ms 懸停展開、鎖定）、`MenuBuilder`、`Converters`
+- `Views/`：`ShelfBoxWindow`（多分頁、拖到分頁標籤停 300ms 自動切換、資料夾鑽入＋麵包屑＋返回、雙向原生拖放：拖進資料夾搬移／Ctrl 複製並寫入歷史、拖給 .exe/.lnk 當參數開啟、拖出為標準 FileDrop（參照項目僅允許複製／連結，保護免安裝工具原檔）、盒子間拖拉、斷鏈 40% 灰階＋斷鏈標記、管理員小盾牌、完整右鍵選單）、`FloatingToastWindow`、`InputDialog`、`CategorizeView` + `CategorizePreviewDialog`（一鍵智慧分類預覽微調後套用）
+- `Strings/Strings.zh-TW.xaml`、`Strings.zh-CN.xaml`、`Strings.en.xaml`
+- `tools/smoke.ps1`（沙盒啟動＋截圖）、`tests/.../SourceAuditTests.cs`

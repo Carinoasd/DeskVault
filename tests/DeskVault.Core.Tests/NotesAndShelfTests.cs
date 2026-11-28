@@ -184,6 +184,23 @@ public class LayoutTests
     }
 
     [Fact]
+    public void SnapEdges_ResizeFromLeftAndTop_KeepsOppositeEdges()
+    {
+        var neighbour = new PixelRect(100, 100, 200, 200);
+        var r = SnapCalculator.SnapEdges(new PixelRect(306, 213, 400, 300), left: true, top: true, right: false, bottom: false,
+            new[] { neighbour }, Work);
+        Assert.Equal(300, r.Left);
+        Assert.Equal(216, r.Top);
+        Assert.Equal(706, r.Right);
+        Assert.Equal(513, r.Bottom);
+        var min = SnapCalculator.SnapEdges(new PixelRect(500, 500, 20, 20), left: true, top: false, right: false, bottom: true,
+            Array.Empty<PixelRect>(), Work, minWidth: 180, minHeight: 120);
+        Assert.Equal(180, min.Width);
+        Assert.Equal(520, min.Right);
+        Assert.Equal(120, min.Height);
+    }
+
+    [Fact]
     public void Clamp_PullsWindowsFromUnpluggedMonitorToPrimary()
     {
         var primary = new MonitorDescriptor("P", new PixelRect(0, 0, 1920, 1080), Work, true, 1);

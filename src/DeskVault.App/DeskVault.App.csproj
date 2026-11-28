@@ -6,13 +6,33 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>DeskVault.App</RootNamespace>
     <AssemblyName>DeskVault</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\DeskVault.ico</ApplicationIcon>
+    <Title>DeskVault</Title>
+    <Description>DeskVault desktop organizer</Description>
   </PropertyGroup>
+
+  <!-- Release publish: single self-contained DeskVault.exe (no .NET runtime needed on the target PC). -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
   </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\DeskVault.Core\DeskVault.Core.csproj" />
     <ProjectReference Include="..\DeskVault.Win32\DeskVault.Win32.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\DeskVault.ico" />
+    <Resource Include="Assets\DeskVault.png" />
   </ItemGroup>
 </Project>

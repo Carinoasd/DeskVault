@@ -1,0 +1,126 @@
+using System.IO;
+using System.Windows;
+using DeskVault.Core.Engine;
+using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
+using DeskVault.Core.Search;
+using DeskVault.Core.Storage;
+using DeskVault.Win32;
+
+namespace DeskVault.App.Services;
+
+/// <summary>Application service hub: storage, settings, engines and window managers.</summary>
+public sealed class AppHost : IDisposable
+{
+    private static AppHost? _current;
+    private Dictionary<string, UsageRecord>? _usage;
+
+    public static AppHost Current => _current ?? throw new InvalidOperationException("AppHost not initialised.");
+
+    public static bool IsInitialized => _current != null;
+
+    private AppHost(SqliteRepository repository)
+    {
+        Repository = repository;
+        Settings = repository.LoadSettings();
+        RecycleBin = new RecycleBinHelper();
+        LockChecker = new FileLockChecker();
+        Executor = new TidyExecutor(repository, RecycleBin, LockChecker, repository);
+        Coordinator = new TidyCoordinator(Executor, () => Settings, () => Repository.GetRules(), ProtectedPaths);
+        Icons = new IconService();
+    }
+
+    public static AppHost Create()
+    {
+        var repo = new SqliteRepository(DataPaths.DatabasePath);
+        _current = new AppHost(repo);
+        return _current;
+    }
+
+    public SqliteRepository Repository { get; }
+    public AppSettings Settings { get; private set; }
+    public RecycleBinHelper RecycleBin { get; }
+    public FileLockChecker LockChecker { get; }
+    public TidyExecutor Executor { get; }
+    public TidyCoordinator Coordinator { get; }
+    public IconService Icons { get; }
+
+    public MessageWindow? Messages { get; private set; }
+    public HotkeyService? Hotkeys { get; private set; }
+    public ShelfWindowManager? Shelves { get; private set; }
+    public LayoutService? Layout { get; private set; }
+    public NativeIconService NativeIcons { get; } = new();
+
+    public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "DeskVault.exe");
+
+    public event EventHandler? SettingsChanged;
+
+    public void SaveSettings()
+    {
+        Repository.SaveSettings(Settings);
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ReplaceSettings(AppSettings settings)
+    {
+        Settings = settings;
+        SaveSettings();
+    }
+
+    /// <summary>Folder-portal targets plus the archive root: never moved by rules.</summary>
+    public IReadOnlyCollection<string> ProtectedPaths()
+    {
+        var list = Repository.GetPortalPaths();
+        if (!string.IsNullOrWhiteSpace(Settings.ArchiveRoot)) list.Add(Settings.ArchiveRoot);
+        return list;
+    }
+
+    public void RecordUsage(string path)
+    {
+        var now = DateTime.Now;
+        Repository.RecordUsage(path, now);
+        if (_usage != null)
+        {
+            _usage.TryGetValue(path, out var old);
+            _usage[path] = new UsageRecord(path, (old?.Count ?? 0) + 1, now);
+        }
+    }
+
+    public UsageRecord? GetUsage(string path)
+    {
+        _usage ??= Repository.GetAllUsage();
+        return _usage.GetValueOrDefault(path);
+    }
+
+    /// <summary>Starts every desktop-side service (after onboarding has completed).</summary>
+    public void StartServices()
+    {
+        Messages = new MessageWindow();
+        Layout = new LayoutService();
+        Shelves = new ShelfWindowManager();
+        Hotkeys = new HotkeyService(Messages);
+
+        NativeIcons.RecoverAfterCrash();
+        Shelves.LoadAll();
+        Layout.Start();
+        Hotkeys.RegisterFromSettings();
+    }
+
+    /// <summary>Alt+H: shows / hides every box and note together.</summary>
+    public void ToggleDesktopWindows()
+    {
+        if (Shelves == null) return;
+        Shelves.SetAllVisible(!Shelves.AreVisible);
+    }
+
+    public void Dispose()
+    {
+        Hotkeys?.Dispose();
+        Layout?.Dispose();
+        Shelves?.Dispose();
+        if (Settings.RestoreIconsOnExit) NativeIcons.RestoreIfHiddenByApp();
+        Icons.Dispose();
+        Messages?.Dispose();
+        ToastService.CloseAll();
+    }
+}

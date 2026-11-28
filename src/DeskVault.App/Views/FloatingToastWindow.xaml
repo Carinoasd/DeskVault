@@ -1,0 +1,38 @@
+<Window x:Class="DeskVault.App.Views.FloatingToastWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True" ResizeMode="NoResize"
+        SizeToContent="Height" Width="360"
+        FontFamily="{DynamicResource DV.FontFamily}">
+    <Border x:Name="Root" Margin="10" CornerRadius="8" BorderThickness="1"
+            Background="{DynamicResource DV.CardBackground}" BorderBrush="{DynamicResource DV.CardBorder}">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.18" />
+        </Border.Effect>
+        <Grid Margin="16,14,10,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Image Source="/DeskVault;component/Assets/DeskVault.png" Width="20" Height="20" VerticalAlignment="Top" Margin="0,1,10,0" />
+            <TextBlock x:Name="TitleText" Grid.Column="1" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DV.TextPrimary}" />
+            <Button x:Name="CloseButton" Grid.Column="2" Width="26" Height="24" Padding="0" Margin="6,-4,0,0"
+                    Background="Transparent" BorderThickness="0" Cursor="Hand" Click="OnClose" VerticalAlignment="Top"
+                    ToolTip="{DynamicResource S.Common.Close}">
+                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource DV.TextSecondary}" />
+            </Button>
+            <TextBlock x:Name="MessageText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,6,0" TextWrapping="Wrap"
+                       FontSize="13" Foreground="{DynamicResource DV.TextSecondary}" MaxHeight="120" TextTrimming="CharacterEllipsis" />
+            <StackPanel x:Name="ActionsPanel" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal"
+                        Margin="0,12,6,0" HorizontalAlignment="Left" />
+        </Grid>
+    </Border>
+</Window>

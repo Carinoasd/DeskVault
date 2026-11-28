@@ -1,0 +1,122 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:DeskVault.App.Controls">
+
+    <ctl:BoolToVisibilityConverter x:Key="BoolToVis" />
+    <ctl:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />
+    <ctl:NullToVisibilityConverter x:Key="NullToVis" />
+    <ctl:NullToVisibilityConverter x:Key="InvNullToVis" Invert="True" />
+    <ctl:InverseBoolConverter x:Key="InvBool" />
+    <ctl:GrayscaleConverter x:Key="Grayscale" />
+    <ctl:FileSizeConverter x:Key="FileSize" />
+    <ctl:MultiplyConverter x:Key="Multiply" />
+    <ctl:FractionWidthConverter x:Key="FractionWidth" />
+    <ctl:EqualsToBoolConverter x:Key="EqualsToBool" />
+
+    <FontFamily x:Key="IconFont">Segoe MDL2 Assets</FontFamily>
+
+    <!-- Small borderless glyph button used on glass windows. -->
+    <Style x:Key="GlassIconButton" TargetType="Button">
+        <Setter Property="Width" Value="26" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Foreground" Value="{DynamicResource Glass.SubText}" />
+        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="4">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Glass.Hover}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Glass.Text}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Glass.Selected}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Text button on glass (drop shelf / notes actions). -->
+    <Style x:Key="GlassTextButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Foreground" Value="{DynamicResource Glass.Text}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{DynamicResource Glass.Title}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Glass.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Glass.Selected}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="GlassText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Glass.Text}" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style x:Key="GlassSubText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Glass.SubText}" />
+        <Setter Property="FontSize" Value="11" />
+    </Style>
+
+    <!-- Transparent text input for notes. -->
+    <Style x:Key="GlassTextBox" TargetType="TextBox">
+        <Setter Property="Foreground" Value="{DynamicResource Glass.Text}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Glass.Text}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="2" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Auto" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Glass.Input}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Resize grips (nearly transparent so they receive mouse input on a layered window). -->
+    <Style x:Key="ResizeGrip" TargetType="Rectangle">
+        <Setter Property="Fill" Value="#01000000" />
+    </Style>
+
+    <!-- Thin glass scrollbar -->
+    <Style x:Key="GlassScrollViewer" TargetType="ScrollViewer">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="PanningMode" Value="VerticalOnly" />
+    </Style>
+</ResourceDictionary>

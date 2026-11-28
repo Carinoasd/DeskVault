@@ -1,0 +1,23 @@
+<ui:FluentWindow x:Class="DeskVault.App.Views.CategorizePreviewDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:views="clr-namespace:DeskVault.App.Views"
+                 Width="720" Height="600" MinWidth="560" MinHeight="420" WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True" WindowBackdropType="None"
+                 Title="{DynamicResource S.Cat.Title}"
+                 Background="{DynamicResource DV.WindowBackground}" FontFamily="{DynamicResource DV.FontFamily}">
+    <DockPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Title="{DynamicResource S.Cat.Title}" ShowMinimize="False" Height="36" />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,0,24,20">
+            <ui:Button Content="{DynamicResource S.Common.SelectAll}" Click="OnSelectAll" Margin="0,0,8,0" />
+            <ui:Button Content="{DynamicResource S.Common.SelectNone}" Click="OnSelectNone" Margin="0,0,24,0" />
+            <ui:Button Appearance="Primary" MinWidth="110" Content="{DynamicResource S.Cat.Apply}" Click="OnApply" Margin="0,0,8,0" />
+            <ui:Button MinWidth="96" Content="{DynamicResource S.Common.Cancel}" IsCancel="True" Click="OnCancel" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="24,4,24,12">
+            <TextBlock Text="{DynamicResource S.Cat.Title}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource DV.TextPrimary}" />
+        </StackPanel>
+        <views:CategorizeView x:Name="Body" Margin="24,0,24,14" />
+    </DockPanel>
+</ui:FluentWindow>

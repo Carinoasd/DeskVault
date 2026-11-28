@@ -1,0 +1,290 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using DeskVault.Core.Layout;
+using DeskVault.Core.Models;
+using DeskVault.Win32;
+
+namespace DeskVault.App.Controls;
+
+[Flags]
+public enum ResizeEdges
+{
+    None = 0,
+    Left = 1,
+    Top = 2,
+    Right = 4,
+    Bottom = 8,
+}
+
+/// <summary>
+/// Base for desktop-layer windows (shelf boxes and sticky notes): an independent tool window pinned
+/// to HWND_BOTTOM (no Explorer/WorkerW hijacking), positioned in physical pixels for PerMonitorV2,
+/// with custom drag / 8-direction resize (8 px grid + edge magnet), roll-up and hover auto-expand.
+/// </summary>
+public abstract class DesktopGlassWindow : Window
+{
+    public const double CollapsedHeightDip = 34;
+
+    private IntPtr _hwnd;
+    private PixelRect _expandedBounds;
+    private bool _collapsed;
+    private bool _hoverExpanded;
+    private ResizeEdges _resizeEdges;
+    private bool _dragging;
+    private (int X, int Y) _startCursor;
+    private PixelRect _startBounds;
+    private readonly DispatcherTimer _enterTimer;
+    private readonly DispatcherTimer _leaveTimer;
+
+    protected DesktopGlassWindow()
+    {
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = System.Windows.Media.Brushes.Transparent;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        SizeToContent = SizeToContent.Manual;
+        SetResourceReference(FontFamilyProperty, "DV.FontFamily");
+        _enterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _enterTimer.Tick += (_, _) =>
+        {
+            _enterTimer.Stop();
+            if (IsMouseOver && _collapsed && AutoCollapse) ExpandTemporarily();
+        };
+        _leaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+        _leaveTimer.Tick += (_, _) =>
+        {
+            _leaveTimer.Stop();
+            if (_hoverExpanded && !IsMouseOver && !_dragging && _resizeEdges == ResizeEdges.None && !IsBusy) CollapseAfterHover();
+        };
+    }
+
+    public IntPtr Handle => _hwnd;
+
+    /// <summary>Supplies the bounds of every other glass window (for magnet snapping).</summary>
+    public Func<IEnumerable<PixelRect>>? OtherBounds { get; set; }
+
+    public bool GridSnap { get; set; } = true;
+    public bool IsLayoutLocked { get; set; }
+    public bool AutoCollapse { get; set; }
+    public bool IsCollapsed => _collapsed && !_hoverExpanded;
+    public PixelRect ExpandedBounds => _expandedBounds;
+
+    /// <summary>True while a context menu / inline editor is open (prevents auto-collapse).</summary>
+    protected virtual bool IsBusy => false;
+
+    /// <summary>Called whenever the persisted geometry changes.</summary>
+    protected abstract void OnGeometryCommitted(PixelRect expandedBounds, bool collapsed);
+
+    /// <summary>Called when the visual collapsed state changes (show/hide content).</summary>
+    protected abstract void OnCollapsedVisualChanged(bool collapsed);
+
+    public void Initialize(PixelRect bounds, bool collapsed)
+    {
+        _hwnd = new WindowInteropHelper(this).EnsureHandle();
+        _expandedBounds = bounds;
+        _collapsed = collapsed;
+        OnCollapsedVisualChanged(collapsed);
+        ApplyBounds();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+        DesktopLayerHelper.ApplyToolWindowStyle(_hwnd);
+        HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        DesktopLayerHelper.HandleMessage(msg, lParam);
+        return IntPtr.Zero;
+    }
+
+    public double ScaleAt(PixelRect r)
+    {
+        var m = DesktopLayerHelper.MonitorFromPhysicalPoint((int)(r.X + r.Width / 2), (int)(r.Y + Math.Min(r.Height, 40) / 2));
+        return m?.DpiScale ?? 1;
+    }
+
+    private PixelRect WorkAreaAt(int x, int y) =>
+        DesktopLayerHelper.MonitorFromPhysicalPoint(x, y)?.WorkArea ?? new PixelRect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+
+    private PixelRect VisibleBounds()
+    {
+        if (!_collapsed || _hoverExpanded) return _expandedBounds;
+        return _expandedBounds with { Height = Math.Round(CollapsedHeightDip * ScaleAt(_expandedBounds)) };
+    }
+
+    private void ApplyBounds()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        DesktopLayerHelper.SetWindowBounds(_hwnd, VisibleBounds());
+        DesktopLayerHelper.SendToBottom(_hwnd);
+    }
+
+    /// <summary>Moves/resizes from outside (layout styles, snapshots, monitor changes).</summary>
+    public void SetBounds(PixelRect expanded, bool collapsed, bool persist)
+    {
+        _expandedBounds = expanded;
+        _hoverExpanded = false;
+        if (_collapsed != collapsed)
+        {
+            _collapsed = collapsed;
+            OnCollapsedVisualChanged(collapsed);
+        }
+        ApplyBounds();
+        if (persist) OnGeometryCommitted(_expandedBounds, _collapsed);
+    }
+
+    public PixelRect CurrentPhysicalBounds() => _hwnd == IntPtr.Zero ? VisibleBounds() : DesktopLayerHelper.GetWindowBounds(_hwnd);
+
+    public void ToggleCollapse() => SetCollapsed(!_collapsed);
+
+    public void SetCollapsed(bool collapsed)
+    {
+        _hoverExpanded = false;
+        _collapsed = collapsed;
+        OnCollapsedVisualChanged(collapsed);
+        ApplyBounds();
+        OnGeometryCommitted(_expandedBounds, _collapsed);
+    }
+
+    private void ExpandTemporarily()
+    {
+        _hoverExpanded = true;
+        OnCollapsedVisualChanged(false);
+        ApplyBounds();
+    }
+
+    private void CollapseAfterHover()
+    {
+        _hoverExpanded = false;
+        OnCollapsedVisualChanged(true);
+        ApplyBounds();
+    }
+
+    protected override void OnMouseEnter(MouseEventArgs e)
+    {
+        base.OnMouseEnter(e);
+        _leaveTimer.Stop();
+        if (_collapsed && AutoCollapse && !_hoverExpanded) _enterTimer.Start();
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _enterTimer.Stop();
+        if (_hoverExpanded) _leaveTimer.Start();
+    }
+
+    /// <summary>Re-arms the hover collapse after a menu or dialog closes.</summary>
+    protected void RearmAutoCollapse()
+    {
+        if (_hoverExpanded && !IsMouseOver) _leaveTimer.Start();
+    }
+
+    // ------------------------------------------------------------- drag & resize
+
+    /// <summary>Starts moving the window (call from the title bar's MouseLeftButtonDown).</summary>
+    public void BeginMove(MouseButtonEventArgs e)
+    {
+        if (IsLayoutLocked || e.ClickCount > 1) return;
+        _dragging = true;
+        _resizeEdges = ResizeEdges.None;
+        _startCursor = DesktopLayerHelper.GetCursorPosition();
+        _startBounds = VisibleBounds();
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    public void BeginResize(ResizeEdges edges, MouseButtonEventArgs e)
+    {
+        if (IsLayoutLocked || (_collapsed && !_hoverExpanded)) return;
+        _resizeEdges = edges;
+        _dragging = false;
+        _startCursor = DesktopLayerHelper.GetCursorPosition();
+        _startBounds = _expandedBounds;
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!IsMouseCaptured || (!_dragging && _resizeEdges == ResizeEdges.None)) return;
+        var (cx, cy) = DesktopLayerHelper.GetCursorPosition();
+        var dx = cx - _startCursor.X;
+        var dy = cy - _startCursor.Y;
+        var others = OtherBounds?.Invoke() ?? Array.Empty<PixelRect>();
+        var work = WorkAreaAt(cx, cy);
+        var scale = ScaleAt(_startBounds);
+        if (_dragging)
+        {
+            var proposed = _startBounds with { X = _startBounds.X + dx, Y = _startBounds.Y + dy };
+            var snapped = SnapCalculator.SnapMove(proposed, others, work, GridSnap, scale);
+            _expandedBounds = _expandedBounds with { X = snapped.X, Y = snapped.Y };
+            DesktopLayerHelper.SetWindowBounds(_hwnd, VisibleBounds());
+        }
+        else
+        {
+            var l = _startBounds.Left;
+            var t = _startBounds.Top;
+            var r = _startBounds.Right;
+            var b = _startBounds.Bottom;
+            if (_resizeEdges.HasFlag(ResizeEdges.Left)) l += dx;
+            if (_resizeEdges.HasFlag(ResizeEdges.Right)) r += dx;
+            if (_resizeEdges.HasFlag(ResizeEdges.Top)) t += dy;
+            if (_resizeEdges.HasFlag(ResizeEdges.Bottom)) b += dy;
+            var snapped = SnapCalculator.SnapEdges(new PixelRect(l, t, r - l, b - t),
+                _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
+                _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom),
+                others, work, GridSnap, scale, minWidth: 180, minHeight: 120);
+            _expandedBounds = snapped;
+            DesktopLayerHelper.SetWindowBounds(_hwnd, snapped);
+        }
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (!_dragging && _resizeEdges == ResizeEdges.None) return;
+        _dragging = false;
+        _resizeEdges = ResizeEdges.None;
+        ReleaseMouseCapture();
+        // WPF may adapt the size after crossing monitors with different DPI; persist what Windows reports.
+        var actual = DesktopLayerHelper.GetWindowBounds(_hwnd);
+        _expandedBounds = _expandedBounds with { X = actual.X, Y = actual.Y, Width = actual.Width };
+        if (!_collapsed || _hoverExpanded) _expandedBounds = _expandedBounds with { Height = actual.Height };
+        DesktopLayerHelper.SendToBottom(_hwnd);
+        OnGeometryCommitted(_expandedBounds, _collapsed);
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_dragging || _resizeEdges != ResizeEdges.None)
+        {
+            _dragging = false;
+            _resizeEdges = ResizeEdges.None;
+            OnGeometryCommitted(_expandedBounds, _collapsed);
+        }
+    }
+
+    /// <summary>Attach to the eight transparent resize borders (Tag = "Left", "TopRight", ...).</summary>
+    protected void OnResizeGripDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not string tag) return;
+        var edges = ResizeEdges.None;
+        if (tag.Contains("Left")) edges |= ResizeEdges.Left;
+        if (tag.Contains("Right")) edges |= ResizeEdges.Right;
+        if (tag.Contains("Top")) edges |= ResizeEdges.Top;
+        if (tag.Contains("Bottom")) edges |= ResizeEdges.Bottom;
+        BeginResize(edges, e);
+    }
+}

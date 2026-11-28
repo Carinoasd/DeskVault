@@ -1,0 +1,153 @@
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
+using DeskVault.App.Services;
+using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
+
+namespace DeskVault.App;
+
+public partial class App
+{
+    private const string MutexName = @"Local\DeskVault.SingleInstance";
+    private const string ActivateEventName = @"Local\DeskVault.Activate";
+
+    private Mutex? _mutex;
+    private string _activateName = ActivateEventName;
+    private EventWaitHandle? _activateEvent;
+    private AppHost? _host;
+
+    public static bool LaunchedAtStartup { get; private set; }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        LaunchedAtStartup = e.Args.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase));
+        DiagnosticsCapture.TryParse(e.Args);
+
+        // Sandboxed runs (DESKVAULT_HOME) get their own instance so they never collide with the real one.
+        var home = Environment.GetEnvironmentVariable("DESKVAULT_HOME");
+        var suffix = string.IsNullOrWhiteSpace(home)
+            ? ""
+            : "." + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(home.ToLowerInvariant())))[..12];
+        _mutex = new Mutex(true, MutexName + suffix, out var isFirst);
+        _activateName = ActivateEventName + suffix;
+        if (!isFirst)
+        {
+            // Another DeskVault is running: ask it to show itself and quit.
+            try
+            {
+                using var evt = EventWaitHandle.OpenExisting(_activateName);
+                evt.Set();
+            }
+            catch (WaitHandleCannotBeOpenedException) { }
+            Shutdown();
+            return;
+        }
+
+        RegisterExceptionHandlers();
+        AppLogger.Info($"DeskVault {typeof(App).Assembly.GetName().Version} starting (sandbox={DataPaths.IsSandboxed})");
+
+        _host = AppHost.Create();
+        var settings = _host.Settings;
+        var langArg = ArgValue(e.Args, "--lang");
+        if (langArg != null) settings.Language = CoreText.Normalize(langArg);
+        var themeArg = ArgValue(e.Args, "--theme");
+        if (themeArg != null && Enum.TryParse<ThemeMode>(themeArg, true, out var forcedTheme)) settings.Theme = forcedTheme;
+        if (string.IsNullOrWhiteSpace(settings.Language)) settings.Language = CoreText.DetectFromCurrentCulture();
+        _host.Repository.SaveSettings(settings);
+        Loc.Apply(settings.Language);
+        ThemeService.ApplyTheme(settings.Theme);
+        ThemeService.ApplyMaterial(settings.Material, settings.BoxOpacity);
+        _host.Repository.EnsureDefaultRules();
+
+        StartDesktop();
+        ListenForActivation();
+        if (DataPaths.IsSandboxed && e.Args.Contains("--demo", StringComparer.OrdinalIgnoreCase)) DemoSteps.Register();
+        DiagnosticsCapture.Schedule(Dispatcher);
+    }
+
+    private static string? ArgValue(string[] args, string name)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
+        return null;
+    }
+
+    private void StartDesktop()
+    {
+        var host = AppHost.Current;
+        if (host.Repository.GetBoxes().Count == 0) ShelfCommands.CreateBox(CoreText.Get("Box.Default"));
+        host.StartServices();
+        host.Hotkeys!.SetHandler(HotkeyKind.ToggleDesktop, host.ToggleDesktopWindows);
+    }
+
+    private void ListenForActivation()
+    {
+        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, _activateName);
+        var thread = new Thread(() =>
+        {
+            while (_activateEvent.WaitOne())
+                Dispatcher.BeginInvoke(OnSecondInstance);
+        }) { IsBackground = true, Name = "DeskVault activation listener" };
+        thread.Start();
+    }
+
+    private static void OnSecondInstance()
+    {
+        var shelves = AppHost.Current.Shelves;
+        if (shelves != null && !shelves.AreVisible) shelves.SetAllVisible(true);
+    }
+
+    private void RegisterExceptionHandlers()
+    {
+        DispatcherUnhandledException += OnDispatcherException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            AppLogger.Error("Unhandled exception (terminating=" + args.IsTerminating + ")", args.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            AppLogger.Error("Unobserved task exception", args.Exception);
+            args.SetObserved();
+        };
+    }
+
+    private void OnDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        AppLogger.Error("UI exception", e.Exception);
+        e.Handled = true;
+        try
+        {
+            ToastService.ShowInfo(Loc.T("S.Toast.ErrorTitle"), e.Exception.Message);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("Failed to show error toast", ex);
+        }
+    }
+
+    /// <summary>Graceful exit (tray "Exit"): restores native icons when DeskVault hid them.</summary>
+    public static void ExitApplication()
+    {
+        Current.Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        try
+        {
+            _host?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("Shutdown error", ex);
+        }
+        AppLogger.Info("DeskVault stopped");
+        _activateEvent?.Dispose();
+        if (_mutex != null)
+        {
+            try { _mutex.ReleaseMutex(); } catch (ApplicationException) { }
+            _mutex.Dispose();
+        }
+        base.OnExit(e);
+    }
+}

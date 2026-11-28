@@ -1,0 +1,109 @@
+using System.Runtime.InteropServices;
+using DeskVault.Core.Models;
+using static DeskVault.Win32.NativeMethods;
+
+namespace DeskVault.Win32;
+
+/// <summary>
+/// Keeps DeskVault windows on the wallpaper layer without touching Explorer/WorkerW:
+/// independent tool windows pinned to HWND_BOTTOM, plus PerMonitorV2 monitor helpers.
+/// </summary>
+public static class DesktopLayerHelper
+{
+    /// <summary>Hides the window from Alt+Tab / taskbar.</summary>
+    public static void ApplyToolWindowStyle(IntPtr hwnd, bool noActivate = false)
+    {
+        var ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+        ex |= WS_EX_TOOLWINDOW;
+        ex &= ~WS_EX_APPWINDOW;
+        if (noActivate) ex |= WS_EX_NOACTIVATE;
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex));
+    }
+
+    public static void SendToBottom(IntPtr hwnd) =>
+        SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+
+    public static void BringToTopmost(IntPtr hwnd) =>
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
+    /// <summary>
+    /// Call from the window procedure. Rewrites every z-order change to HWND_BOTTOM so the window
+    /// stays on the desktop layer and never steals the z-order from other applications.
+    /// </summary>
+    public static bool HandleMessage(int msg, IntPtr lParam)
+    {
+        if (msg != WM_WINDOWPOSCHANGING || lParam == IntPtr.Zero) return false;
+        var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+        if ((pos.flags & SWP_NOZORDER) == 0 || pos.hwndInsertAfter != HWND_BOTTOM)
+        {
+            pos.hwndInsertAfter = HWND_BOTTOM;
+            pos.flags &= ~SWP_NOZORDER;
+            Marshal.StructureToPtr(pos, lParam, false);
+        }
+        return false;
+    }
+
+    public static PixelRect GetWindowBounds(IntPtr hwnd)
+    {
+        GetWindowRect(hwnd, out var r);
+        return new PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+    }
+
+    public static void SetWindowBounds(IntPtr hwnd, PixelRect rect, bool keepZOrder = true)
+    {
+        SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(rect.X), (int)Math.Round(rect.Y),
+            (int)Math.Round(rect.Width), (int)Math.Round(rect.Height),
+            SWP_NOACTIVATE | (keepZOrder ? SWP_NOZORDER : 0));
+    }
+
+    public static (int X, int Y) GetCursorPosition()
+    {
+        GetCursorPos(out var p);
+        return (p.X, p.Y);
+    }
+
+    public static IReadOnlyList<MonitorDescriptor> GetMonitors()
+    {
+        var list = new List<MonitorDescriptor>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMon, IntPtr _, ref RECT _, IntPtr _) =>
+        {
+            var d = Describe(hMon);
+            if (d != null) list.Add(d);
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    public static MonitorDescriptor? MonitorFromPhysicalPoint(int x, int y)
+    {
+        var h = MonitorFromPoint(new POINT { X = x, Y = y }, MONITOR_DEFAULTTONEAREST);
+        return h == IntPtr.Zero ? null : Describe(h);
+    }
+
+    public static MonitorDescriptor? MonitorOfWindow(IntPtr hwnd)
+    {
+        var h = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        return h == IntPtr.Zero ? null : Describe(h);
+    }
+
+    public static MonitorDescriptor? PrimaryMonitor() => GetMonitors().FirstOrDefault(m => m.IsPrimary) ?? GetMonitors().FirstOrDefault();
+
+    private static MonitorDescriptor? Describe(IntPtr hMon)
+    {
+        var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+        if (!GetMonitorInfo(hMon, ref info)) return null;
+        double scale = 1;
+        try
+        {
+            if (GetDpiForMonitor(hMon, 0, out var dpiX, out _) == 0 && dpiX > 0) scale = dpiX / 96.0;
+        }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
+        var b = info.rcMonitor;
+        var w = info.rcWork;
+        return new MonitorDescriptor(info.szDevice ?? "",
+            new PixelRect(b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top),
+            new PixelRect(w.Left, w.Top, w.Right - w.Left, w.Bottom - w.Top),
+            (info.dwFlags & MONITORINFOF_PRIMARY) != 0, scale);
+    }
+}

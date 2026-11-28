@@ -1,0 +1,102 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <!-- Common -->
+    <sys:String x:Key="S.Common.OK">OK</sys:String>
+    <sys:String x:Key="S.Common.Cancel">Cancel</sys:String>
+    <sys:String x:Key="S.Common.Close">Close</sys:String>
+    <sys:String x:Key="S.Common.More">More</sys:String>
+    <sys:String x:Key="S.Common.Delete">Delete</sys:String>
+    <sys:String x:Key="S.Common.Recycle">Move to Recycle Bin</sys:String>
+    <sys:String x:Key="S.Common.ItemsCount">{0} items</sys:String>
+    <sys:String x:Key="S.Common.SelectAll">Select all</sys:String>
+    <sys:String x:Key="S.Common.SelectNone">Select none</sys:String>
+
+    <!-- Shelves -->
+    <sys:String x:Key="S.Shelf.Offline">Path temporarily offline</sys:String>
+    <sys:String x:Key="S.Shelf.RollUp">Roll up</sys:String>
+    <sys:String x:Key="S.Shelf.Back">Up one level</sys:String>
+    <sys:String x:Key="S.Shelf.OpenInExplorer">Open in File Explorer</sys:String>
+    <sys:String x:Key="S.Shelf.AddTab">Add tab</sys:String>
+    <sys:String x:Key="S.Shelf.RenameTab">Rename tab</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteTab">Delete tab</sys:String>
+    <sys:String x:Key="S.Shelf.MoveTabLeft">Move tab left</sys:String>
+    <sys:String x:Key="S.Shelf.MoveTabRight">Move tab right</sys:String>
+    <sys:String x:Key="S.Shelf.RenameBox">Rename shelf</sys:String>
+    <sys:String x:Key="S.Shelf.AutoCollapse">Auto roll-up</sys:String>
+    <sys:String x:Key="S.Shelf.LockLayout">Lock layout</sys:String>
+    <sys:String x:Key="S.Shelf.Material">Material</sys:String>
+    <sys:String x:Key="S.Shelf.ChangePortalFolder">Change mapped folder…</sys:String>
+    <sys:String x:Key="S.Shelf.ConvertToVirtual">Switch to virtual group</sys:String>
+    <sys:String x:Key="S.Shelf.ConvertToPortal">Switch to folder portal…</sys:String>
+    <sys:String x:Key="S.Shelf.SmartCategorize">Smart categorize…</sys:String>
+    <sys:String x:Key="S.Shelf.NewBox">New shelf</sys:String>
+    <sys:String x:Key="S.Shelf.NewPortalBox">New folder portal…</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteBox">Delete this shelf</sys:String>
+    <sys:String x:Key="S.Shelf.HideAll">Hide all shelves and notes</sys:String>
+    <sys:String x:Key="S.Shelf.DropIntoTab">Add to "{0}"</sys:String>
+    <sys:String x:Key="S.Shelf.DropMoveInto">Move to "{0}"</sys:String>
+    <sys:String x:Key="S.Shelf.DropCopyInto">Copy to "{0}"</sys:String>
+    <sys:String x:Key="S.Shelf.DropOpenWith">Open with {0}</sys:String>
+    <sys:String x:Key="S.Shelf.NewBoxPrompt">New shelf name</sys:String>
+    <sys:String x:Key="S.Shelf.RenameBoxPrompt">Rename shelf</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteBoxConfirm">Delete shelf "{0}"?</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteBoxDetail">Only the shelf and its references are removed. Your files stay where they are.</sys:String>
+    <sys:String x:Key="S.Shelf.NewTabPrompt">New tab name</sys:String>
+    <sys:String x:Key="S.Shelf.RenameTabPrompt">Rename tab</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteTabConfirm">Delete tab "{0}"?</sys:String>
+    <sys:String x:Key="S.Shelf.DeleteTabDetail">Its {0} references are removed too. Files are not affected.</sys:String>
+    <sys:String x:Key="S.Shelf.RenameItemPrompt">Display name (alias)</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleConfirm">Move "{0}" to the Recycle Bin?</sys:String>
+    <sys:String x:Key="S.Shelf.RecycleDetail">You can restore it from the Recycle Bin or from History.</sys:String>
+
+    <sys:String x:Key="S.Material.Frost">Frosted white glass</sys:String>
+    <sys:String x:Key="S.Material.Dark">Deep dark acrylic</sys:String>
+    <sys:String x:Key="S.Material.Clear">Clear, wallpaper first</sys:String>
+
+    <!-- Item context menu -->
+    <sys:String x:Key="S.Item.Open">Open</sys:String>
+    <sys:String x:Key="S.Item.RunAsAdmin">Run as administrator</sys:String>
+    <sys:String x:Key="S.Item.OpenInExplorer">Open in File Explorer</sys:String>
+    <sys:String x:Key="S.Item.AlwaysAdmin">Always run as administrator</sys:String>
+    <sys:String x:Key="S.Item.CustomOpener">Custom opener</sys:String>
+    <sys:String x:Key="S.Item.ChooseOpener">Choose program…</sys:String>
+    <sys:String x:Key="S.Item.ChooseOpenerAdmin">Choose program (as administrator)…</sys:String>
+    <sys:String x:Key="S.Item.ClearOpener">Clear custom opener</sys:String>
+    <sys:String x:Key="S.Item.ClearOpenerNamed">Clear (current: {0})</sys:String>
+    <sys:String x:Key="S.Item.Reveal">Open file location</sys:String>
+    <sys:String x:Key="S.Item.CopyPath">Copy path</sys:String>
+    <sys:String x:Key="S.Item.Rename">Rename…</sys:String>
+    <sys:String x:Key="S.Item.MoveToTab">Move to tab</sys:String>
+    <sys:String x:Key="S.Item.PinExempt">Exempt from auto archive</sys:String>
+    <sys:String x:Key="S.Item.RemoveFromBox">Remove from shelf</sys:String>
+
+    <!-- Notifications -->
+    <sys:String x:Key="S.Toast.OfflineTitle">Path temporarily offline</sys:String>
+    <sys:String x:Key="S.Toast.LaunchFailed">Could not open</sys:String>
+    <sys:String x:Key="S.Toast.HotkeyConflict">Hotkey already used by another app</sys:String>
+    <sys:String x:Key="S.Toast.Recycled">Moved to the Recycle Bin</sys:String>
+    <sys:String x:Key="S.Toast.MovedInto">Moved to "{0}"</sys:String>
+    <sys:String x:Key="S.Toast.CopiedInto">Copied to "{0}"</sys:String>
+    <sys:String x:Key="S.Toast.BatchSummary">{0} done, {1} skipped</sys:String>
+    <sys:String x:Key="S.Toast.Undo">Undo</sys:String>
+    <sys:String x:Key="S.Toast.UndoDone">Undone</sys:String>
+    <sys:String x:Key="S.Toast.UndoSummary">{0} restored, {1} could not be restored</sys:String>
+    <sys:String x:Key="S.Toast.ErrorTitle">Something went wrong</sys:String>
+
+    <!-- Dialogs -->
+    <sys:String x:Key="S.Dialog.PickFolder">Choose a folder</sys:String>
+    <sys:String x:Key="S.Dialog.PickProgram">Choose a program</sys:String>
+    <sys:String x:Key="S.Dialog.ProgramFilter">Programs</sys:String>
+    <sys:String x:Key="S.Dialog.AllFiles">All files</sys:String>
+
+    <!-- Smart categorize -->
+    <sys:String x:Key="S.Cat.Title">Smart categorize</sys:String>
+    <sys:String x:Key="S.Cat.SingleBox">One tabbed shelf (recommended)</sys:String>
+    <sys:String x:Key="S.Cat.MultiBox">One shelf per category</sys:String>
+    <sys:String x:Key="S.Cat.IncludeLoose">Include loose files</sys:String>
+    <sys:String x:Key="S.Cat.Selected">Selected</sys:String>
+    <sys:String x:Key="S.Cat.Apply">Apply</sys:String>
+    <sys:String x:Key="S.Cat.Done">Smart categorize finished</sys:String>
+    <sys:String x:Key="S.Cat.DoneDetail">{0} items placed on shelves; files were not moved.</sys:String>
+</ResourceDictionary>

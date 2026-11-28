@@ -60,6 +60,50 @@ public static class SnapCalculator
         return proposed with { Width = w, Height = h };
     }
 
+    /// <summary>Resize from any edge/corner: each moving edge snaps to neighbours/work area, else to the grid.</summary>
+    public static PixelRect SnapEdges(PixelRect proposed, bool left, bool top, bool right, bool bottom,
+        IEnumerable<PixelRect> others, PixelRect workArea, bool gridSnap = true, double scale = 1,
+        double minWidth = 160, double minHeight = 32, double grid = DefaultGrid, double magnet = DefaultMagnet)
+    {
+        var g = grid * scale;
+        var m = magnet * scale;
+        var list = others.ToList();
+        var xs = new List<double> { workArea.Left, workArea.Right };
+        var ys = new List<double> { workArea.Top, workArea.Bottom };
+        foreach (var o in list)
+        {
+            xs.Add(o.Left); xs.Add(o.Right);
+            ys.Add(o.Top); ys.Add(o.Bottom);
+        }
+        double Snap(double v, List<double> targets, double origin)
+        {
+            var nearest = targets.OrderBy(t => Math.Abs(t - v)).First();
+            if (Math.Abs(nearest - v) <= m) return nearest;
+            return gridSnap && g > 0 ? origin + Math.Round((v - origin) / g) * g : v;
+        }
+        var l = proposed.Left;
+        var t = proposed.Top;
+        var r = proposed.Right;
+        var b = proposed.Bottom;
+        if (left) l = Snap(l, xs, workArea.Left);
+        if (right) r = Snap(r, xs, workArea.Left);
+        if (top) t = Snap(t, ys, workArea.Top);
+        if (bottom) b = Snap(b, ys, workArea.Top);
+        var minW = minWidth * scale;
+        var minH = minHeight * scale;
+        if (r - l < minW)
+        {
+            if (left && !right) l = r - minW;
+            else r = l + minW;
+        }
+        if (b - t < minH)
+        {
+            if (top && !bottom) t = b - minH;
+            else b = t + minH;
+        }
+        return new PixelRect(l, t, r - l, b - t);
+    }
+
     private static bool TrySnapEdge(double start, double end, IEnumerable<double> targets, double magnet, out double delta)
     {
         delta = 0;

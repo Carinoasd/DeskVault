@@ -1,0 +1,129 @@
+using System.Windows;
+using System.Windows.Media;
+using DeskVault.Core.Models;
+using Microsoft.Win32;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+
+namespace DeskVault.App.Services;
+
+/// <summary>
+/// Dashboard light/dark theme (WPF-UI + DeskVault palette, Fluent accent #005FB8) and the
+/// independent glass material of desktop boxes and notes (frost / dark / clear).
+/// No Mica or other Windows 11-only backdrop is ever used.
+/// </summary>
+public static class ThemeService
+{
+    public static readonly Color FluentBlue = Color.FromRgb(0x00, 0x5F, 0xB8);
+
+    public static bool IsDark { get; private set; }
+
+    public static event EventHandler? ThemeChanged;
+
+    public static void ApplyTheme(ThemeMode mode)
+    {
+        var dark = mode switch
+        {
+            ThemeMode.Dark => true,
+            ThemeMode.System => IsSystemDark(),
+            _ => false,
+        };
+        IsDark = dark;
+        var appTheme = dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
+        ApplicationThemeManager.Apply(appTheme, WindowBackdropType.None, false);
+        ApplicationAccentColorManager.Apply(dark ? Color.FromRgb(0x4C, 0xC2, 0xFF) : FluentBlue, appTheme, false, false);
+
+        var res = Application.Current.Resources;
+        void Set(string key, string light, string darkColor) => res[key] = Brush(dark ? darkColor : light);
+        Set("DV.WindowBackground", "#F3F4F8", "#1C1E24");
+        Set("DV.NavBackground", "#F3F4F8", "#1C1E24");
+        Set("DV.CardBackground", "#FFFFFF", "#272A30");
+        Set("DV.CardHover", "#F9F9FB", "#2E3138");
+        Set("DV.CardBorder", "#E3E5EA", "#363A42");
+        Set("DV.PreviewBackground", "#E8EFF7", "#2D3846");
+        Set("DV.Accent", "#005FB8", "#4CC2FF");
+        Set("DV.AccentSoft", "#E1ECF7", "#1F3B57");
+        Set("DV.OnAccent", "#FFFFFF", "#00131F");
+        Set("DV.TextPrimary", "#1B1B1F", "#F3F3F5");
+        Set("DV.TextSecondary", "#5F6672", "#B7BCC6");
+        Set("DV.TextTertiary", "#8A919E", "#8C929E");
+        Set("DV.Divider", "#E7E9EE", "#33363D");
+        Set("DV.NavSelected", "#E6E9EF", "#2C3038");
+        Set("DV.NavHover", "#ECEEF2", "#262930");
+        Set("DV.WireFrame", "#FFFFFF", "#3A414D");
+        Set("DV.WireStroke", "#9AA5B5", "#7D8796");
+        Set("DV.WireBlock", "#C6D1DF", "#59667A");
+        Set("DV.WireAccent", "#7FA8D6", "#4C8FD6");
+        Set("DV.WireDesk", "#B9CFE6", "#3B4C61");
+        Set("DV.Danger", "#C42B1C", "#FF99A4");
+        Set("DV.Warning", "#D35400", "#FFB066");
+        Set("DV.Success", "#0F7B0F", "#6CCB5F");
+        Set("DV.Track", "#E5E7EB", "#3A3D45");
+        ThemeChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static bool IsSystemDark()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is int v && v == 0;
+        }
+        catch (System.Security.SecurityException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Glass brushes for boxes, notes and the drop shelf. <paramref name="opacity"/> is 0.3–1.</summary>
+    public static void ApplyMaterial(BoxMaterial material, double opacity)
+    {
+        var a = (byte)Math.Round(Math.Clamp(opacity, 0.3, 1.0) * 255);
+        var res = Application.Current.Resources;
+        switch (material)
+        {
+            case BoxMaterial.Dark:
+                res["Glass.Background"] = Brush(Color.FromArgb(a, 0x1F, 0x22, 0x29));
+                res["Glass.Border"] = Brush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
+                res["Glass.Title"] = Brush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+                res["Glass.Text"] = Brush(Color.FromRgb(0xF2, 0xF3, 0xF5));
+                res["Glass.SubText"] = Brush(Color.FromRgb(0xAE, 0xB4, 0xBF));
+                res["Glass.Hover"] = Brush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+                res["Glass.Selected"] = Brush(Color.FromArgb(0x48, 0xFF, 0xFF, 0xFF));
+                res["Glass.Accent"] = Brush(Color.FromRgb(0x4C, 0xC2, 0xFF));
+                res["Glass.Input"] = Brush(Color.FromArgb(0x30, 0x00, 0x00, 0x00));
+                break;
+            case BoxMaterial.Clear:
+                res["Glass.Background"] = Brush(Color.FromArgb((byte)(a * 0.45), 0x10, 0x14, 0x1C));
+                res["Glass.Border"] = Brush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
+                res["Glass.Title"] = Brush(Color.FromArgb(0x33, 0x00, 0x00, 0x00));
+                res["Glass.Text"] = Brush(Colors.White);
+                res["Glass.SubText"] = Brush(Color.FromRgb(0xE2, 0xE6, 0xEC));
+                res["Glass.Hover"] = Brush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+                res["Glass.Selected"] = Brush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF));
+                res["Glass.Accent"] = Brush(Color.FromRgb(0x8F, 0xD3, 0xFF));
+                res["Glass.Input"] = Brush(Color.FromArgb(0x40, 0x00, 0x00, 0x00));
+                break;
+            default:
+                res["Glass.Background"] = Brush(Color.FromArgb(a, 0xF7, 0xF8, 0xFA));
+                res["Glass.Border"] = Brush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
+                res["Glass.Title"] = Brush(Color.FromArgb(0x14, 0x00, 0x20, 0x40));
+                res["Glass.Text"] = Brush(Color.FromRgb(0x1B, 0x1B, 0x1F));
+                res["Glass.SubText"] = Brush(Color.FromRgb(0x5F, 0x66, 0x72));
+                res["Glass.Hover"] = Brush(Color.FromArgb(0x22, 0x00, 0x5F, 0xB8));
+                res["Glass.Selected"] = Brush(Color.FromArgb(0x38, 0x00, 0x5F, 0xB8));
+                res["Glass.Accent"] = Brush(FluentBlue);
+                res["Glass.Input"] = Brush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
+                break;
+        }
+    }
+
+    public static SolidColorBrush Brush(string hex) => Brush((Color)ColorConverter.ConvertFromString(hex));
+
+    public static SolidColorBrush Brush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+}

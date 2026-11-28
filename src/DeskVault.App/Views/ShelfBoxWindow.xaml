@@ -1,0 +1,191 @@
+<ctl:DesktopGlassWindow x:Class="DeskVault.App.Views.ShelfBoxWindow"
+                        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                        xmlns:ctl="clr-namespace:DeskVault.App.Controls"
+                        xmlns:vm="clr-namespace:DeskVault.App.ViewModels"
+                        Title="{Binding Name}" AllowDrop="True"
+                        DragEnter="OnBoxDragOver" DragOver="OnBoxDragOver" DragLeave="OnBoxDragLeave" Drop="OnBoxDrop">
+    <Grid>
+        <Border x:Name="Frame" CornerRadius="8" BorderThickness="1"
+                Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="32" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Title bar: drag to move, double-click to roll up -->
+                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="7,7,0,0"
+                        MouseLeftButtonDown="OnTitleDown" MouseRightButtonUp="OnTitleRightClick">
+                    <DockPanel Margin="10,0,4,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="CollapseButton" Style="{StaticResource GlassIconButton}" Click="OnCollapseClick"
+                                    ToolTip="{DynamicResource S.Shelf.RollUp}" Content="&#xE70E;" />
+                            <Button x:Name="MenuButton" Style="{StaticResource GlassIconButton}" Click="OnMenuClick"
+                                    ToolTip="{DynamicResource S.Common.More}" Content="&#xE712;" />
+                        </StackPanel>
+                        <TextBlock x:Name="LockGlyph" DockPanel.Dock="Left" Text="&#xE72E;" FontFamily="{StaticResource IconFont}" FontSize="10"
+                                   Foreground="{DynamicResource Glass.SubText}" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Collapsed" />
+                        <TextBlock x:Name="PortalGlyph" DockPanel.Dock="Left" Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                   Foreground="{DynamicResource Glass.SubText}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Visibility="{Binding IsPortal, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource Glass.Text}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Border>
+
+                <Grid x:Name="Body" Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- Tabs -->
+                <ItemsControl x:Name="TabStrip" Grid.Row="0" ItemsSource="{Binding Tabs}" Margin="6,6,6,0"
+                              Visibility="{Binding ShowTabs, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ShelfTabViewModel}">
+                            <Border x:Name="TabBd" Padding="10,4" Margin="0,0,4,4" CornerRadius="4" Background="Transparent" AllowDrop="True" Cursor="Hand"
+                                    MouseLeftButtonUp="OnTabClick" MouseRightButtonUp="OnTabRightClick"
+                                    DragEnter="OnTabDragEnter" DragOver="OnTabDragOver" DragLeave="OnTabDragLeave" Drop="OnTabDrop">
+                                <TextBlock x:Name="TabText" Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource Glass.SubText}" />
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <Trigger SourceName="TabBd" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Glass.Hover}" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                    <Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Glass.Selected}" />
+                                    <Setter TargetName="TabText" Property="Foreground" Value="{DynamicResource Glass.Text}" />
+                                    <Setter TargetName="TabText" Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDropHover}" Value="True">
+                                    <Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Glass.Selected}" />
+                                    <Setter TargetName="TabText" Property="Foreground" Value="{DynamicResource Glass.Accent}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Breadcrumb for folder drill-down -->
+                <DockPanel Grid.Row="1" Margin="6,6,8,0" Visibility="{Binding IsDrilled, Converter={StaticResource BoolToVis}}">
+                    <Button DockPanel.Dock="Left" Style="{StaticResource GlassIconButton}" Content="&#xE72B;" Click="OnDrillUp"
+                            ToolTip="{DynamicResource S.Shelf.Back}" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GlassIconButton}" Content="&#xE8A7;" Click="OnOpenDrillInExplorer"
+                            ToolTip="{DynamicResource S.Shelf.OpenInExplorer}" />
+                    <ItemsControl ItemsSource="{Binding Breadcrumb}" VerticalAlignment="Center" Margin="2,0,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:BreadcrumbSegment}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="8" Margin="4,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Glass.SubText}" />
+                                    <TextBlock Text="{Binding Name}" FontSize="12" Cursor="Hand" Foreground="{DynamicResource Glass.Text}"
+                                               MouseLeftButtonUp="OnBreadcrumbClick" TextTrimming="CharacterEllipsis" MaxWidth="140" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+
+                <!-- Items -->
+                <ScrollViewer x:Name="ContentScroll" Grid.Row="2" Style="{StaticResource GlassScrollViewer}" Margin="4,6,4,6"
+                              MouseRightButtonUp="OnContentRightClick">
+                    <ItemsControl x:Name="EntriesList" ItemsSource="{Binding Entries}" Background="Transparent" MinHeight="40">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ShelfEntryViewModel}">
+                                <Border x:Name="Tile" Margin="2" Padding="4,6,4,4" CornerRadius="6" Background="Transparent"
+                                        BorderThickness="1.5" BorderBrush="Transparent" ToolTip="{Binding ToolTipText}" AllowDrop="True"
+                                        Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        PreviewMouseLeftButtonDown="OnEntryMouseDown" MouseMove="OnEntryMouseMove"
+                                        MouseLeftButtonUp="OnEntryMouseUp" MouseDown="OnEntryMiddleDown" MouseRightButtonUp="OnEntryRightClick"
+                                        DragEnter="OnEntryDragOver" DragOver="OnEntryDragOver" DragLeave="OnEntryDragLeave" Drop="OnEntryDrop">
+                                    <StackPanel>
+                                        <Grid HorizontalAlignment="Center"
+                                              Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                              Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                                            <Image x:Name="IconImage" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <Image x:Name="GrayImage" Source="{Binding Icon, Converter={StaticResource Grayscale}}" Opacity="0.4"
+                                                   Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality">
+                                                <Image.OpacityMask>
+                                                    <ImageBrush ImageSource="{Binding Icon}" />
+                                                </Image.OpacityMask>
+                                            </Image>
+                                            <Border x:Name="ShieldBadge" Width="15" Height="15" CornerRadius="8" Background="#FFF7F7F7" BorderBrush="#33000000"
+                                                    BorderThickness="0.5" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-3"
+                                                    Visibility="{Binding RunAsAdmin, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="&#xEA18;" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="#FF005FB8"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <Border x:Name="OfflineBadge" Width="15" Height="15" CornerRadius="8" Background="#FFF7F7F7" BorderBrush="#33000000"
+                                                    BorderThickness="0.5" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-4,0"
+                                                    Visibility="{Binding IsOffline, Converter={StaticResource BoolToVis}}">
+                                                <Grid>
+                                                    <TextBlock Text="&#xE71B;" FontFamily="{StaticResource IconFont}" FontSize="8" Foreground="#FF7A7A7A"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Line X1="3" Y1="12" X2="12" Y2="3" Stroke="#FFC42B1C" StrokeThickness="1.4" />
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock x:Name="NameText" Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis" MaxHeight="32" FontSize="12" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource Glass.Text}" />
+                                    </StackPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Glass.Hover}" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                        <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Glass.Selected}" />
+                                        <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Glass.Accent}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsOffline}" Value="True">
+                                        <Setter TargetName="IconImage" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="GrayImage" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="NameText" Property="Opacity" Value="0.55" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Drop hint -->
+                <Border Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="8,0,8,10" Padding="12,5"
+                        CornerRadius="12" Background="{DynamicResource Glass.Accent}" IsHitTestVisible="False"
+                        Visibility="{Binding DropHint, Converter={StaticResource NullToVis}}">
+                    <TextBlock Text="{Binding DropHint}" Foreground="White" FontSize="12" TextTrimming="CharacterEllipsis" />
+                </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Eight resize grips -->
+        <Grid x:Name="Grips">
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Left" Width="5" HorizontalAlignment="Left" Margin="0,8" Cursor="SizeWE" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Right" Width="5" HorizontalAlignment="Right" Margin="0,8" Cursor="SizeWE" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Top" Height="4" VerticalAlignment="Top" Margin="8,0" Cursor="SizeNS" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Bottom" Height="5" VerticalAlignment="Bottom" Margin="8,0" Cursor="SizeNS" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="TopLeft" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="TopRight" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="BottomLeft" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="BottomRight" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" MouseLeftButtonDown="OnGripDown" />
+        </Grid>
+    </Grid>
+</ctl:DesktopGlassWindow>
