@@ -163,6 +163,7 @@ public sealed class TidyExecutor
             CreatedAt = DateTime.Now,
             Description = description ?? CoreText.Format(source == HistorySource.AutoTidy ? "Batch.AutoTidy" : "Batch.ManualTidy", selected.Count),
         };
+        var links = new LinkWork();
         foreach (var item in selected)
         {
             switch (item.ActionType)
@@ -170,20 +171,57 @@ public sealed class TidyExecutor
                 case RuleActionType.MoveTo:
                 case RuleActionType.Rename:
                     var moveEntry = DoMove(item.SourcePath, item.DestinationPath!, item.IsDirectory,
-                        item.ActionType == RuleActionType.Rename ? HistoryOp.Rename : HistoryOp.Move, item.RuleName);
+                        item.ActionType == RuleActionType.Rename ? HistoryOp.Rename : HistoryOp.Move, item.RuleName, links);
                     batch.Entries.Add(moveEntry);
                     if (moveEntry.Status == HistoryEntryStatus.Done)
-                        foreach (var boxId in item.AddToBoxIds) batch.Entries.Add(DoAddToBox(boxId, moveEntry.DestPath!, item.RuleName));
+                        foreach (var boxId in item.AddToBoxIds) batch.Entries.Add(DoAddToBox(boxId, moveEntry.DestPath!, item.RuleName, links));
                     break;
                 case RuleActionType.Recycle:
                     batch.Entries.Add(DoRecycle(item.SourcePath, item.IsDirectory, item.RuleName));
                     break;
                 case RuleActionType.AddToBox:
-                    foreach (var boxId in item.AddToBoxIds) batch.Entries.Add(DoAddToBox(boxId, item.SourcePath, item.RuleName));
+                    foreach (var boxId in item.AddToBoxIds) batch.Entries.Add(DoAddToBox(boxId, item.SourcePath, item.RuleName, links));
                     break;
             }
         }
-        if (batch.Entries.Count > 0) _store.SaveBatch(batch);
+        return Store(batch, links);
+    }
+
+    /// <summary>
+    /// Shelf reference changes that follow the files (relinks, add-to-box), collected while the files are moved and
+    /// written afterwards together with the history: the file work never holds the database, and one transaction
+    /// stores everything.
+    /// </summary>
+    private sealed class LinkWork
+    {
+        public List<Action> Writes { get; } = new();
+        public List<HistoryEntry> AddToBox { get; } = new();
+    }
+
+    private HistoryBatch Store(HistoryBatch batch, LinkWork links)
+    {
+        void Write()
+        {
+            foreach (var write in links.Writes) write();
+            if (batch.Entries.Count > 0) _store.SaveBatch(batch);
+        }
+        if (links.Writes.Count == 0 || _linker == null)
+        {
+            Write();
+            return batch;
+        }
+        try
+        {
+            _linker.RunInTransaction(Write);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The references could not be written (rolled back): the history still records every moved file, so the
+            // batch can be undone; the add-to-box entries say they were not added.
+            AppLogger.Warn("Shelf references were not updated after a batch", ex);
+            foreach (var entry in links.AddToBox) Skip(entry, CoreText.Get("Msg.BoxLinkFailed"));
+            if (batch.Entries.Count > 0) _store.SaveBatch(batch);
+        }
         return batch;
     }
 
@@ -196,6 +234,7 @@ public sealed class TidyExecutor
             Description = CoreText.Format(copy ? "Batch.DragCopy" : "Batch.DragMove", Path.GetFileName(targetFolder.TrimEnd('\\', '/'))),
         };
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var links = new LinkWork();
         foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var full = Path.GetFullPath(path).TrimEnd('\\', '/');
@@ -207,10 +246,9 @@ public sealed class TidyExecutor
             var isDir = Directory.Exists(full);
             var dest = PathConflictResolver.GetUniquePath(Path.Combine(targetFull, Path.GetFileName(full)), reserved);
             reserved.Add(dest);
-            batch.Entries.Add(copy ? DoCopy(full, dest, isDir) : DoMove(full, dest, isDir, HistoryOp.Move, null));
+            batch.Entries.Add(copy ? DoCopy(full, dest, isDir) : DoMove(full, dest, isDir, HistoryOp.Move, null, links));
         }
-        if (batch.Entries.Count > 0) _store.SaveBatch(batch);
-        return batch;
+        return Store(batch, links);
     }
 
     public HistoryBatch RecyclePaths(IEnumerable<string> paths, HistorySource source, string description)
@@ -226,17 +264,17 @@ public sealed class TidyExecutor
     {
         var batch = new HistoryBatch { Source = source, Description = description };
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var links = new LinkWork();
         foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var dest = PathConflictResolver.GetUniquePath(Path.Combine(folder, Path.GetFileName(path.TrimEnd('\\', '/'))), reserved);
             reserved.Add(dest);
-            batch.Entries.Add(DoMove(path, dest, Directory.Exists(path), HistoryOp.Move, null));
+            batch.Entries.Add(DoMove(path, dest, Directory.Exists(path), HistoryOp.Move, null, links));
         }
-        if (batch.Entries.Count > 0) _store.SaveBatch(batch);
-        return batch;
+        return Store(batch, links);
     }
 
-    private HistoryEntry DoMove(string source, string plannedDest, bool isDir, HistoryOp op, string? rule)
+    private HistoryEntry DoMove(string source, string plannedDest, bool isDir, HistoryOp op, string? rule, LinkWork links)
     {
         var entry = new HistoryEntry { Op = op, SourcePath = source, IsDirectory = isDir, RuleName = rule };
         entry.Size = isDir ? 0 : SizeOf(source);
@@ -250,7 +288,7 @@ public sealed class TidyExecutor
             SafeFileMover.Move(source, dest);
             entry.DestPath = dest;
             entry.Status = HistoryEntryStatus.Done;
-            _linker?.Relink(source, dest);
+            if (_linker is { } linker) links.Writes.Add(() => linker.Relink(source, dest));
         }
         catch (UnauthorizedAccessException)
         {
@@ -306,11 +344,19 @@ public sealed class TidyExecutor
         return entry;
     }
 
-    private HistoryEntry DoAddToBox(long boxId, string path, string? rule)
+    /// <summary>The reference is added with the other shelf changes after the file work (see <see cref="Store"/>).</summary>
+    private HistoryEntry DoAddToBox(long boxId, string path, string? rule, LinkWork links)
     {
         var entry = new HistoryEntry { Op = HistoryOp.AddToBox, SourcePath = path, BoxId = boxId, RuleName = rule };
-        if (_linker != null && _linker.AddReference(boxId, path)) entry.Status = HistoryEntryStatus.Done;
-        else Skip(entry, CoreText.Get("Msg.BoxLinkFailed"));
+        Skip(entry, CoreText.Get("Msg.BoxLinkFailed"));
+        if (_linker is not { } linker) return entry;
+        links.AddToBox.Add(entry);
+        links.Writes.Add(() =>
+        {
+            if (!linker.AddReference(boxId, path)) return;
+            entry.Status = HistoryEntryStatus.Done;
+            entry.Message = null;
+        });
         return entry;
     }
 
@@ -378,11 +424,16 @@ public sealed class TidyExecutor
         return ok;
     }
 
+    /// <remarks>
+    /// Each entry's references and history row are written right after its file is back, in one transaction: an undo
+    /// that stops half-way (an error, a crash) never leaves the history saying a restored file is still archived.
+    /// </remarks>
     private bool UndoEntryCore(HistoryEntry entry, out string? message)
     {
         message = null;
         try
         {
+            Action? link = null;
             switch (entry.Op)
             {
                 case HistoryOp.Move:
@@ -393,9 +444,10 @@ public sealed class TidyExecutor
                         message = CoreText.Get("Msg.DestMissing");
                         return false;
                     }
+                    var from = entry.DestPath;
                     var target = PathConflictResolver.GetRestorePath(entry.SourcePath);
-                    SafeFileMover.Move(entry.DestPath, target);
-                    _linker?.Relink(entry.DestPath, target);
+                    SafeFileMover.Move(from, target);
+                    if (_linker is { } linker) link = () => linker.Relink(from, target);
                     if (!DataPaths.PathEquals(target, entry.SourcePath)) entry.Message = target;
                     break;
                 }
@@ -422,12 +474,18 @@ public sealed class TidyExecutor
                 }
                 case HistoryOp.AddToBox:
                 {
-                    if (entry.BoxId is { } boxId) _linker?.RemoveReference(boxId, entry.SourcePath);
+                    if (entry.BoxId is { } boxId && _linker is { } linker) link = () => linker.RemoveReference(boxId, entry.SourcePath);
                     break;
                 }
             }
             entry.Status = HistoryEntryStatus.Undone;
-            _store.UpdateEntry(entry);
+            void Write()
+            {
+                link?.Invoke();
+                _store.UpdateEntry(entry);
+            }
+            if (link != null && _linker != null) _linker.RunInTransaction(Write);
+            else Write();
             return true;
         }
         catch (UnauthorizedAccessException)

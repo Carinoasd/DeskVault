@@ -282,6 +282,28 @@ public class SourceAuditTests
     }
 
     /// <summary>
+    /// The app's multi-row writes run in one SQLite transaction each (TransactionTests count the commits of the
+    /// repository and engine paths): a desktop intake burst, a note with its edited to-do items, rule priorities,
+    /// fitted and snapshot geometry, new boxes and tabs, the Recycle Bin / This PC tile and a settings import.
+    /// </summary>
+    [Fact]
+    public void MultiRowWrites_InTheApp_AreOneTransaction()
+    {
+        string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { AppDir }.Concat(parts).ToArray()));
+        Assert.Contains("AppHost.Current.Repository.RunInTransaction(() => ProcessCore(created, deleted, renamed))", Read("Services", "DesktopIntakeService.cs"));
+        Assert.Contains("repo.RunInTransaction(", MethodBody(Read("ViewModels", "NoteViewModels.cs"), "public void Flush()"));
+        Assert.Contains("repo.RunInTransaction(", MethodBody(Read("ViewModels", "Dashboard", "TidyPageViewModel.cs"), "private void Renumber(List<TidyRule> ordered)"));
+        Assert.Contains("Repository.RunInTransaction(", MethodBody(Read("Services", "ShelfWindowManager.cs"), "private void FitPending("));
+        Assert.Contains("Repository.RunInTransaction(", MethodBody(Read("Services", "DesktopServices.cs"), "public void Apply(LayoutSnapshot snapshot)"));
+        var commands = Read("Services", "ShelfCommands.cs");
+        foreach (var method in new[] { "public static ShelfBox CreateBox(", "public static void AddTab(", "public static void DeleteTab(",
+                     "public static void ConvertToVirtual(", "public static void SetVirtualItem(" })
+            Assert.Contains("Repo.RunInTransaction(", MethodBody(commands, method));
+        Assert.Contains("ReplaceSettings(backup.Settings, () => AppHost.Current.Repository.ReplaceRules(backup.Rules))",
+            Read("ViewModels", "Dashboard", "HistorySettingsViewModels.cs"));
+    }
+
+    /// <summary>
     /// Dashboard pages are built anew every time the dashboard opens. Their view models subscribe to long-lived events
     /// (settings, theme, language, repository) only through EventSubscriptions and are disposable; the dashboard
     /// disposes every page when it closes (a running scan stops), and AppHost stops the quiet-mode timer on exit.

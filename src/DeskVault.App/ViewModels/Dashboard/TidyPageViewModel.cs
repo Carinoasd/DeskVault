@@ -255,11 +255,16 @@ public sealed partial class TidyPageViewModel : ObservableObject, IDisposable
 
     private void Renumber(List<TidyRule> ordered)
     {
-        for (var i = 0; i < ordered.Count; i++)
+        var repo = AppHost.Current.Repository;
+        // Every rule's new priority in one transaction.
+        repo.RunInTransaction(() =>
         {
-            ordered[i].Priority = i;
-            AppHost.Current.Repository.UpdateRule(ordered[i]);
-        }
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                ordered[i].Priority = i;
+                repo.UpdateRule(ordered[i]);
+            }
+        });
         LoadRules();
     }
 

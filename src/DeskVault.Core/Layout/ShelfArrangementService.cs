@@ -16,7 +16,11 @@ public sealed class ShelfArrangementService
     /// LeftTabbed merges every virtual box into one tabbed box; the multi-box styles split a single
     /// multi-tab box into one box per tab. Geometry is then laid out for the style.
     /// </summary>
-    public void ApplyStyle(ShelfLayoutStyle style, PixelRect workArea, double scale)
+    /// <remarks>Merging, splitting and laying out every box is one transaction (all or nothing, one reload).</remarks>
+    public void ApplyStyle(ShelfLayoutStyle style, PixelRect workArea, double scale) =>
+        _repo.RunInTransaction(() => ApplyStyleCore(style, workArea, scale));
+
+    private void ApplyStyleCore(ShelfLayoutStyle style, PixelRect workArea, double scale)
     {
         var boxes = _repo.GetBoxes().Where(b => b.IsVisible).ToList();
         if (boxes.Count == 0)
@@ -103,22 +107,27 @@ public sealed class ShelfArrangementService
         _repo.DeleteBox(source.Id);
     }
 
-    public ShelfBox CreateBox(string name, string firstTabName, BoxMode mode = BoxMode.Virtual, string? portalPath = null)
-    {
-        var box = new ShelfBox { Name = name, Mode = mode, PortalPath = portalPath };
-        _repo.InsertBox(box);
-        var tab = new ShelfTab { BoxId = box.Id, Name = firstTabName };
-        _repo.InsertTab(tab);
-        box.ActiveTabId = tab.Id;
-        _repo.UpdateBox(box);
-        return box;
-    }
+    public ShelfBox CreateBox(string name, string firstTabName, BoxMode mode = BoxMode.Virtual, string? portalPath = null) =>
+        _repo.RunInTransaction(() =>
+        {
+            var box = new ShelfBox { Name = name, Mode = mode, PortalPath = portalPath };
+            _repo.InsertBox(box);
+            var tab = new ShelfTab { BoxId = box.Id, Name = firstTabName };
+            _repo.InsertTab(tab);
+            box.ActiveTabId = tab.Id;
+            _repo.UpdateBox(box);
+            return box;
+        });
 
     /// <summary>
     /// Writes a smart-categorisation result. <paramref name="singleBox"/> creates one tabbed box,
     /// otherwise one box per category. Returns the boxes that received items.
     /// </summary>
-    public IReadOnlyList<ShelfBox> ApplyCategorization(IEnumerable<CategorizedEntry> entries, bool singleBox, PixelRect workArea, double scale)
+    /// <remarks>Every box, tab and reference of the result is written in one transaction.</remarks>
+    public IReadOnlyList<ShelfBox> ApplyCategorization(IEnumerable<CategorizedEntry> entries, bool singleBox, PixelRect workArea, double scale) =>
+        _repo.RunInTransaction(() => ApplyCategorizationCore(entries, singleBox, workArea, scale));
+
+    private IReadOnlyList<ShelfBox> ApplyCategorizationCore(IEnumerable<CategorizedEntry> entries, bool singleBox, PixelRect workArea, double scale)
     {
         var groups = entries
             .GroupBy(e => e.CategoryKey)

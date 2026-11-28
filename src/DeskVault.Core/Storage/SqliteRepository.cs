@@ -108,15 +108,117 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     private static DateTime? PDN(object v) => v is string s && s.Length > 0 ? PD(s) : null;
     private static object N(object? v) => v ?? DBNull.Value;
 
+    // ----------------------------------------------------------------- transactions
+
+    /// <summary>
+    /// A write transaction of this repository on the current thread: its connection and transaction, the change
+    /// notifications held back until it commits, and the scope it is nested in (another repository's, if any).
+    /// </summary>
+    private sealed class WriteScope
+    {
+        public WriteScope(SqliteRepository owner, SqliteConnection connection, SqliteTransaction transaction, WriteScope? outer)
+        {
+            Owner = owner;
+            Connection = connection;
+            Transaction = transaction;
+            Outer = outer;
+        }
+
+        public SqliteRepository Owner { get; }
+        public SqliteConnection Connection { get; }
+        public SqliteTransaction Transaction { get; }
+        public WriteScope? Outer { get; }
+        public bool Shelves { get; set; }
+        public bool Clipboard { get; set; }
+        public bool Workspaces { get; set; }
+    }
+
+    [ThreadStatic] private static WriteScope? t_scope;
+
+    /// <summary>This repository's transaction on the calling thread; other threads never see it.</summary>
+    private WriteScope? Current
+    {
+        get
+        {
+            for (var s = t_scope; s != null; s = s.Outer)
+                if (ReferenceEquals(s.Owner, this)) return s;
+            return null;
+        }
+    }
+
+    private long _commits;
+
+    /// <summary>Write transactions committed through this repository (each one costs a disk sync).</summary>
+    internal long CommittedTransactions => Interlocked.Read(ref _commits);
+
+    /// <summary>
+    /// Runs <paramref name="body"/> as one SQLite transaction: every read and write this repository does on this thread
+    /// meanwhile shares one connection, so many rows cost one disk sync instead of one each and are stored all or
+    /// nothing (an exception rolls everything back). Change notifications are raised once, after the commit. Nested
+    /// calls join the outer transaction. Keep file and window work outside: other writers wait while it runs.
+    /// </summary>
+    public void RunInTransaction(Action body)
+    {
+        if (Current != null)
+        {
+            body();
+            return;
+        }
+        WriteScope scope;
+        lock (_writeGate)
+        {
+            using var c = Open();
+            using var tx = c.BeginTransaction();
+            scope = new WriteScope(this, c, tx, t_scope);
+            t_scope = scope;
+            try
+            {
+                body();
+                tx.Commit();
+                Interlocked.Increment(ref _commits);
+            }
+            finally
+            {
+                t_scope = scope.Outer;
+            }
+        }
+        // After the commit and outside the lock: listeners reload what is now stored, once.
+        if (scope.Shelves) ShelvesChanged?.Invoke(this, EventArgs.Empty);
+        if (scope.Clipboard) ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        if (scope.Workspaces) WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc cref="RunInTransaction(Action)"/>
+    public T RunInTransaction<T>(Func<T> body)
+    {
+        var result = default(T)!;
+        RunInTransaction(() => { result = body(); });
+        return result;
+    }
+
+    private static SqliteCommand Command(SqliteConnection c, SqliteTransaction? tx, string sql, (string, object?)[] args)
+    {
+        var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, N(v));
+        return cmd;
+    }
+
     private int Exec(string sql, params (string, object?)[] args)
     {
         lock (_writeGate)
         {
+            if (Current is { } scope)
+            {
+                using var inScope = Command(scope.Connection, scope.Transaction, sql, args);
+                return inScope.ExecuteNonQuery();
+            }
             using var c = Open();
-            using var cmd = c.CreateCommand();
-            cmd.CommandText = sql;
-            foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, N(v));
-            return cmd.ExecuteNonQuery();
+            using var cmd = Command(c, null, sql, args);
+            var n = cmd.ExecuteNonQuery();
+            Interlocked.Increment(ref _commits);
+            return n;
         }
     }
 
@@ -124,47 +226,90 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         lock (_writeGate)
         {
+            if (Current is { } scope)
+            {
+                using var inScope = Command(scope.Connection, scope.Transaction, sql + "; SELECT last_insert_rowid();", args);
+                return Convert.ToInt64(inScope.ExecuteScalar());
+            }
             using var c = Open();
-            using var cmd = c.CreateCommand();
-            cmd.CommandText = sql + "; SELECT last_insert_rowid();";
-            foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, N(v));
-            return Convert.ToInt64(cmd.ExecuteScalar());
+            using var cmd = Command(c, null, sql + "; SELECT last_insert_rowid();", args);
+            var id = Convert.ToInt64(cmd.ExecuteScalar());
+            Interlocked.Increment(ref _commits);
+            return id;
         }
     }
 
-    /// <summary>Runs several writes on one connection inside a transaction (e.g. renumbering a whole tab).</summary>
-    private void InTransaction(Action<Func<string, (string, object?)[], int>> body)
+    /// <summary>A connection with an open transaction: the current one (joined), or a new one committed afterwards.</summary>
+    private void WithTransaction(Action<SqliteConnection, SqliteTransaction> body)
     {
         lock (_writeGate)
         {
+            if (Current is { } scope)
+            {
+                body(scope.Connection, scope.Transaction);
+                return;
+            }
             using var c = Open();
             using var tx = c.BeginTransaction();
-            int Run(string sql, (string, object?)[] args)
-            {
-                using var cmd = c.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = sql;
-                foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, N(v));
-                return cmd.ExecuteNonQuery();
-            }
-            body(Run);
+            body(c, tx);
             tx.Commit();
+            Interlocked.Increment(ref _commits);
         }
     }
 
+    /// <summary>Runs several statements in one transaction (e.g. renumbering a whole tab).</summary>
+    private void InTransaction(Action<Func<string, (string, object?)[], int>> body) =>
+        WithTransaction((c, tx) => body((sql, args) =>
+        {
+            using var cmd = Command(c, tx, sql, args);
+            return cmd.ExecuteNonQuery();
+        }));
+
+    /// <summary>Reads on this thread's transaction when there is one (it sees the rows written so far).</summary>
     private List<T> Query<T>(string sql, Func<SqliteDataReader, T> map, params (string, object?)[] args)
     {
+        if (Current is { } scope)
+        {
+            using var inScope = Command(scope.Connection, scope.Transaction, sql, args);
+            return Read(inScope, map);
+        }
         using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = sql;
-        foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, N(v));
+        using var cmd = Command(c, null, sql, args);
+        return Read(cmd, map);
+    }
+
+    private static List<T> Read<T>(SqliteCommand cmd, Func<SqliteDataReader, T> map)
+    {
         using var r = cmd.ExecuteReader();
         var list = new List<T>();
         while (r.Read()) list.Add(map(r));
         return list;
     }
 
-    private void RaiseShelvesChanged() => ShelvesChanged?.Invoke(this, EventArgs.Empty);
+    /// <summary>Inside a transaction the notification waits for the commit (and is raised once).</summary>
+    private void RaiseShelvesChanged()
+    {
+        if (Current is { } scope) scope.Shelves = true;
+        else ShelvesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RaiseClipboardChanged()
+    {
+        if (Current is { } scope) scope.Clipboard = true;
+        else ClipboardChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RaiseWorkspacesChanged()
+    {
+        if (Current is { } scope) scope.Workspaces = true;
+        else WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Whole-file operations (backup, restore) never run inside a transaction of this repository.</summary>
+    private void NotInTransaction()
+    {
+        if (Current != null) throw new InvalidOperationException("Backup and restore cannot run inside a transaction.");
+    }
 
     // ----------------------------------------------------------------- settings
 
@@ -227,14 +372,15 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         ("$at", b.ActiveTabId), ("$so", b.SortOrder), ("$vm", (int)b.ViewMode), ("$id", b.Id),
     };
 
-    public long InsertBox(ShelfBox box)
+    /// <remarks>The next sort position is read and used in the same transaction (no two boxes get the same one).</remarks>
+    public long InsertBox(ShelfBox box) => RunInTransaction(() =>
     {
         if (box.SortOrder == 0) box.SortOrder = (int)(Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM boxes", r => r.GetInt64(0)).First());
         box.Id = Insert("INSERT INTO boxes(name,mode,portal_path,x,y,w,h,collapsed,auto_collapse,locked,visible,active_tab_id,sort_order,view_mode) " +
                         "VALUES($name,$mode,$pp,$x,$y,$w,$h,$c,$ac,$l,$v,$at,$so,$vm)", BoxArgs(box));
         RaiseShelvesChanged();
         return box.Id;
-    }
+    });
 
     public void UpdateBox(ShelfBox box, bool notify = true)
     {
@@ -247,13 +393,13 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         Exec("UPDATE boxes SET x=$x,y=$y,w=$w,h=$h,collapsed=$c WHERE id=$id",
             ("$x", bounds.X), ("$y", bounds.Y), ("$w", bounds.Width), ("$h", bounds.Height), ("$c", collapsed ? 1 : 0), ("$id", id));
 
-    public void DeleteBox(long id)
+    public void DeleteBox(long id) => RunInTransaction(() =>
     {
         Exec("DELETE FROM items WHERE tab_id IN (SELECT id FROM tabs WHERE box_id=$id)", ("$id", id));
         Exec("DELETE FROM tabs WHERE box_id=$id", ("$id", id));
         Exec("DELETE FROM boxes WHERE id=$id", ("$id", id));
         RaiseShelvesChanged();
-    }
+    });
 
     private static ShelfTab MapTab(SqliteDataReader r) => new()
     {
@@ -283,14 +429,14 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         return n > 0;
     }
 
-    public long InsertTab(ShelfTab tab)
+    public long InsertTab(ShelfTab tab) => RunInTransaction(() =>
     {
         if (tab.SortOrder == 0)
             tab.SortOrder = (int)Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM tabs WHERE box_id=$b", r => r.GetInt64(0), ("$b", tab.BoxId)).First();
         tab.Id = Insert("INSERT INTO tabs(box_id,name,sort_order) VALUES($b,$n,$s)", ("$b", tab.BoxId), ("$n", tab.Name), ("$s", tab.SortOrder));
         RaiseShelvesChanged();
         return tab.Id;
-    }
+    });
 
     public void UpdateTab(ShelfTab tab)
     {
@@ -298,12 +444,12 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         RaiseShelvesChanged();
     }
 
-    public void DeleteTab(long id)
+    public void DeleteTab(long id) => RunInTransaction(() =>
     {
         Exec("DELETE FROM items WHERE tab_id=$id", ("$id", id));
         Exec("DELETE FROM tabs WHERE id=$id", ("$id", id));
         RaiseShelvesChanged();
-    }
+    });
 
     /// <summary>Re-numbers tab order to match the given id sequence.</summary>
     public void ReorderTabs(IReadOnlyList<long> orderedIds)
@@ -337,7 +483,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public bool TabContainsPath(long tabId, string path) =>
         Query("SELECT COUNT(*) FROM items WHERE tab_id=$t AND path=$p COLLATE NOCASE", r => r.GetInt64(0), ("$t", tabId), ("$p", path)).First() > 0;
 
-    public long InsertItem(ShelfItem item, bool notify = true)
+    public long InsertItem(ShelfItem item, bool notify = true) => RunInTransaction(() =>
     {
         if (item.SortOrder == 0)
             item.SortOrder = (int)Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM items WHERE tab_id=$t", r => r.GetInt64(0), ("$t", item.TabId)).First();
@@ -347,7 +493,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
             ("$coa", item.CustomOpenerAsAdmin ? 1 : 0), ("$s", item.SortOrder), ("$d", D(item.AddedAt)));
         if (notify) RaiseShelvesChanged();
         return item.Id;
-    }
+    });
 
     public void UpdateItem(ShelfItem item)
     {
@@ -387,7 +533,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     }
 
     /// <summary>Moves an item reference to another tab (appended at the end); duplicates are merged.</summary>
-    public void MoveItemToTab(long itemId, long tabId)
+    public void MoveItemToTab(long itemId, long tabId) => RunInTransaction(() =>
     {
         var item = GetItem(itemId);
         if (item == null || item.TabId == tabId) return;
@@ -399,7 +545,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         item.TabId = tabId;
         item.SortOrder = (int)Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM items WHERE tab_id=$t", r => r.GetInt64(0), ("$t", tabId)).First();
         UpdateItem(item);
-    }
+    });
 
     public void ReorderItems(IReadOnlyList<long> orderedIds)
     {
@@ -418,7 +564,10 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     /// Items of the same tab are re-ordered; items from other tabs or boxes are moved there, or copied when
     /// <paramref name="copy"/> is set. A path the tab already holds is re-positioned instead of duplicated.
     /// </summary>
-    public void PlaceItems(long tabId, IReadOnlyList<long> itemIds, int gap, bool copy = false)
+    public void PlaceItems(long tabId, IReadOnlyList<long> itemIds, int gap, bool copy = false) =>
+        RunInTransaction(() => PlaceItemsCore(tabId, itemIds, gap, copy));
+
+    private void PlaceItemsCore(long tabId, IReadOnlyList<long> itemIds, int gap, bool copy)
     {
         var target = GetItems(tabId);
         var byPath = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -466,8 +615,14 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         RaiseShelvesChanged();
     }
 
-    /// <summary>Adds references at <paramref name="gap"/> of a tab; paths already in the tab are moved there instead. Returns the number added.</summary>
-    public int AddPathsToTabAt(long tabId, IReadOnlyList<string> paths, int gap)
+    /// <summary>
+    /// Adds references at <paramref name="gap"/> of a tab (one transaction); paths already in the tab are moved there
+    /// instead. Returns the number added.
+    /// </summary>
+    public int AddPathsToTabAt(long tabId, IReadOnlyList<string> paths, int gap) =>
+        RunInTransaction(() => AddPathsToTabAtCore(tabId, paths, gap));
+
+    private int AddPathsToTabAtCore(long tabId, IReadOnlyList<string> paths, int gap)
     {
         var target = GetItems(tabId);
         var byPath = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -495,8 +650,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         return added;
     }
 
-    /// <summary>Adds references to a tab, skipping paths already present. Returns number added.</summary>
-    public int AddPathsToTab(long tabId, IEnumerable<string> paths)
+    /// <summary>Adds references to a tab (one transaction), skipping paths already present. Returns number added.</summary>
+    public int AddPathsToTab(long tabId, IEnumerable<string> paths) => RunInTransaction(() =>
     {
         var added = 0;
         foreach (var p in paths)
@@ -507,11 +662,11 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         }
         if (added > 0) RaiseShelvesChanged();
         return added;
-    }
+    });
 
     // IShelfLinker ---------------------------------------------------------
 
-    public bool AddReference(long boxId, string path)
+    public bool AddReference(long boxId, string path) => RunInTransaction(() =>
     {
         var box = GetBox(boxId);
         if (box == null) return false;
@@ -524,7 +679,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         }
         AddPathsToTab(tab.Id, new[] { path });
         return true;
-    }
+    });
 
     public bool RemoveReference(long boxId, string path)
     {
@@ -538,14 +693,19 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         var old = oldPath.TrimEnd('\\', '/');
         var items = Query($"SELECT {ItemCols} FROM items WHERE path=$p COLLATE NOCASE OR path LIKE $prefix ESCAPE '^'", MapItem,
             ("$p", old), ("$prefix", EscapeLike(old + "\\") + "%"));
-        foreach (var item in items)
+        if (items.Count == 0) return;
+        // A renamed folder can carry many references with it: one transaction for all of them.
+        RunInTransaction(() =>
         {
-            item.Path = string.Equals(item.Path, old, StringComparison.OrdinalIgnoreCase)
-                ? newPath
-                : newPath.TrimEnd('\\', '/') + item.Path[old.Length..];
-            Exec("UPDATE items SET path=$p WHERE id=$id", ("$p", item.Path), ("$id", item.Id));
-        }
-        if (items.Count > 0) RaiseShelvesChanged();
+            foreach (var item in items)
+            {
+                item.Path = string.Equals(item.Path, old, StringComparison.OrdinalIgnoreCase)
+                    ? newPath
+                    : newPath.TrimEnd('\\', '/') + item.Path[old.Length..];
+                Exec("UPDATE items SET path=$p WHERE id=$id", ("$p", item.Path), ("$id", item.Id));
+            }
+            RaiseShelvesChanged();
+        });
     }
 
     private static string EscapeLike(string s) => s.Replace("^", "^^").Replace("%", "^%").Replace("_", "^_");
@@ -584,12 +744,12 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         Exec("UPDATE notes SET title=$t,x=$x,y=$y,w=$w,h=$h,collapsed=$c,auto_collapse=$ac,locked=$l,visible=$v,body=$b,section=$s,sort_order=$so,color=$col " +
              "WHERE id=$id", NoteArgs(note));
 
-    public void DeleteNote(long id)
+    public void DeleteNote(long id) => RunInTransaction(() =>
     {
         Exec("DELETE FROM checklist WHERE note_id=$id", ("$id", id));
         Exec("DELETE FROM countdowns WHERE note_id=$id", ("$id", id));
         Exec("DELETE FROM notes WHERE id=$id", ("$id", id));
-    }
+    });
 
     private static ChecklistItem MapCheck(SqliteDataReader r) => new()
     {
@@ -600,14 +760,14 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public List<ChecklistItem> GetChecklist(long noteId) =>
         Query("SELECT id,note_id,text,is_done,sort_order,done_at FROM checklist WHERE note_id=$n ORDER BY sort_order, id", MapCheck, ("$n", noteId));
 
-    public long InsertChecklistItem(ChecklistItem item)
+    public long InsertChecklistItem(ChecklistItem item) => RunInTransaction(() =>
     {
         if (item.SortOrder == 0)
             item.SortOrder = (int)Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM checklist WHERE note_id=$n", r => r.GetInt64(0), ("$n", item.NoteId)).First();
         item.Id = Insert("INSERT INTO checklist(note_id,text,is_done,sort_order,done_at) VALUES($n,$t,$d,$s,$da)",
             ("$n", item.NoteId), ("$t", item.Text), ("$d", item.IsDone ? 1 : 0), ("$s", item.SortOrder), ("$da", item.DoneAt is { } d ? D(d) : null));
         return item.Id;
-    }
+    });
 
     public void UpdateChecklistItem(ChecklistItem item) =>
         Exec("UPDATE checklist SET text=$t,is_done=$d,sort_order=$s,done_at=$da WHERE id=$id",
@@ -687,42 +847,33 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public void DeleteRule(long id) => Exec("DELETE FROM rules WHERE id=$id", ("$id", id));
 
     /// <summary>Replaces the whole rule set (used by reset-to-presets and backup import).</summary>
-    public void ReplaceRules(IEnumerable<TidyRule> rules)
+    public void ReplaceRules(IEnumerable<TidyRule> rules) => WithTransaction((c, tx) =>
     {
-        lock (_writeGate)
+        using (var del = c.CreateCommand())
         {
-            using var c = Open();
-            using var tx = c.BeginTransaction();
-            using (var del = c.CreateCommand())
-            {
-                del.Transaction = tx;
-                del.CommandText = "DELETE FROM rules";
-                del.ExecuteNonQuery();
-            }
-            var i = 0;
-            foreach (var rule in rules)
-            {
-                rule.Priority = i++;
-                using var cmd = c.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = "INSERT INTO rules(priority,json) VALUES($p,$j); SELECT last_insert_rowid();";
-                cmd.Parameters.AddWithValue("$p", rule.Priority);
-                rule.Id = 0;
-                cmd.Parameters.AddWithValue("$j", JsonSerializer.Serialize(rule, JsonDefaults.Options));
-                rule.Id = Convert.ToInt64(cmd.ExecuteScalar());
-            }
-            tx.Commit();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM rules";
+            del.ExecuteNonQuery();
         }
-    }
+        var i = 0;
+        foreach (var rule in rules)
+        {
+            rule.Priority = i++;
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO rules(priority,json) VALUES($p,$j); SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$p", rule.Priority);
+            rule.Id = 0;
+            cmd.Parameters.AddWithValue("$j", JsonSerializer.Serialize(rule, JsonDefaults.Options));
+            rule.Id = Convert.ToInt64(cmd.ExecuteScalar());
+        }
+    });
 
     // ----------------------------------------------------------------- history (IHistoryStore)
 
-    public void SaveBatch(HistoryBatch batch)
+    public void SaveBatch(HistoryBatch batch) => WithTransaction((c, tx) =>
     {
-        lock (_writeGate)
         {
-            using var c = Open();
-            using var tx = c.BeginTransaction();
             using (var cmd = c.CreateCommand())
             {
                 cmd.Transaction = tx;
@@ -752,9 +903,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
                 cmd.Parameters.AddWithValue("$box", N(e.BoxId));
                 e.Id = Convert.ToInt64(cmd.ExecuteScalar());
             }
-            tx.Commit();
         }
-    }
+    });
 
     private static HistoryEntry MapEntry(SqliteDataReader r) => new()
     {
@@ -800,14 +950,14 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public void SetBatchUndone(long batchId, bool undone) =>
         Exec("UPDATE history_batches SET is_undone=$u WHERE id=$id", ("$u", undone ? 1 : 0), ("$id", batchId));
 
-    public int ClearHistory()
+    public int ClearHistory() => RunInTransaction(() =>
     {
-        // The totals keep counting what was done before the history was cleared.
+        // The totals keep counting what was done before the history was cleared (stored in the same transaction).
         var totals = GetCleanupStats();
         SetValue(StatsCarryKey, string.Create(CultureInfo.InvariantCulture, $"{totals.ArchivedCount}|{totals.FreedBytes}"));
         Exec("DELETE FROM history_entries");
         return Exec("DELETE FROM history_batches");
-    }
+    });
 
     private const string StatsCarryKey = "stats_carry";
 
@@ -876,31 +1026,25 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
 
     public List<string> GetDropShelfPaths() => Query("SELECT path FROM drop_shelf ORDER BY added_at", r => r.GetString(0));
 
-    public void SaveDropShelfPaths(IEnumerable<string> paths)
+    public void SaveDropShelfPaths(IEnumerable<string> paths) => WithTransaction((c, tx) =>
     {
-        lock (_writeGate)
+        using (var del = c.CreateCommand())
         {
-            using var c = Open();
-            using var tx = c.BeginTransaction();
-            using (var del = c.CreateCommand())
-            {
-                del.Transaction = tx;
-                del.CommandText = "DELETE FROM drop_shelf";
-                del.ExecuteNonQuery();
-            }
-            var i = 0;
-            foreach (var p in paths.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                using var cmd = c.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = "INSERT INTO drop_shelf(path,added_at) VALUES($p,$d)";
-                cmd.Parameters.AddWithValue("$p", p);
-                cmd.Parameters.AddWithValue("$d", D(DateTime.Now.AddTicks(i++)));
-                cmd.ExecuteNonQuery();
-            }
-            tx.Commit();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM drop_shelf";
+            del.ExecuteNonQuery();
         }
-    }
+        var i = 0;
+        foreach (var p in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO drop_shelf(path,added_at) VALUES($p,$d)";
+            cmd.Parameters.AddWithValue("$p", p);
+            cmd.Parameters.AddWithValue("$d", D(DateTime.Now.AddTicks(i++)));
+            cmd.ExecuteNonQuery();
+        }
+    });
 
     // ----------------------------------------------------------------- desktop intake
 
@@ -914,10 +1058,12 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     /// else the first visible virtual box). The receiving tabs get a badge. Paths already in any box are skipped.
     /// </summary>
     /// <returns>Number of entries added per tab id (empty when there is no virtual box).</returns>
-    public Dictionary<long, int> IntakeIntoShelves(IReadOnlyList<Shelves.IntakeDecision> decisions)
+    public Dictionary<long, int> IntakeIntoShelves(IReadOnlyList<Shelves.IntakeDecision> decisions) =>
+        decisions.Count == 0 ? new Dictionary<long, int>() : RunInTransaction(() => IntakeIntoShelvesCore(decisions));
+
+    private Dictionary<long, int> IntakeIntoShelvesCore(IReadOnlyList<Shelves.IntakeDecision> decisions)
     {
         var added = new Dictionary<long, int>();
-        if (decisions.Count == 0) return added;
         var boxes = GetBoxes().Where(b => b.IsVisible && b.Mode == BoxMode.Virtual).ToList();
         if (boxes.Count == 0) return added;
         var order = boxes.Select((b, i) => (b.Id, i)).ToDictionary(x => x.Id, x => x.i);
@@ -983,8 +1129,9 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public (ClipEntry Entry, IReadOnlyList<string> RemovedImages) AddClip(ClipEntry entry, int maxUnpinned)
     {
         var removed = new List<string>();
-        ClipEntry result;
-        lock (_writeGate)
+        ClipEntry result = entry;
+        // Recording and pruning are one transaction; listeners hear about it once, after the commit.
+        RunInTransaction(() =>
         {
             var existing = Query($"SELECT {ClipCols} FROM clipboard_history WHERE hash=$h ORDER BY id LIMIT 1", MapClip, ("$h", entry.Hash)).FirstOrDefault();
             if (existing != null)
@@ -1003,54 +1150,51 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
                 result = entry;
             }
             removed.AddRange(PruneClips(maxUnpinned));
-        }
-        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+            RaiseClipboardChanged();
+        });
         return (result, removed);
     }
 
     /// <summary>Keeps the newest <paramref name="maxUnpinned"/> unpinned entries; returns the image files of the removed ones.</summary>
-    public IReadOnlyList<string> PruneClips(int maxUnpinned)
+    public IReadOnlyList<string> PruneClips(int maxUnpinned) => RunInTransaction<IReadOnlyList<string>>(() =>
     {
         var stale = Query($"SELECT {ClipCols} FROM clipboard_history WHERE pinned=0 ORDER BY last_used_at DESC, id DESC LIMIT -1 OFFSET $n", MapClip,
             ("$n", Math.Max(0, maxUnpinned)));
         if (stale.Count == 0) return Array.Empty<string>();
-        InTransaction(run =>
-        {
-            foreach (var s in stale) run("DELETE FROM clipboard_history WHERE id=$id", new (string, object?)[] { ("$id", s.Id) });
-        });
-        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        foreach (var s in stale) Exec("DELETE FROM clipboard_history WHERE id=$id", ("$id", s.Id));
+        RaiseClipboardChanged();
         return stale.Where(s => s.ImageFile != null).Select(s => s.ImageFile!).ToList();
-    }
+    });
 
     public void SetClipPinned(long id, bool pinned)
     {
         Exec("UPDATE clipboard_history SET pinned=$p WHERE id=$id", ("$p", pinned ? 1 : 0), ("$id", id));
-        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        RaiseClipboardChanged();
     }
 
     public void TouchClip(long id)
     {
         Exec("UPDATE clipboard_history SET last_used_at=$d WHERE id=$id", ("$d", D(DateTime.Now)), ("$id", id));
-        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        RaiseClipboardChanged();
     }
 
     /// <summary>Deletes one entry; returns its image file (if any) for deletion.</summary>
-    public string? DeleteClip(long id)
+    public string? DeleteClip(long id) => RunInTransaction(() =>
     {
         var clip = GetClip(id);
         if (clip == null) return null;
         Exec("DELETE FROM clipboard_history WHERE id=$id", ("$id", id));
-        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        RaiseClipboardChanged();
         return clip.ImageFile;
-    }
+    });
 
-    /// <summary>"Clear": removes every unpinned entry and returns their image files.</summary>
-    public IReadOnlyList<string> ClearUnpinnedClips()
+    /// <summary>"Clear": removes every unpinned entry (one transaction) and returns their image files.</summary>
+    public IReadOnlyList<string> ClearUnpinnedClips() => RunInTransaction(() =>
     {
         var removed = PruneClips(0);
-        ClipboardChanged?.Invoke(this, EventArgs.Empty);
+        RaiseClipboardChanged();
         return removed;
-    }
+    });
 
     /// <summary>Image files still referenced (the clip cache keeps only these).</summary>
     public HashSet<string> GetClipImageFiles() =>
@@ -1089,10 +1233,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     /// <summary>Inserts or updates a profile together with its whole entry list (in one transaction).</summary>
     public long SaveWorkspace(WorkspaceProfile profile)
     {
-        lock (_writeGate)
+        WithTransaction((c, tx) =>
         {
-            using var c = Open();
-            using var tx = c.BeginTransaction();
             SqliteCommand Cmd(string sql)
             {
                 var cmd = c.CreateCommand();
@@ -1141,9 +1283,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
                 ins.Parameters.AddWithValue("$s", e.SortOrder);
                 e.Id = Convert.ToInt64(ins.ExecuteScalar());
             }
-            tx.Commit();
-        }
-        WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        });
+        RaiseWorkspacesChanged();
         return profile.Id;
     }
 
@@ -1154,7 +1295,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
             run("DELETE FROM workspace_entries WHERE workspace_id=$id", new (string, object?)[] { ("$id", id) });
             run("DELETE FROM workspaces WHERE id=$id", new (string, object?)[] { ("$id", id) });
         });
-        WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        RaiseWorkspacesChanged();
     }
 
     public void ReorderWorkspaces(IReadOnlyList<long> orderedIds)
@@ -1163,7 +1304,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         {
             for (var i = 0; i < orderedIds.Count; i++) run("UPDATE workspaces SET sort_order=$s WHERE id=$id", new (string, object?)[] { ("$s", i + 1), ("$id", orderedIds[i]) });
         });
-        WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        RaiseWorkspacesChanged();
     }
 
     // ----------------------------------------------------------------- hot backup / restore
@@ -1184,6 +1325,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     /// </summary>
     public void BackupTo(string targetFile, bool includeUnpinnedClips = false)
     {
+        NotInTransaction();
         if (File.Exists(targetFile)) File.Delete(targetFile);
         lock (_writeGate)
         {
@@ -1209,6 +1351,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     /// </summary>
     public void RestoreFrom(string sourceFile)
     {
+        NotInTransaction();
         var check = InspectDatabaseFile(sourceFile);
         if (!check.IsValid) throw new InvalidDataException(check.Error);
         var fresh = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sourceFile)) ?? ".", "import-" + Guid.NewGuid().ToString("N") + ".db");
@@ -1349,8 +1492,12 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public void EnsureDefaultRules()
     {
         if (GetValue("rules_seeded") == "1") return;
-        if (GetRules().Count == 0) ReplaceRules(DefaultRulePresets.Create());
-        SetValue("rules_seeded", "1");
+        // The preset rules and the "seeded" mark are stored together.
+        RunInTransaction(() =>
+        {
+            if (GetRules().Count == 0) ReplaceRules(DefaultRulePresets.Create());
+            SetValue("rules_seeded", "1");
+        });
     }
 
     /// <summary>Protected folder-portal paths (must never be archived by rules).</summary>

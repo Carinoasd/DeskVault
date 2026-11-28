@@ -15,16 +15,20 @@ public static class ShelfCommands
 
     public static ShelfBox CreateBox(string? name = null, BoxMode mode = BoxMode.Virtual, string? portal = null)
     {
-        var svc = new ShelfArrangementService(Repo);
-        var box = svc.CreateBox(name ?? CoreText.Get("Box.New"), CoreText.Get("Cat.Common"), mode, portal);
-        // Cascade new boxes so they don't stack exactly on top of each other.
         var layout = AppHost.Current.Layout;
         var work = layout?.PrimaryWorkArea ?? new PixelRect(0, 0, 1920, 1040);
         var scale = layout?.PrimaryScale ?? 1;
-        var n = Repo.GetBoxes().Count;
-        box.Bounds = new PixelRect(work.Left + (40 + n * 36) * scale, work.Top + (40 + n * 36) * scale, 340 * scale, 400 * scale);
+        // The box, its first tab and its position: one transaction, so its window opens once, already in place.
+        var box = Repo.RunInTransaction(() =>
+        {
+            var created = new ShelfArrangementService(Repo).CreateBox(name ?? CoreText.Get("Box.New"), CoreText.Get("Cat.Common"), mode, portal);
+            // Cascade new boxes so they don't stack exactly on top of each other.
+            var n = Repo.GetBoxes().Count;
+            created.Bounds = new PixelRect(work.Left + (40 + n * 36) * scale, work.Top + (40 + n * 36) * scale, 340 * scale, 400 * scale);
+            Repo.UpdateBox(created);
+            return created;
+        });
         ShelfWindowManager.RequestHeightFit(new[] { box.Id }, restack: false);
-        Repo.UpdateBox(box);
         return box;
     }
 
@@ -65,10 +69,13 @@ public static class ShelfCommands
     {
         var name = InputDialog.Ask(Loc.T("S.Shelf.NewTabPrompt"), CoreText.Get("Tab.New"));
         if (name == null) return;
-        var tab = new ShelfTab { BoxId = box.Id, Name = name };
-        Repo.InsertTab(tab);
-        box.ActiveTabId = tab.Id;
-        Repo.UpdateBox(box);
+        Repo.RunInTransaction(() =>
+        {
+            var tab = new ShelfTab { BoxId = box.Id, Name = name };
+            Repo.InsertTab(tab);
+            box.ActiveTabId = tab.Id;
+            Repo.UpdateBox(box);
+        });
     }
 
     public static void RenameTab(ShelfTab tab)
@@ -86,12 +93,15 @@ public static class ShelfCommands
         var count = Repo.GetItems(tab.Id).Count;
         if (count > 0 && !InputDialog.Confirm(Loc.F("S.Shelf.DeleteTabConfirm", tab.Name), Loc.F("S.Shelf.DeleteTabDetail", count),
                 Loc.T("S.Common.Delete"), danger: true)) return;
-        Repo.DeleteTab(tab.Id);
-        if (box.ActiveTabId == tab.Id)
+        Repo.RunInTransaction(() =>
         {
-            box.ActiveTabId = tabs.First(t => t.Id != tab.Id).Id;
-            Repo.UpdateBox(box);
-        }
+            Repo.DeleteTab(tab.Id);
+            if (box.ActiveTabId == tab.Id)
+            {
+                box.ActiveTabId = tabs.First(t => t.Id != tab.Id).Id;
+                Repo.UpdateBox(box);
+            }
+        });
     }
 
     public static void MoveTab(ShelfBox box, ShelfTab tab, int direction)
@@ -116,13 +126,16 @@ public static class ShelfCommands
     public static void ConvertToVirtual(ShelfBox box)
     {
         box.Mode = BoxMode.Virtual;
-        if (Repo.GetTabs(box.Id).Count == 0)
+        Repo.RunInTransaction(() =>
         {
-            var tab = new ShelfTab { BoxId = box.Id, Name = CoreText.Get("Cat.Common") };
-            Repo.InsertTab(tab);
-            box.ActiveTabId = tab.Id;
-        }
-        Repo.UpdateBox(box);
+            if (Repo.GetTabs(box.Id).Count == 0)
+            {
+                var tab = new ShelfTab { BoxId = box.Id, Name = CoreText.Get("Cat.Common") };
+                Repo.InsertTab(tab);
+                box.ActiveTabId = tab.Id;
+            }
+            Repo.UpdateBox(box);
+        });
     }
 
     public static void SetLocked(ShelfBox box, bool locked)
@@ -208,16 +221,19 @@ public static class ShelfCommands
             return;
         }
         if (IsVirtualItemShown(kind)) return;
-        var box = preferred is { Mode: BoxMode.Virtual } ? preferred : Repo.GetBoxes().FirstOrDefault(b => b.IsVisible && b.Mode == BoxMode.Virtual);
-        box ??= CreateBox(CoreText.Get("Box.Default"));
-        var tabs = Repo.GetTabs(box.Id);
-        var tab = tabs.FirstOrDefault(t => t.Id == box.ActiveTabId) ?? tabs.FirstOrDefault();
-        if (tab == null)
+        Repo.RunInTransaction(() =>
         {
-            tab = new ShelfTab { BoxId = box.Id, Name = CoreText.Get("Cat.Common") };
-            Repo.InsertTab(tab);
-        }
-        Repo.AddPathsToTab(tab.Id, new[] { path });
+            var box = preferred is { Mode: BoxMode.Virtual } ? preferred : Repo.GetBoxes().FirstOrDefault(b => b.IsVisible && b.Mode == BoxMode.Virtual);
+            box ??= CreateBox(CoreText.Get("Box.Default"));
+            var tabs = Repo.GetTabs(box.Id);
+            var tab = tabs.FirstOrDefault(t => t.Id == box.ActiveTabId) ?? tabs.FirstOrDefault();
+            if (tab == null)
+            {
+                tab = new ShelfTab { BoxId = box.Id, Name = CoreText.Get("Cat.Common") };
+                Repo.InsertTab(tab);
+            }
+            Repo.AddPathsToTab(tab.Id, new[] { path });
+        });
         AppHost.Current.Shelves?.RefreshRecycleBinState();
     }
 

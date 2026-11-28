@@ -177,7 +177,11 @@ public sealed class ShelfWindowManager : IDisposable
                 fitted[index] = fitted[index] with { Bounds = restacked[i] };
             }
         }
-        foreach (var (window, bounds, _) in fitted) window.SetBounds(ClampToScreens(bounds), window.IsRolledUp, persist: true);
+        // Every fitted box's geometry in one transaction.
+        AppHost.Current.Repository.RunInTransaction(() =>
+        {
+            foreach (var (window, bounds, _) in fitted) window.SetBounds(ClampToScreens(bounds), window.IsRolledUp, persist: true);
+        });
     }
 
     private static bool SameRect(PixelRect a, PixelRect b) =>

@@ -108,9 +108,10 @@ public class StressTests : IDisposable
         repo.InsertBox(box);
         var tab = new ShelfTab { BoxId = box.Id, Name = "All" };
         repo.InsertTab(tab);
-        // Set-up, not timed: each row is its own transaction, so this measures the disk's sync latency (about 33 ms per
-        // row on a CI runner), not DeskVault's work. What is timed below is reading, re-ordering and colouring 500 items.
-        for (var i = 0; i < 500; i++) repo.InsertItem(new ShelfItem { TabId = tab.Id, Path = Path.Combine(@"C:\Desk", Name(i)) }, notify: false);
+        // Dropping 500 files is one transaction: one disk sync instead of 500 (row by row this took 16.6 s on a CI runner).
+        var commits = repo.CommittedTransactions;
+        Within(3000, () => repo.AddPathsToTab(tab.Id, Enumerable.Range(0, 500).Select(i => Path.Combine(@"C:\Desk", Name(i))).ToList()), "dropping 500 files");
+        Assert.Equal(1, repo.CommittedTransactions - commits);
         List<long> ids = new();
         Within(2000, () => ids = repo.GetItems(tab.Id).Select(i => i.Id).ToList(), "reading 500 items");
         Assert.Equal(500, ids.Count);

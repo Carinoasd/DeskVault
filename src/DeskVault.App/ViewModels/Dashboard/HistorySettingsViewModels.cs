@@ -385,8 +385,8 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
             var backup = SettingsPorter.Import(File.ReadAllText(dlg.FileName));
             if (!InputDialog.Confirm(Loc.T("S.Set.ImportConfirm"), Loc.F("S.Set.ImportDetail", backup.Rules.Count), Loc.T("S.Set.Import"))) return;
             backup.Settings.OnboardingCompleted = true;
-            AppHost.Current.ReplaceSettings(backup.Settings);
-            AppHost.Current.Repository.ReplaceRules(backup.Rules);
+            // Settings and rules are stored together: an import never leaves half of it behind.
+            AppHost.Current.ReplaceSettings(backup.Settings, () => AppHost.Current.Repository.ReplaceRules(backup.Rules));
             Loc.Apply(backup.Settings.Language);
             ThemeService.ApplyTheme(backup.Settings.Theme);
             ThemeService.ApplyMaterial(backup.Settings.Material, backup.Settings.BoxOpacity);

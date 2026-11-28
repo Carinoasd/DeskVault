@@ -78,6 +78,21 @@ public sealed class AppHost : IDisposable
     }
 
     /// <summary>
+    /// Stores new settings together with <paramref name="alsoStore"/> (e.g. imported rules) in one transaction, then
+    /// switches to them; listeners hear about it after the commit, never while the database is held.
+    /// </summary>
+    public void ReplaceSettings(AppSettings settings, Action alsoStore)
+    {
+        Repository.RunInTransaction(() =>
+        {
+            Repository.SaveSettings(settings);
+            alsoStore();
+        });
+        Settings = settings;
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
     /// Single gate for every archive-root creation: creates it (private ACL outside the profile) or
     /// refuses folders that are reparse points or owned by another account (also on any ancestor).
     /// <paramref name="confirmShared"/>: a user-chosen folder that other accounts can access needs a yes from the user.

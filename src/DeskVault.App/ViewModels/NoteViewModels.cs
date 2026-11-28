@@ -177,10 +177,15 @@ public sealed partial class StickyNoteViewModel : ObservableObject
     public void Flush()
     {
         _saveTimer.Stop();
+        if (!_dirty && _dirtyChecks.Count == 0) return;
         var repo = AppHost.Current.Repository;
-        if (_dirty) repo.UpdateNote(Note);
+        // The note and every edited to-do item: one transaction.
+        repo.RunInTransaction(() =>
+        {
+            if (_dirty) repo.UpdateNote(Note);
+            foreach (var c in _dirtyChecks) repo.UpdateChecklistItem(c.Item);
+        });
         _dirty = false;
-        foreach (var c in _dirtyChecks) repo.UpdateChecklistItem(c.Item);
         _dirtyChecks.Clear();
     }
 

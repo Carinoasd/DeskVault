@@ -108,7 +108,11 @@ public sealed class DesktopIntakeService : IDisposable
         }
     }
 
-    private static void Process(List<string> created, List<string> deleted, List<(string Old, string New)> renamed)
+    /// <summary>One burst of desktop changes (renames, new entries, deletions) is one transaction and one reload.</summary>
+    private static void Process(List<string> created, List<string> deleted, List<(string Old, string New)> renamed) =>
+        AppHost.Current.Repository.RunInTransaction(() => ProcessCore(created, deleted, renamed));
+
+    private static void ProcessCore(List<string> created, List<string> deleted, List<(string Old, string New)> renamed)
     {
         var s = AppHost.Current.Settings;
         var repo = AppHost.Current.Repository;

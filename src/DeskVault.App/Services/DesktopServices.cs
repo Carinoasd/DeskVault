@@ -208,13 +208,17 @@ public sealed class LayoutService : IDisposable
     {
         var monitors = Monitors;
         var windows = AllWindows().ToList();
-        foreach (var p in snapshot.Placements)
+        // Every box and note of the snapshot is stored in one transaction.
+        AppHost.Current.Repository.RunInTransaction(() =>
         {
-            var match = windows.FirstOrDefault(w => w.Kind == p.Kind && w.Id == p.Id);
-            if (match.Window == null) continue;
-            var rect = ScreenClamp.Clamp(new PixelRect(p.X, p.Y, p.Width, p.Height), monitors);
-            match.Window.SetBounds(rect, p.IsCollapsed, persist: true);
-        }
+            foreach (var p in snapshot.Placements)
+            {
+                var match = windows.FirstOrDefault(w => w.Kind == p.Kind && w.Id == p.Id);
+                if (match.Window == null) continue;
+                var rect = ScreenClamp.Clamp(new PixelRect(p.X, p.Y, p.Width, p.Height), monitors);
+                match.Window.SetBounds(rect, p.IsCollapsed, persist: true);
+            }
+        });
     }
 
     public void Dispose()
