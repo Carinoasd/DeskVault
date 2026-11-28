@@ -18,8 +18,14 @@ public static class DiagnosticsCapture
     /// <summary>Extra steps (e.g. open the dashboard on each page) executed before the final capture.</summary>
     public static readonly List<(string Name, Action Step)> Steps = new();
 
+    /// <summary><c>--only a,b</c>: runs just the named steps (a quick check of one area instead of the whole walkthrough).</summary>
+    public static HashSet<string>? OnlySteps { get; private set; }
+
     public static bool TryParse(IReadOnlyList<string> args)
     {
+        for (var i = 0; i < args.Count - 1; i++)
+            if (string.Equals(args[i], "--only", StringComparison.OrdinalIgnoreCase))
+                OnlySteps = args[i + 1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < args.Count - 1; i++)
         {
             if (string.Equals(args[i], "--capture", StringComparison.OrdinalIgnoreCase))
@@ -35,7 +41,7 @@ public static class DiagnosticsCapture
     public static void Schedule(Dispatcher dispatcher)
     {
         if (TargetFolder == null) return;
-        var queue = new Queue<(string Name, Action Step)>(Steps);
+        var queue = new Queue<(string Name, Action Step)>(Steps.Where(s => OnlySteps == null || OnlySteps.Contains(s.Name)));
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         timer.Tick += (_, _) =>
         {

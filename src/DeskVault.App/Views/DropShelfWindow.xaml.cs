@@ -106,6 +106,16 @@ public partial class DropShelfWindow
         if (!_vm.IsPinned && !IsMouseOver) _autoHide.Start();
     }
 
+    /// <summary>
+    /// The wheel over the two tabs switches between files and clipboard history (as over a box's tab strip); over the
+    /// lists it scrolls them as usual.
+    /// </summary>
+    private void OnTabStripWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        _vm.IsClipboardTab = e.Delta < 0;
+    }
+
     private void OnCloseClick(object sender, RoutedEventArgs e)
     {
         _vm.IsPinned = false;

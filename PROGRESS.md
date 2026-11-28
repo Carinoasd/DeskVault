@@ -535,3 +535,13 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 - **智慧分類、版面樣式、建立收納盒**（`ShelfArrangementService`）各為單一交易。
 - **App**：自動入盒的一次桌面變動（改名＋新增＋刪除）、便箋與其編輯過的待辦、規則重新排序、貼合高度與套用版面快照的所有視窗位置、建立收納盒／分頁、刪除分頁、轉為虛擬盒、加入資源回收筒／此電腦、匯入設定與規則。
 - 測試：`TransactionTests`（17 項，以提交次數與通知次數驗證：500 個檔案一次提交且排序 1…500 連續、失敗全部回復且不發通知、巢狀交易、跨儲存庫、跨執行緒看不到未提交資料且寫入排在提交後、整理引擎一次提交、復原逐項提交、備份還原拒絕在交易內執行）、`SourceAuditTests.MultiRowWrites_InTheApp_AreOneTransaction`；壓力測試改為計時「拖入 500 個檔案」並確認只提交一次。
+
+## 主控台捲動修正 ✅
+
+- **根因**：WPF-UI 4.3 的 `NavigationViewContentPresenter` 預設已把頁面包在 `DynamicScrollViewer` 裡，8 個頁面又各自包一層 `<ScrollViewer VerticalScrollBarVisibility="Auto">`。內層拿到無限高度、永遠不會捲動，但 WPF 的 `ScrollViewer` 不論能否捲動都會把滾輪事件標成已處理，外層的 `DynamicScrollViewer` 因此收不到滾輪；頁面一旦被捲到半截（例如 BringIntoView），就無法用滾輪捲回去。
+- **修正**：移除 8 個頁面（收納盒、自動歸檔、便箋與暫存架、工作場景、重複檔、大檔雷達、操作歷史、設定與備份）最外層的 `ScrollViewer`，整個內容區只剩 NavigationView 內建的那一層 `DynamicScrollViewer`（Fluent 捲軸，捲動或滑過時顯示）。版面邊距不變。
+- **`WheelRouting`**（主控台視窗）：滾輪交給游標下方「由內而外第一個還能往該方向捲動」的捲動容器；不能動的內層（沒有高度上限的清單、已到底的文字框）不再吞掉滾輪，彈出式下拉選單維持自己的滾輪。
+- **切換左側導覽時自動回到頁首**（`Navigated` → `ScrollToTop`）。
+- **收納盒**：滾輪切分頁只掛在分頁列（`TabStrip`），項目區是獨立的捲動容器、照常上下捲動（原本即是如此，已加稽核）。**暫存架**：分頁列（檔案／剪貼簿歷史）加上同樣的滾輪切換，清單區照常捲動。
+- **驗證**：沙盒走查以輸入系統相同的順序（Preview 再 Bubble）在「設定與備份」頁末段的開關上轉動滾輪，記錄頁面位移；唯一的捲動容器是 `DynamicScrollViewer`（設定頁可捲 1027 px），滾輪往下再往上，頁面位移 673 → 721 → 673，捲動當下右側顯示 Fluent 細捲軸；再切到「自動歸檔」位移為 0（從頁首開始）。收納盒頁、便箋頁、規則試算、備份區與關於區的定位走查也都正常。
+- **稽核**：`SourceAuditTests.DashboardPages_ScrollInOneContainer_AndTheWheelIsNeverSwallowed`：頁面內容不得包在任何捲動容器裡、不得關閉 NavigationView 的捲動、頁內捲動元件必須有高度上限；主控台必須掛上滾輪轉送與切頁回頁首；收納盒與暫存架的滾輪處理只能在分頁列上。

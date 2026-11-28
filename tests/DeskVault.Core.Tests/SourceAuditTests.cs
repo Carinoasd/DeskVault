@@ -282,6 +282,51 @@ public class SourceAuditTests
     }
 
     /// <summary>
+    /// Dashboard scrolling: WPF-UI's NavigationView already wraps every page in its DynamicScrollViewer, so a page that
+    /// adds its own ScrollViewer gets an endless height, never scrolls and swallows the mouse wheel. No page may wrap
+    /// its content in a scroll viewer (or opt out of the navigation view's one); any scrolling element inside a page
+    /// needs a height limit. The dashboard passes the wheel on from scroll viewers that cannot move and opens every
+    /// page at its top. In boxes and the drop shelf only the tab strip turns the wheel into a tab switch.
+    /// </summary>
+    [Fact]
+    public void DashboardPages_ScrollInOneContainer_AndTheWheelIsNeverSwallowed()
+    {
+        string[] scrolling = { "ScrollViewer", "DynamicScrollViewer", "ListBox", "ListView", "DataGrid", "TreeView" };
+        var pages = Directory.EnumerateFiles(Path.Combine(AppDir, "Views", "Pages"), "*.xaml").ToList();
+        Assert.Equal(8, pages.Count);
+        foreach (var page in pages)
+        {
+            var root = XDocument.Load(page).Root!;
+            var name = Path.GetFileName(page);
+            Assert.Equal("Page", root.Name.LocalName);
+            var content = root.Elements().FirstOrDefault(e => !e.Name.LocalName.Contains('.'));
+            Assert.True(content != null && !scrolling.Contains(content.Name.LocalName), $"{name}: the page content is wrapped in a {content?.Name.LocalName}");
+            Assert.DoesNotContain(root.Attributes(), a => a.Name.LocalName == "ScrollViewer.CanContentScroll");
+            foreach (var element in root.Descendants().Where(e => scrolling.Contains(e.Name.LocalName)))
+                Assert.True(element.Attribute("Height") != null || element.Attribute("MaxHeight") != null,
+                    $"{name}: a {element.Name.LocalName} without a height limit would swallow the wheel");
+        }
+
+        var dashboard = File.ReadAllText(Path.Combine(AppDir, "Views", "DashboardWindow.xaml.cs"));
+        Assert.Contains("Controls.WheelRouting.Attach(this);", dashboard);
+        Assert.Contains("Nav.Navigated += (_, _) => ContentScrollViewer()?.ScrollToTop();", dashboard);
+        var routing = File.ReadAllText(Path.Combine(AppDir, "Controls", "WheelRouting.cs"));
+        Assert.Contains("if (!CanScroll(viewer, e.Delta)) continue;", routing);
+
+        foreach (var window in new[] { "ShelfBoxWindow.xaml", "DropShelfWindow.xaml" })
+        {
+            var xaml = XDocument.Load(Path.Combine(AppDir, "Views", window));
+            var wheel = xaml.Descendants().Where(e => e.Attribute("PreviewMouseWheel") != null || e.Attribute("MouseWheel") != null).ToList();
+            var strip = Assert.Single(wheel);
+            Assert.Equal("TabStrip", strip.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"))?.Value);
+            Assert.Equal("OnTabStripWheel", strip.Attribute("PreviewMouseWheel")?.Value);
+            // The lists scroll in their own scroll viewers, which nothing above them intercepts.
+            Assert.DoesNotContain(xaml.Descendants().Where(e => e.Name.LocalName == "ScrollViewer"),
+                e => e.Ancestors().Any(a => a.Attribute("PreviewMouseWheel") != null));
+        }
+    }
+
+    /// <summary>
     /// The app's multi-row writes run in one SQLite transaction each (TransactionTests count the commits of the
     /// repository and engine paths): a desktop intake burst, a note with its edited to-do items, rule priorities,
     /// fitted and snapshot geometry, new boxes and tabs, the Recycle Bin / This PC tile and a settings import.

@@ -43,7 +43,7 @@
                         </ToggleButton>
                         <Button Style="{StaticResource GlassIconButton}" Content="&#xE711;" Click="OnCloseClick" ToolTip="{DynamicResource S.Common.Close}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent" PreviewMouseWheel="OnTabStripWheel">
                         <RadioButton Style="{StaticResource GlassSegment}" GroupName="DropTab" Content="{DynamicResource S.Drop.TabFiles}"
                                      IsChecked="{Binding IsClipboardTab, Converter={StaticResource InvBool}}" />
                         <RadioButton Style="{StaticResource GlassSegment}" GroupName="DropTab" Content="{DynamicResource S.Drop.TabClipboard}"

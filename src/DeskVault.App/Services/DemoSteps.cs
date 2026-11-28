@@ -271,6 +271,10 @@ public static class DemoSteps
             foreach (var w in System.Windows.Application.Current.Windows.OfType<Views.InputDialog>().ToList()) w.Close();
         }));
         DiagnosticsCapture.Steps.Add(("v11k_settings_backup", Views.DashboardLauncher.DemoBackupSection));
+        // 1.1: one scroll container for the dashboard pages: the wheel over a switch scrolls the page, and the next
+        // page opens at its top (both logged as "wheelcheck").
+        DiagnosticsCapture.Steps.Add(("v11k_wheel", () => Views.DashboardLauncher.DemoWheel(Views.DashboardPage.Settings)));
+        DiagnosticsCapture.Steps.Add(("v11k_wheel_page", () => Views.DashboardLauncher.DemoOpenAtTop(Views.DashboardPage.Tidy)));
         DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
         DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
         DiagnosticsCapture.Steps.Add(("search", () => AppHost.Current.Search?.ShowWithQuery("wx")));

@@ -21,9 +21,33 @@ public partial class DashboardWindow
         {
             if (Nav.SelectedItem == null) Navigate(DashboardPage.Shelves);
         };
+        // The pages have no scroll viewer of their own: the navigation view's single DynamicScrollViewer scrolls them,
+        // whatever the mouse is over (cards, lists, switches), and each page opens at its top.
+        Controls.WheelRouting.Attach(this);
+        Nav.Navigated += (_, _) => ContentScrollViewer()?.ScrollToTop();
         // The next open builds new pages: release this window's pages from the settings, theme, language and
         // repository events, and stop a running scan.
         Closed += (_, _) => _pages.DisposeAll();
+    }
+
+    /// <summary>The one scroll container of the page area: the navigation view's DynamicScrollViewer.</summary>
+    internal System.Windows.Controls.ScrollViewer? ContentScrollViewer() =>
+        Descendants(Nav).OfType<Wpf.Ui.Controls.NavigationViewContentPresenter>().FirstOrDefault() is { } presenter
+            ? Descendants(presenter).OfType<System.Windows.Controls.ScrollViewer>().FirstOrDefault()
+            : null;
+
+    /// <summary>Breadth first, so the outermost match comes first.</summary>
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        var queue = new Queue<DependencyObject>();
+        queue.Enqueue(root);
+        while (queue.Count > 0)
+        {
+            var d = queue.Dequeue();
+            yield return d;
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++)
+                queue.Enqueue(System.Windows.Media.VisualTreeHelper.GetChild(d, i));
+        }
     }
 
     public static Type PageType(DashboardPage page) => page switch
@@ -46,21 +70,59 @@ public partial class DashboardWindow
         if (_pages.GetService(PageType(page)) is not System.Windows.Controls.Page p) return;
         if (p is SettingsPage settings && offset > 1000) settings.DemoExpandSponsor();
         p.UpdateLayout();
-        // The page's own scroll viewer, or the one the navigation view wraps the page in.
-        if (p.Content is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 0 } inner)
+        ContentScrollViewer()?.ScrollToVerticalOffset(offset);
+    }
+
+    /// <summary>
+    /// Sandbox walkthrough (--demo): turns the wheel down and back up over a switch near the end of a page (as the
+    /// input system does: the preview event, then the bubbling one) and logs how far the page scrolled.
+    /// </summary>
+    internal void DemoWheel(DashboardPage page)
+    {
+        var viewer = ContentScrollViewer();
+        if (viewer == null || _pages.GetService(PageType(page)) is not System.Windows.Controls.Page p)
         {
-            inner.ScrollToVerticalOffset(offset);
+            Core.Infrastructure.AppLogger.Warn("wheelcheck: no scroll container");
             return;
         }
-        for (DependencyObject? d = p; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+        p.UpdateLayout();
+        var target = Descendants(p).OfType<Wpf.Ui.Controls.ToggleSwitch>().LastOrDefault() as UIElement ?? p;
+        var start = viewer.VerticalOffset;
+        for (var i = 0; i < 3; i++) DemoTurnWheel(target, -120);
+        viewer.UpdateLayout();
+        var down = viewer.VerticalOffset;
+        DemoTurnWheel(target, 120);
+        viewer.UpdateLayout();
+        Core.Infrastructure.AppLogger.Info($"wheelcheck: over {target.GetType().Name} offset {start:0} -> down {down:0} -> up {viewer.VerticalOffset:0} " +
+                                           $"(scrollable {viewer.ScrollableHeight:0}, container {viewer.GetType().Name})");
+        // The Fluent scroll bar shows while the page is being scrolled: captured a moment later.
+        if (Services.DiagnosticsCapture.TargetFolder == null) return;
+        var shot = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        shot.Tick += (_, _) =>
         {
-            if (d is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 0 } outer)
-            {
-                outer.ScrollToVerticalOffset(offset);
-                return;
-            }
-        }
+            shot.Stop();
+            Services.DiagnosticsCapture.CaptureAll("v11k_wheel_scrolling");
+        };
+        shot.Start();
     }
+
+    private static void DemoTurnWheel(UIElement target, int delta)
+    {
+        var preview = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, delta)
+        {
+            RoutedEvent = UIElement.PreviewMouseWheelEvent,
+        };
+        target.RaiseEvent(preview);
+        if (preview.Handled) return;
+        target.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, delta)
+        {
+            RoutedEvent = UIElement.MouseWheelEvent,
+        });
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): logs where the page area is scrolled to.</summary>
+    internal void DemoReportOffset(string what) =>
+        Core.Infrastructure.AppLogger.Info($"wheelcheck: {what} offset {ContentScrollViewer()?.VerticalOffset ?? -1:0}");
 
     /// <summary>The view models of the pages built so far (sandbox resource check).</summary>
     internal IReadOnlyList<object> PageViewModels() => _pages.ViewModels();
@@ -157,6 +219,17 @@ public static class DashboardLauncher
     {
         Show(DashboardPage.Settings);
         _window?.DemoBackupSection();
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): the mouse wheel over a page (see <see cref="DashboardWindow.DemoWheel"/>).</summary>
+    internal static void DemoWheel(DashboardPage page) => _window?.DemoWheel(page);
+
+    /// <summary>Sandbox walkthrough (--demo): opens another page and logs that it starts at its top.</summary>
+    internal static void DemoOpenAtTop(DashboardPage page)
+    {
+        Show(page);
+        _window?.Dispatcher.BeginInvoke(() => _window?.DemoReportOffset("after opening " + page),
+            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     /// <summary>Closes and re-creates the dashboard (every page reloads, e.g. after a restore).</summary>
