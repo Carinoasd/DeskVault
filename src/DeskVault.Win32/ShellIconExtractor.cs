@@ -145,21 +145,41 @@ public static class ShellIconExtractor
         if (SHGetFileInfo(path, attrs, ref info, (uint)Marshal.SizeOf<SHFILEINFO>(), flags) == IntPtr.Zero || info.hIcon == IntPtr.Zero) return null;
         try
         {
-            if (!GetIconInfo(info.hIcon, out var ii)) return null;
-            try
-            {
-                return ii.hbmColor == IntPtr.Zero ? null : FromHBitmap(ii.hbmColor);
-            }
-            finally
-            {
-                if (ii.hbmColor != IntPtr.Zero) NativeMethods.DeleteObject(ii.hbmColor);
-                if (ii.hbmMask != IntPtr.Zero) NativeMethods.DeleteObject(ii.hbmMask);
-            }
+            return FromIcon(info.hIcon);
         }
         finally
         {
             NativeMethods.DestroyIcon(info.hIcon);
         }
+    }
+
+    /// <summary>Pixels of an HICON (the caller still owns and destroys the icon).</summary>
+    internal static IconPixels? FromIcon(IntPtr hIcon)
+    {
+        if (!GetIconInfo(hIcon, out var ii)) return null;
+        try
+        {
+            return ii.hbmColor == IntPtr.Zero ? null : FromHBitmap(ii.hbmColor);
+        }
+        finally
+        {
+            if (ii.hbmColor != IntPtr.Zero) NativeMethods.DeleteObject(ii.hbmColor);
+            if (ii.hbmMask != IntPtr.Zero) NativeMethods.DeleteObject(ii.hbmMask);
+        }
+    }
+
+    private const uint SHGFI_TYPENAME = 0x400;
+
+    /// <summary>Explorer's type description ("Text Document", "應用程式"); empty when unknown.</summary>
+    public static string GetTypeName(string path)
+    {
+        var info = new SHFILEINFO();
+        var isDir = Directory.Exists(path);
+        var flags = SHGFI_TYPENAME;
+        if (!isDir && !File.Exists(path)) flags |= SHGFI_USEFILEATTRIBUTES;
+        return SHGetFileInfo(path, isDir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, ref info, (uint)Marshal.SizeOf<SHFILEINFO>(), flags) == IntPtr.Zero
+            ? ""
+            : info.szTypeName ?? "";
     }
 
     private static IconPixels? FromHBitmap(IntPtr hbmp)

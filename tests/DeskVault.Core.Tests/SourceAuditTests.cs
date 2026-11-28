@@ -243,6 +243,84 @@ public class SourceAuditTests
         Assert.DoesNotContain("Current.Shutdown();\n    }", app.Replace("\r\n", "\n"));
     }
 
+    private static IEnumerable<string> ShippingFiles(string pattern) =>
+        Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), pattern, SearchOption.AllDirectories)
+            .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
+                        && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar));
+
+    /// <summary>
+    /// 1.1 hooks and listeners: every file that installs one also removes it and registers it with ExitResources, and
+    /// the app releases ExitResources on the normal exit and on the guarded (watchdog) exit.
+    /// </summary>
+    [Fact]
+    public void NativeHooksAndListeners_AreReleasedOnEveryExitPath()
+    {
+        var pairs = new[]
+        {
+            ("SetWinEventHook(", "UnhookWinEvent("), ("SetWindowsHookEx(", "UnhookWindowsHookEx("), ("AddClipboardFormatListener(", "RemoveClipboardFormatListener("),
+        };
+        var installers = 0;
+        foreach (var file in ShippingFiles("*.cs"))
+        {
+            var text = File.ReadAllText(file);
+            foreach (var (install, remove) in pairs)
+            {
+                if (!text.Contains(install, StringComparison.Ordinal)) continue;
+                installers++;
+                Assert.True(text.Contains(remove, StringComparison.Ordinal), $"{Path.GetFileName(file)} installs {install} without {remove}");
+                Assert.True(text.Contains("ExitResources.Shared.Register(", StringComparison.Ordinal), $"{Path.GetFileName(file)} does not register with ExitResources");
+            }
+        }
+        Assert.Equal(3, installers);
+
+        var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs")).Replace("\r\n", "\n");
+        Assert.Contains("ExitResources.Shared.ReleaseAll()", app);
+        foreach (var method in new[] { "private void CleanUp()", "private static void RestoreNativeIconsDirectly()" })
+        {
+            var start = app.IndexOf(method, StringComparison.Ordinal);
+            Assert.True(start >= 0, method + " is missing");
+            var end = app.IndexOf("\n    }\n", start, StringComparison.Ordinal);
+            Assert.Contains("ReleaseNativeResources();", app[start..end]);
+        }
+    }
+
+    /// <summary>
+    /// No injection into Explorer or any other process: only low-level / out-of-context hooks, no remote-memory or
+    /// remote-thread APIs, no list-view messages to the desktop.
+    /// </summary>
+    [Fact]
+    public void NoInjection_OnlyLowLevelAndOutOfContextHooks()
+    {
+        var forbidden = new Regex(@"CreateRemoteThread|WriteProcessMemory|ReadProcessMemory|VirtualAllocEx|NtCreateThreadEx|QueueUserAPC|\bLVM_[A-Z]+|SetWindowsHookEx\(\s*WH_(?!MOUSE_LL|KEYBOARD_LL)");
+        var hookCall = new Regex(@"SetWindowsHookEx\(\s*([A-Z_]+)");
+        // Calls only: a name inside a string (log message) is not a call.
+        var winEventCall = new Regex(@"(?<![""\w])SetWinEventHook\(\s*EVENT_[^;""]*;");
+        foreach (var file in ShippingFiles("*.cs"))
+        {
+            var text = File.ReadAllText(file);
+            Assert.False(forbidden.IsMatch(text), $"{Path.GetFileName(file)} uses an injection-style API");
+            foreach (Match m in hookCall.Matches(text))
+                Assert.True(m.Groups[1].Value is "WH_MOUSE_LL" or "WH_KEYBOARD_LL", $"{Path.GetFileName(file)}: {m.Value} would inject a DLL");
+            foreach (Match m in winEventCall.Matches(text))
+            {
+                Assert.Contains("WINEVENT_OUTOFCONTEXT", m.Value);
+                Assert.Contains("WINEVENT_SKIPOWNPROCESS", m.Value);
+            }
+        }
+    }
+
+    /// <summary>The clipboard reader decides on privacy from the format names before it reads any content.</summary>
+    [Fact]
+    public void ClipboardReader_ChecksPrivacyBeforeReadingData()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot(), "src", "DeskVault.Win32", "ClipboardMonitor.cs"));
+        var check = text.IndexOf("ClipboardPolicy.Check(names", StringComparison.Ordinal);
+        Assert.True(check > 0);
+        Assert.True(check < text.IndexOf("ReadBytes(CF_UNICODETEXT", StringComparison.Ordinal));
+        Assert.True(check < text.IndexOf("ReadBytes(format, MaxDibBytes", StringComparison.Ordinal));
+        Assert.Contains("if (skip != ClipSkipReason.None) return", text);
+    }
+
     [Fact]
     public void NoWin11OnlyOrForbiddenApis()
     {

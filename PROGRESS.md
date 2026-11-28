@@ -234,3 +234,29 @@
 ### 新增測試
 
 `MigrationTests`（真實 1.0.x 資料庫逐表逐欄比對、升級前備份只做一次、欄位已存在、新欄位往返、全新資料庫）、`BackupTests`（備份→還原、v1 備份還原後升級、9 種 Zip-Slip／非法名稱、未宣告項目、雜湊／大小竄改、格式與 Schema 版本、非 DeskVault 資料庫、非 ZIP）、`UpdateTests`（SemVer、白名單 15 例、雜湊來源與衝突、PE 檢查、每日一次、假 GitHub 伺服器的重新導向／錯誤雜湊／非 exe）、`IntakeTests`、`SelectionTests`、`WorkspaceTests`、`ClipboardTests`、`ExitResourcesTests`（含 UI 執行緒與看門狗執行緒同時釋放的競態）。
+
+## Phase B：Win32 層（`Win+D` 喚回、桌布雙擊、系統虛擬項目、剪貼簿監聽、視窗枚舉）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **335 / 335 通過**（新增 8 項）。
+
+### 新增檔案（`src/DeskVault.Win32/`）
+
+- `DesktopForegroundWatcher`：`SetWinEventHook(EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)`，程序外 Hook、不載入任何 DLL 到其他程序，回呼在 UI 執行緒；分辨前景是桌面（`Progman`／`WorkerW`）或其他程式。
+- `DesktopLayerHelper.IsBelow`／`ShowAboveDesktop`：只有在「桌面視窗位於收納盒之上」（顯示桌面模式）時，才以 `ShowWindow(SW_SHOWNOACTIVATE)` 與 `SetWindowPos(HWND_TOP, SWP_NOACTIVATE)` 把盒子放到桌面正上方（一般層、非最上層），一般點一下桌面不會觸發；之後任何程式被啟用都會照常蓋過它。規格寫的 `HWND_BOTTOM` 在顯示桌面模式下仍會留在被拉到前面的桌面底下，所以改成「回到桌面正上方、切回其他程式時立刻送回最底層」。
+- `DesktopDoubleClickDetector`：`WH_MOUSE_LL` 掛在**獨立背景執行緒**（自有訊息迴圈，UI 忙碌也不會拖慢系統滑鼠）；回呼只用 `DoubleClickTracker`（Core）比對 `GetDoubleClickTime()` 與 4 px 位移，再交給 UI 執行緒判斷。
+- `DesktopHitTest`：只用視窗類別判斷是否點在桌面本身（命中 `SysListView32`／`SHELLDLL_DefView`／`Progman`／`WorkerW`，且最上層視窗必須是 `Progman`／`WorkerW`，程式內的清單檢視不算），不對 Explorer 發送任何訊息、不讀寫其他程序記憶體。
+- `VirtualShellItems`：資源回收筒空／滿與「此電腦」的實際圖示（先讀使用者自訂的桌面圖示，再讀類別預設，最後用系統庫存圖示）、`SHQueryRecycleBin`、`explorer.exe shell:RecycleBinFolder`／`shell:MyComputerFolder`、`SHEmptyRecycleBin`（只在 DeskVault 自己的確認框之後呼叫）。
+- `ClipboardMonitor`：`AddClipboardFormatListener` 掛在既有的 `MessageWindow`（零輪詢）；讀取時以原生 API 先列出格式名稱並套用 `ClipboardPolicy`，私密內容在讀取任何資料前就跳過；純文字寫回剪貼簿。
+- `WindowEnumerator`：列出一般可見應用程式視窗（排除隱藏／Cloaked／有擁有者／工具視窗／殼層類別／DeskVault 自身／無法識別執行檔者），取得執行檔、位置、螢幕；還原並以 `SetWindowPos` 歸位。`ShortcutResolver`：唯讀讀取 `.lnk` 目標。
+- `ShellIconExtractor.FromIcon`、`GetTypeName`（快速預覽用的類型名稱）。
+
+### 退出保底
+
+- 三種 Hook／監聽器都在建構時登記進 `ExitResources.Shared`，`Dispose` 與保底路徑共用同一個只會執行一次的釋放動作。
+- `App.CleanUp()`（正常退出、以及 WPF 關閉失敗時的完整清理）與 `ExitGuard` 看門狗的緊急清理都呼叫 `ExitResources.Shared.ReleaseAll()`。
+
+### 新增測試
+
+- `ExitResourcesTests`：關閉流程丟例外時完整清理會解除全部 Hook；關閉卡住時由看門狗執行緒解除。
+- `DoubleClickTrackerTests`：時間／距離門檻、中斷、計時器溢位。
+- `SourceAuditTests`：每個安裝 Hook／監聽器的檔案都有對應解除並登記 `ExitResources`，`CleanUp` 與看門狗路徑都會釋放；全專案禁止 `CreateRemoteThread`／`WriteProcessMemory`／`VirtualAllocEx`／`LVM_*` 等注入式 API，`SetWindowsHookEx` 只允許低階 Hook，`SetWinEventHook` 必須是程序外並略過自身；剪貼簿讀取器必須先做隱私判斷才讀取內容。

@@ -152,15 +152,26 @@ public partial class App
         _exitGuard.Request();
     }
 
-    /// <summary>Watchdog path (any thread): shows the desktop icons again when DeskVault hid them.</summary>
+    /// <summary>
+    /// Watchdog path (any thread): removes every system hook and the clipboard listener, and shows the desktop icons
+    /// again when DeskVault hid them.
+    /// </summary>
     private static void RestoreNativeIconsDirectly()
     {
+        ReleaseNativeResources();
         if (AppHost.IsInitialized)
         {
             var s = AppHost.Current.Settings;
             if (s.RestoreIconsOnExit && s.NativeIconsHiddenByApp && !DataPaths.IsSandboxed) Win32.NativeIconToggle.SetIconsVisible(true);
         }
         AppLogger.Info("DeskVault stopped (forced)");
+    }
+
+    /// <summary>SetWinEventHook, WH_MOUSE_LL and AddClipboardFormatListener registrations (each released once).</summary>
+    private static void ReleaseNativeResources()
+    {
+        var released = ExitResources.Shared.ReleaseAll();
+        if (released > 0) AppLogger.Info($"Released {released} system hook(s) / listener(s)");
     }
 
     /// <summary>Everything a normal exit does; also run directly when WPF cannot finish its own shutdown.</summary>
@@ -176,6 +187,8 @@ public partial class App
         {
             AppLogger.Error("Shutdown error", ex);
         }
+        // Whatever the host could not dispose (or a failed shutdown skipped) is unhooked here.
+        ReleaseNativeResources();
         AppLogger.Info("DeskVault stopped");
         _activateEvent?.Dispose();
         if (_mutex != null)

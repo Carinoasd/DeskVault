@@ -302,4 +302,83 @@ public class ExitResourcesTests
 
     [Fact]
     public void SharedRegistry_IsASingleton() => Assert.Same(ExitResources.Shared, ExitResources.Shared);
+
+    /// <summary>The 1.0.3 failure mode (WPF's shutdown throws): the guarded exit's full cleanup unhooks everything.</summary>
+    [Fact]
+    public void GuardedExit_ReleasesHooks_WhenTheShutdownFails()
+    {
+        var r = new ExitResources();
+        var unhooked = new List<string>();
+        r.Register("SetWinEventHook", () => unhooked.Add("winevent"));
+        r.Register("WH_MOUSE_LL", () => unhooked.Add("mouse"));
+        r.Register("AddClipboardFormatListener", () => unhooked.Add("clipboard"));
+        var terminated = 0;
+        var guard = new ExitGuard(
+            shutdown: () => throw new FileNotFoundException("System.Diagnostics.Tracing"),
+            cleanup: () => r.ReleaseAll(),
+            emergencyCleanup: () => r.ReleaseAll(),
+            terminate: () => terminated++,
+            grace: TimeSpan.FromMinutes(5));
+        Assert.True(guard.Request());
+        Assert.Equal(new[] { "clipboard", "mouse", "winevent" }, unhooked);
+        Assert.Equal(1, terminated);
+    }
+
+    /// <summary>A shutdown that never finishes: the watchdog thread releases the hooks before ending the process.</summary>
+    [Fact]
+    public void GuardedExit_Watchdog_ReleasesHooks_WhenTheShutdownHangs()
+    {
+        var r = new ExitResources();
+        var released = new ManualResetEventSlim();
+        var threadOfRelease = 0;
+        r.Register("WH_MOUSE_LL", () =>
+        {
+            threadOfRelease = Environment.CurrentManagedThreadId;
+            released.Set();
+        });
+        var done = new ManualResetEventSlim();
+        var guard = new ExitGuard(() => { }, () => r.ReleaseAll(), () => r.ReleaseAll(), done.Set, TimeSpan.FromMilliseconds(50));
+        Assert.True(guard.Request());
+        Assert.True(done.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(released.IsSet);
+        Assert.NotEqual(Environment.CurrentManagedThreadId, threadOfRelease);
+        Assert.Equal(0, r.Count);
+    }
+}
+
+/// <summary>Double click recognition used by the low-level mouse hook.</summary>
+public class DoubleClickTrackerTests
+{
+    [Fact]
+    public void TwoPresses_CloseInTimeAndSpace_AreADoubleClick()
+    {
+        var t = new DoubleClickTracker(500, 4);
+        Assert.False(t.OnButtonDown(100, 100, 1000));
+        Assert.True(t.OnButtonDown(103, 97, 1400));
+        // A third press starts over.
+        Assert.False(t.OnButtonDown(103, 97, 1500));
+    }
+
+    [Fact]
+    public void TooSlow_TooFar_OrInterrupted_IsNot()
+    {
+        var t = new DoubleClickTracker(500, 4);
+        t.OnButtonDown(100, 100, 1000);
+        Assert.False(t.OnButtonDown(100, 100, 1501));
+        Assert.False(t.OnButtonDown(105, 100, 1600));
+        t.OnButtonDown(200, 200, 3000);
+        t.Reset();
+        Assert.False(t.OnButtonDown(200, 200, 3100));
+        // The press after a reset is a new first click.
+        Assert.True(t.OnButtonDown(200, 200, 3200));
+    }
+
+    [Fact]
+    public void TickCounterWrapAround_IsHandled()
+    {
+        var t = new DoubleClickTracker(500, 4);
+        Assert.False(t.OnButtonDown(0, 0, uint.MaxValue - 100));
+        Assert.True(t.OnButtonDown(1, 1, 200));
+        Assert.False(new DoubleClickTracker(0).OnButtonDown(0, 0, 1));
+    }
 }
