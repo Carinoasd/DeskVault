@@ -1,0 +1,21 @@
+## .NET
+bin/
+obj/
+publish/
+artifacts/
+TestResults/
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/
+.idea/
+*.swp
+*.log
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+*.coverage
+*.coveragexml
+coverage*/

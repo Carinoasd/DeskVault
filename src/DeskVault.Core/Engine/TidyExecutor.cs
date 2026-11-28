@@ -1,0 +1,418 @@
+using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
+using DeskVault.Core.Rules;
+
+namespace DeskVault.Core.Engine;
+
+public sealed class TidyPlanItem
+{
+    public string SourcePath { get; init; } = "";
+    public string? DestinationPath { get; set; }
+    public RuleActionType ActionType { get; init; }
+    public string RuleName { get; init; } = "";
+    public long RuleId { get; init; }
+    public bool IsDirectory { get; init; }
+    public long Size { get; init; }
+    public DateTime Modified { get; init; }
+    public bool IsSelected { get; set; } = true;
+    public List<long> AddToBoxIds { get; } = new();
+
+    public string Name => Path.GetFileName(SourcePath.TrimEnd('\\', '/'));
+}
+
+public sealed class TidyPlanOptions
+{
+    public bool ApplyCooldown { get; init; } = true;
+    public DateTime Now { get; init; } = DateTime.Now;
+    /// <summary>Paths that must never be touched (folder-portal targets, the archive root, ...).</summary>
+    public IReadOnlyCollection<string> ProtectedPaths { get; init; } = Array.Empty<string>();
+}
+
+public sealed record UndoResult(int Restored, int Failed, IReadOnlyList<string> Messages);
+
+/// <summary>Builds dry-run plans, executes them, records history and performs batch / single undo.</summary>
+public sealed class TidyExecutor
+{
+    private readonly IHistoryStore _store;
+    private readonly IRecycleBin _recycleBin;
+    private readonly IFileLockChecker _lockChecker;
+    private readonly IShelfLinker? _linker;
+
+    public TidyExecutor(IHistoryStore store, IRecycleBin recycleBin, IFileLockChecker lockChecker, IShelfLinker? linker = null)
+    {
+        _store = store;
+        _recycleBin = recycleBin;
+        _lockChecker = lockChecker;
+        _linker = linker;
+    }
+
+    // ------------------------------------------------------------------ planning
+
+    public List<TidyPlanItem> BuildPlan(IEnumerable<string> roots, IReadOnlyList<TidyRule> rules, AppSettings settings, TidyPlanOptions options)
+    {
+        var plan = new List<TidyPlanItem>();
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ctx = new RuleEvaluationContext { Now = options.Now, ApplyCooldown = options.ApplyCooldown, Settings = settings };
+        var protectedPaths = options.ProtectedPaths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        if (!string.IsNullOrWhiteSpace(settings.ArchiveRoot)) protectedPaths.Add(settings.ArchiveRoot);
+
+        foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) || DataPaths.IsPublicDesktop(root)) continue;
+            IEnumerable<string> entries;
+            try { entries = Directory.EnumerateFileSystemEntries(root).ToList(); }
+            catch (IOException) { continue; }
+            catch (UnauthorizedAccessException) { continue; }
+
+            foreach (var entry in entries)
+            {
+                if (IsProtectedPath(entry, protectedPaths)) continue;
+                var candidate = FileCandidate.TryCreate(entry);
+                if (candidate == null) continue;
+                var matches = RuleEvaluator.Evaluate(candidate, rules, ctx);
+                if (matches.Count == 0) continue;
+                var item = CreatePlanItem(candidate, matches, settings, reserved);
+                if (item != null) plan.Add(item);
+            }
+        }
+        return plan;
+    }
+
+    private static bool IsProtectedPath(string entry, IEnumerable<string> protectedPaths)
+    {
+        var full = Path.GetFullPath(entry).TrimEnd('\\', '/');
+        foreach (var p in protectedPaths)
+        {
+            string prot;
+            try { prot = Path.GetFullPath(p).TrimEnd('\\', '/'); }
+            catch (Exception) { continue; }
+            if (string.Equals(full, prot, StringComparison.OrdinalIgnoreCase)) return true;
+            // The entry is an ancestor of a protected path (e.g. the archive root lives inside this folder).
+            if (prot.StartsWith(full + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private static TidyPlanItem? CreatePlanItem(FileCandidate candidate, IReadOnlyList<RuleMatch> matches, AppSettings settings, ISet<string> reserved)
+    {
+        var changing = matches.FirstOrDefault(m => m.Action.Type != RuleActionType.AddToBox);
+        var boxIds = matches.Where(m => m.Action.Type == RuleActionType.AddToBox)
+            .Select(m => long.TryParse(m.Action.Target, out var id) ? id : 0)
+            .Where(id => id > 0)
+            .ToList();
+        var primary = changing ?? matches[0];
+        var tctx = FilenameTemplateResolver.ContextFor(candidate, settings.ArchiveRoot);
+
+        string? destination = null;
+        switch (primary.Action.Type)
+        {
+            case RuleActionType.MoveTo:
+            {
+                if (string.IsNullOrWhiteSpace(primary.Action.Target)) return null;
+                var folder = FilenameTemplateResolver.ResolveFolder(primary.Action.Target, tctx);
+                if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathRooted(folder)) return null;
+                var name = string.IsNullOrWhiteSpace(primary.Action.RenameTo)
+                    ? candidate.Name
+                    : FilenameTemplateResolver.ResolveFileName(primary.Action.RenameTo!, tctx);
+                var desired = Path.Combine(folder, name);
+                if (DataPaths.PathEquals(desired, candidate.FullPath)) return null;
+                destination = PathConflictResolver.GetUniquePath(desired, reserved);
+                reserved.Add(destination);
+                break;
+            }
+            case RuleActionType.Rename:
+            {
+                if (string.IsNullOrWhiteSpace(primary.Action.RenameTo)) return null;
+                var name = FilenameTemplateResolver.ResolveFileName(primary.Action.RenameTo!, tctx);
+                var desired = Path.Combine(candidate.ParentFolder, name);
+                if (DataPaths.PathEquals(desired, candidate.FullPath)) return null;
+                destination = PathConflictResolver.GetUniquePath(desired, reserved);
+                reserved.Add(destination);
+                break;
+            }
+            case RuleActionType.Recycle:
+            case RuleActionType.AddToBox:
+                break;
+        }
+
+        var item = new TidyPlanItem
+        {
+            SourcePath = candidate.FullPath,
+            DestinationPath = destination,
+            ActionType = primary.Action.Type,
+            RuleName = string.Join(" + ", matches.Select(m => m.Rule.Name).Distinct()),
+            RuleId = primary.Rule.Id,
+            IsDirectory = candidate.IsDirectory,
+            Size = candidate.Size,
+            Modified = candidate.Modified,
+        };
+        item.AddToBoxIds.AddRange(boxIds);
+        if (primary.Action.Type == RuleActionType.AddToBox && boxIds.Count == 0) return null;
+        return item;
+    }
+
+    // ------------------------------------------------------------------ execution
+
+    public HistoryBatch Execute(IEnumerable<TidyPlanItem> plan, HistorySource source, string? description = null)
+    {
+        var selected = plan.Where(p => p.IsSelected).ToList();
+        var batch = new HistoryBatch
+        {
+            Source = source,
+            CreatedAt = DateTime.Now,
+            Description = description ?? CoreText.Format(source == HistorySource.AutoTidy ? "Batch.AutoTidy" : "Batch.ManualTidy", selected.Count),
+        };
+        foreach (var item in selected)
+        {
+            switch (item.ActionType)
+            {
+                case RuleActionType.MoveTo:
+                case RuleActionType.Rename:
+                    var moveEntry = DoMove(item.SourcePath, item.DestinationPath!, item.IsDirectory,
+                        item.ActionType == RuleActionType.Rename ? HistoryOp.Rename : HistoryOp.Move, item.RuleName);
+                    batch.Entries.Add(moveEntry);
+                    if (moveEntry.Status == HistoryEntryStatus.Done)
+                        foreach (var boxId in item.AddToBoxIds) batch.Entries.Add(DoAddToBox(boxId, moveEntry.DestPath!, item.RuleName));
+                    break;
+                case RuleActionType.Recycle:
+                    batch.Entries.Add(DoRecycle(item.SourcePath, item.IsDirectory, item.RuleName));
+                    break;
+                case RuleActionType.AddToBox:
+                    foreach (var boxId in item.AddToBoxIds) batch.Entries.Add(DoAddToBox(boxId, item.SourcePath, item.RuleName));
+                    break;
+            }
+        }
+        if (batch.Entries.Count > 0) _store.SaveBatch(batch);
+        return batch;
+    }
+
+    /// <summary>Drag &amp; drop onto a folder: move (or copy) external files into it with history.</summary>
+    public HistoryBatch MoveOrCopyInto(IEnumerable<string> paths, string targetFolder, bool copy, HistorySource source = HistorySource.DragDrop)
+    {
+        var batch = new HistoryBatch
+        {
+            Source = source,
+            Description = CoreText.Format(copy ? "Batch.DragCopy" : "Batch.DragMove", Path.GetFileName(targetFolder.TrimEnd('\\', '/'))),
+        };
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var full = Path.GetFullPath(path).TrimEnd('\\', '/');
+            // Ignore drops of a folder onto itself / into its own subtree, and no-op moves.
+            var targetFull = Path.GetFullPath(targetFolder).TrimEnd('\\', '/');
+            if (string.Equals(full, targetFull, StringComparison.OrdinalIgnoreCase)
+                || targetFull.StartsWith(full + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!copy && DataPaths.PathEquals(Path.GetDirectoryName(full), targetFull)) continue;
+            var isDir = Directory.Exists(full);
+            var dest = PathConflictResolver.GetUniquePath(Path.Combine(targetFull, Path.GetFileName(full)), reserved);
+            reserved.Add(dest);
+            batch.Entries.Add(copy ? DoCopy(full, dest, isDir) : DoMove(full, dest, isDir, HistoryOp.Move, null));
+        }
+        if (batch.Entries.Count > 0) _store.SaveBatch(batch);
+        return batch;
+    }
+
+    public HistoryBatch RecyclePaths(IEnumerable<string> paths, HistorySource source, string description)
+    {
+        var batch = new HistoryBatch { Source = source, Description = description };
+        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            batch.Entries.Add(DoRecycle(path, Directory.Exists(path), null));
+        if (batch.Entries.Count > 0) _store.SaveBatch(batch);
+        return batch;
+    }
+
+    public HistoryBatch MovePathsToFolder(IEnumerable<string> paths, string folder, HistorySource source, string description)
+    {
+        var batch = new HistoryBatch { Source = source, Description = description };
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var dest = PathConflictResolver.GetUniquePath(Path.Combine(folder, Path.GetFileName(path.TrimEnd('\\', '/'))), reserved);
+            reserved.Add(dest);
+            batch.Entries.Add(DoMove(path, dest, Directory.Exists(path), HistoryOp.Move, null));
+        }
+        if (batch.Entries.Count > 0) _store.SaveBatch(batch);
+        return batch;
+    }
+
+    private HistoryEntry DoMove(string source, string plannedDest, bool isDir, HistoryOp op, string? rule)
+    {
+        var entry = new HistoryEntry { Op = op, SourcePath = source, IsDirectory = isDir, RuleName = rule };
+        try
+        {
+            if (!PathConflictResolver.Exists(source))
+                return Skip(entry, CoreText.Get("Msg.NotFound"));
+            if (!isDir && _lockChecker.IsLocked(source))
+                return Skip(entry, CoreText.Get("Msg.Locked"));
+            var dest = PathConflictResolver.GetUniquePath(plannedDest);
+            SafeFileMover.Move(source, dest);
+            entry.DestPath = dest;
+            entry.Status = HistoryEntryStatus.Done;
+            _linker?.Relink(source, dest);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Skip(entry, CoreText.Get("Msg.AccessDenied"));
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+        {
+            entry.Status = HistoryEntryStatus.Failed;
+            entry.Message = CoreText.Format("Msg.Error", ex.Message);
+            AppLogger.Warn("Move failed: " + source, ex);
+        }
+        return entry;
+    }
+
+    private HistoryEntry DoCopy(string source, string plannedDest, bool isDir)
+    {
+        var entry = new HistoryEntry { Op = HistoryOp.Copy, SourcePath = source, IsDirectory = isDir };
+        try
+        {
+            if (!PathConflictResolver.Exists(source)) return Skip(entry, CoreText.Get("Msg.NotFound"));
+            var dest = PathConflictResolver.GetUniquePath(plannedDest);
+            SafeFileMover.Copy(source, dest);
+            entry.DestPath = dest;
+            entry.Status = HistoryEntryStatus.Done;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Skip(entry, CoreText.Get("Msg.AccessDenied"));
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+        {
+            entry.Status = HistoryEntryStatus.Failed;
+            entry.Message = CoreText.Format("Msg.Error", ex.Message);
+        }
+        return entry;
+    }
+
+    private HistoryEntry DoRecycle(string source, bool isDir, string? rule)
+    {
+        var entry = new HistoryEntry { Op = HistoryOp.Recycle, SourcePath = source, IsDirectory = isDir, RuleName = rule };
+        if (!PathConflictResolver.Exists(source)) return Skip(entry, CoreText.Get("Msg.NotFound"));
+        if (!isDir && _lockChecker.IsLocked(source)) return Skip(entry, CoreText.Get("Msg.Locked"));
+        if (_recycleBin.SendToRecycleBin(source, out var error))
+        {
+            entry.Status = HistoryEntryStatus.Done;
+        }
+        else
+        {
+            entry.Status = HistoryEntryStatus.Failed;
+            entry.Message = error ?? CoreText.Get("Msg.RecycleFailed");
+        }
+        return entry;
+    }
+
+    private HistoryEntry DoAddToBox(long boxId, string path, string? rule)
+    {
+        var entry = new HistoryEntry { Op = HistoryOp.AddToBox, SourcePath = path, BoxId = boxId, RuleName = rule };
+        if (_linker != null && _linker.AddReference(boxId, path)) entry.Status = HistoryEntryStatus.Done;
+        else Skip(entry, CoreText.Get("Msg.BoxLinkFailed"));
+        return entry;
+    }
+
+    private static HistoryEntry Skip(HistoryEntry entry, string message)
+    {
+        entry.Status = HistoryEntryStatus.Skipped;
+        entry.Message = message;
+        return entry;
+    }
+
+    // ------------------------------------------------------------------ undo
+
+    public UndoResult UndoBatch(long batchId)
+    {
+        var batch = _store.GetBatch(batchId);
+        if (batch == null) return new UndoResult(0, 0, Array.Empty<string>());
+        var restored = 0;
+        var failed = 0;
+        var messages = new List<string>();
+        foreach (var entry in batch.Entries.Where(e => e.Status == HistoryEntryStatus.Done).Reverse())
+        {
+            if (UndoEntryCore(entry, out var message)) restored++;
+            else
+            {
+                failed++;
+                if (message != null) messages.Add($"{Path.GetFileName(entry.SourcePath)}: {message}");
+            }
+        }
+        var remaining = batch.Entries.Count(e => e.Status == HistoryEntryStatus.Done);
+        _store.SetBatchUndone(batchId, remaining == 0);
+        return new UndoResult(restored, failed, messages);
+    }
+
+    public bool UndoEntry(long entryId, out string? message)
+    {
+        message = null;
+        var entry = _store.GetEntry(entryId);
+        if (entry == null || entry.Status != HistoryEntryStatus.Done) return false;
+        var ok = UndoEntryCore(entry, out message);
+        var batch = _store.GetBatch(entry.BatchId);
+        if (batch != null) _store.SetBatchUndone(batch.Id, batch.Entries.All(e => e.Status != HistoryEntryStatus.Done));
+        return ok;
+    }
+
+    private bool UndoEntryCore(HistoryEntry entry, out string? message)
+    {
+        message = null;
+        try
+        {
+            switch (entry.Op)
+            {
+                case HistoryOp.Move:
+                case HistoryOp.Rename:
+                {
+                    if (entry.DestPath == null || !PathConflictResolver.Exists(entry.DestPath))
+                    {
+                        message = CoreText.Get("Msg.DestMissing");
+                        return false;
+                    }
+                    var target = PathConflictResolver.GetRestorePath(entry.SourcePath);
+                    SafeFileMover.Move(entry.DestPath, target);
+                    _linker?.Relink(entry.DestPath, target);
+                    if (!DataPaths.PathEquals(target, entry.SourcePath)) entry.Message = target;
+                    break;
+                }
+                case HistoryOp.Copy:
+                {
+                    if (entry.DestPath != null && PathConflictResolver.Exists(entry.DestPath)
+                        && !_recycleBin.SendToRecycleBin(entry.DestPath, out var error))
+                    {
+                        message = error ?? CoreText.Get("Msg.RecycleFailed");
+                        return false;
+                    }
+                    break;
+                }
+                case HistoryOp.Recycle:
+                {
+                    if (!_recycleBin.TryRestore(entry.SourcePath))
+                    {
+                        message = CoreText.Get("Msg.RestoreFromBin");
+                        entry.Message = message;
+                        _store.UpdateEntry(entry);
+                        return false;
+                    }
+                    break;
+                }
+                case HistoryOp.AddToBox:
+                {
+                    if (entry.BoxId is { } boxId) _linker?.RemoveReference(boxId, entry.SourcePath);
+                    break;
+                }
+            }
+            entry.Status = HistoryEntryStatus.Undone;
+            _store.UpdateEntry(entry);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = CoreText.Get("Msg.AccessDenied");
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+        {
+            message = CoreText.Format("Msg.Error", ex.Message);
+            AppLogger.Warn("Undo failed: " + entry.SourcePath, ex);
+        }
+        return false;
+    }
+}
