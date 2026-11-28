@@ -22,4 +22,22 @@ public static class WindowTheme
             return false;
         }
     }
+
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2;
+
+    /// <summary>Rounded corners for a borderless window on Windows 11; Windows 10 ignores the attribute (square corners).</summary>
+    public static bool TryRoundCorners(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        var value = DWMWCP_ROUND;
+        try
+        {
+            return NativeMethods.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref value, sizeof(int)) == 0;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
 }

@@ -163,6 +163,25 @@ public static class DockStack
 {
     public const int MaxEntries = 24;
 
+    /// <summary>Arrow-key move in a grid of <paramref name="count"/> tiles with <paramref name="columns"/> columns (stays put at the edges).</summary>
+    public static int MoveInGrid(int current, int count, int columns, Layout.NavDirection direction)
+    {
+        if (count <= 0) return -1;
+        columns = Math.Max(1, columns);
+        if (current < 0 || current >= count) return 0;
+        var next = direction switch
+        {
+            Layout.NavDirection.Left => current - 1,
+            Layout.NavDirection.Right => current + 1,
+            Layout.NavDirection.Up => current - columns,
+            Layout.NavDirection.Down => current + columns,
+            Layout.NavDirection.Home => 0,
+            _ => count - 1,
+        };
+        if (direction == Layout.NavDirection.Down && next >= count && current / columns < (count - 1) / columns) next = count - 1;
+        return next < 0 || next >= count ? current : next;
+    }
+
     public static List<string> Newest(IEnumerable<(string Path, DateTime Modified)> entries, int max = MaxEntries) =>
         entries.OrderByDescending(e => e.Modified).ThenBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Take(max).Select(e => e.Path).ToList();
 

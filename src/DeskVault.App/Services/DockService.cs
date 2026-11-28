@@ -38,6 +38,7 @@ public sealed class DockService : IDisposable
 
     public DockService()
     {
+        Popups = new DockPopupController(this);
         _midnight.Tick += (_, _) =>
         {
             _window?.RefreshCalendar();
@@ -56,6 +57,12 @@ public sealed class DockService : IDisposable
     }
 
     public bool IsRunning => _window != null;
+
+    /// <summary>Window previews and stack pop-ups.</summary>
+    internal DockPopupController Popups { get; }
+
+    /// <summary>The user clicked or right-clicked an icon (open previews step aside).</summary>
+    public event EventHandler? Activity;
 
     /// <summary>Something else (preview, stack pop-up) keeps the dock out while it is open.</summary>
     public Func<bool>? ExtraEngagement { get; set; }
@@ -412,6 +419,7 @@ public sealed class DockService : IDisposable
 
     private void OnSlotInvoked(DockSlotData slot, MouseButton button)
     {
+        Activity?.Invoke(this, EventArgs.Empty);
         try
         {
             Invoke(slot, button);
@@ -507,6 +515,7 @@ public sealed class DockService : IDisposable
 
     private void OnContextMenu(DockSlotData? slot)
     {
+        Activity?.Invoke(this, EventArgs.Empty);
         var m = new MenuBuilder();
         if (slot != null) BuildMenu(m, slot);
         m.Item("S.Dock.Settings", "\uE713", () => DashboardLauncher.Show(DashboardPage.Dock));
@@ -667,6 +676,7 @@ public sealed class DockService : IDisposable
     public void Dispose()
     {
         Stop();
+        Popups.Dispose();
         if (!_started) return;
         var host = AppHost.Current;
         host.SettingsChanged -= OnSettingsChanged;

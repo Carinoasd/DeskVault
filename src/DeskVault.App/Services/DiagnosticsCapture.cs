@@ -92,7 +92,7 @@ public static class DiagnosticsCapture
             using (var ctx = dv.RenderOpen())
             {
                 // The dock is transparent around its capsule: shown over a wallpaper-like gradient instead of white.
-                Brush bg = w is Views.DockWindow ? DockBackdrop() : w.Background is SolidColorBrush { Color.A: > 0 } ? w.Background : Brushes.White;
+                Brush bg = w is Views.DockWindow or Views.DockStackPopup ? DockBackdrop() : w.Background is SolidColorBrush { Color.A: > 0 } ? w.Background : Brushes.White;
                 ctx.DrawRectangle(bg, null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                 ctx.DrawRectangle(new VisualBrush(w) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
                     null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));

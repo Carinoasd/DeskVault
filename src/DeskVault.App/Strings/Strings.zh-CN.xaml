@@ -712,4 +712,5 @@
     <sys:String x:Key="S.Dock.DateSettings">日期和时间设置</sys:String>
     <sys:String x:Key="S.Dock.NotPinnable">只能固定程序、快捷方式与文件夹</sys:String>
     <sys:String x:Key="S.Dock.Removed">已从 Dock 移除</sys:String>
+    <sys:String x:Key="S.Dock.StackEmpty">这里还没有任何项目</sys:String>
 </ResourceDictionary>

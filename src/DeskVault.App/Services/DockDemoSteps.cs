@@ -36,7 +36,7 @@ public static class DockDemoSteps
             {
                 new Win32.AppWindowInfo(new IntPtr(0x7001), "README.txt - Notepad", Path.Combine(sys, "notepad.exe"), far, null, false, 0),
                 new Win32.AppWindowInfo(new IntPtr(0x7002), "Plan.txt - Notepad", Path.Combine(sys, "notepad.exe"), far, null, false, 0),
-                new Win32.AppWindowInfo(new IntPtr(0x7003), "Calculator", Path.Combine(sys, "calc.exe"), far, null, false, 0),
+                new Win32.AppWindowInfo(new IntPtr(0x7003), "Calculator", Path.Combine(sys, "calc.exe"), far, null, true, 0),
                 new Win32.AppWindowInfo(new IntPtr(0x7004), "Task Manager", Path.Combine(sys, "taskmgr.exe"), far, null, false, 0),
             };
             host.Settings.DockEnabled = true;
@@ -44,6 +44,45 @@ public static class DockDemoSteps
             host.SaveSettings();
         }));
         DiagnosticsCapture.Steps.Add(("dock_wave", () => AppHost.Current.Dock?.Window?.DemoHover(5)));
+        DiagnosticsCapture.Steps.Add(("dock_stack", () =>
+        {
+            var downloads = DataPaths.Downloads;
+            Directory.CreateDirectory(downloads);
+            var names = new[] { "報價單_2026Q4.pdf", "setup-tool-v3.2.zip", "screenshot-0412.png", "notes.txt", "firmware.bin", "會議紀錄.docx", "backup.7z", "logo.svg" };
+            var t = DateTime.Now;
+            foreach (var (name, i) in names.Select((n, i) => (n, i)))
+            {
+                var p = Path.Combine(downloads, name);
+                if (!File.Exists(p)) File.WriteAllText(p, "sample");
+                File.SetLastWriteTime(p, t.AddMinutes(-i * 7));
+            }
+            var stack = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Kind == DockItemKind.FolderStack && DataPaths.PathEquals(i.Path, downloads));
+            if (stack != null) AppHost.Current.Dock?.Popups.DemoOpen("stack:" + stack.Id, preview: false);
+        }));
+        DiagnosticsCapture.Steps.Add(("dock_preview", () =>
+        {
+            var notepad = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Path.EndsWith("notepad.exe", StringComparison.OrdinalIgnoreCase));
+            if (notepad != null) AppHost.Current.Dock?.Popups.DemoOpen("pin:" + notepad.Id, preview: true);
+        }));
+        // A real DWM thumbnail: one of DeskVault's own shelf boxes as the source, registered into the non-layered preview.
+        DiagnosticsCapture.Steps.Add(("dock_dwmcheck", () =>
+        {
+            var box = AppHost.Current.Shelves?.Windows.Select(w => w.Window).FirstOrDefault();
+            if (box == null) return;
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(box).Handle;
+            var real = new Win32.AppWindowInfo(hwnd, "DeskVault shelf", AppHost.ExecutablePath, new PixelRect(0, 0, 400, 300), null, false, Environment.ProcessId);
+            var previous = DockService.DemoWindows;
+            DockService.DemoWindows = () => new[] { real };
+            AppHost.Current.Dock?.Refresh();
+            var slot = AppHost.Current.Dock?.Window?.Slots.FirstOrDefault(s => s.Entry?.Windows.Any(w => w.Handle == hwnd) == true);
+            if (slot != null) AppHost.Current.Dock!.Popups.DemoOpen(slot.Key, preview: true);
+            AppLogger.Info($"dwmcheck: registered {AppHost.Current.Dock?.Popups.ThumbnailCount ?? 0}, live {Win32.DwmThumbnail.LiveCount}");
+            AppHost.Current.Dock?.Popups.DismissPreview();
+            AppLogger.Info($"dwmcheck: after dismiss live {Win32.DwmThumbnail.LiveCount}");
+            DockService.DemoWindows = previous;
+            AppHost.Current.Dock?.Refresh();
+        }));
+        DiagnosticsCapture.Steps.Add(("dock_preview_close", () => AppHost.Current.Dock?.Popups.DismissPreview()));
         DiagnosticsCapture.Steps.Add(("dock_deepdark", () =>
         {
             var s = AppHost.Current.Settings;

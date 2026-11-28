@@ -624,3 +624,19 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 ### 新增測試（`DockAppAuditTests`，4 項）
 
 Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都 ≥ 4.5:1；預覽視窗配色必須不透明；穿透點擊與 135 DIP 頭頂空間；動畫只在移動時訂閱、逐幀程式碼不得 `new`／LINQ／Win32 查詢、整個 Dock 不得使用陰影或模糊特效；啟動、免打擾、退出與沙盒截圖保護的接線。
+
+## Phase 4：DWM 即時視窗預覽（`DockPreviewWindow`）＋ 資料夾堆疊彈窗（`DockStackPopup`）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **612 / 612 通過**；沙盒截圖確認堆疊彈窗與預覽窗框架；沙盒實測 DWM 縮圖（以 DeskVault 自己的收納盒視窗為來源）成功註冊進非分層預覽窗，收起後 `DwmThumbnail.LiveCount` 立即歸零（日誌：`dwmcheck: registered 1, live 1` → `after dismiss live 0`）。
+
+### 新增檔案
+
+- `Views/DockPreviewWindow.cs`：**非分層視窗**（`AllowsTransparency="False"`、`WindowStyle="None"`、`WindowChrome` 的 `GlassFrameThickness="0"`），不透明深／淺實底＋細邊框，Windows 11 由 DWM 圓角（`DWMWA_WINDOW_CORNER_PREFERENCE`，Windows 10 自動忽略為直角）。同程式每個視窗一張卡片（標題、右上角 `×`、DWM 活體縮圖，等比例置中）；卡片寬度依螢幕寬度自動縮小；最小化的視窗沒有活體內容，改顯示程式圖示。點卡片還原並聚焦該視窗後收起；`×` 以 `WM_CLOSE` 請該視窗自行關閉並移除卡片。底部 Dock 顯示在圖示正上方，左／右 Dock 顯示在旁邊，皆夾在工作區內。換程式、收起、關閉、退出時全部 `DwmUnregisterThumbnail`（另有 `ExitResources` 保底）。
+- `Views/DockStackPopup.cs`：在堆疊圖示正上方以 160 ms 緩動升起的高不透明度圓角卡片（沿用 `Popup.*` 調色盤），4 欄格狀列出資料夾最新 24 個非隱藏項目（收納盒分頁堆疊則列出該分頁的項目）；點擊開啟、`Space` 呼叫既有 `QuickPreviewWindow`、方向鍵／`Enter`／`Esc`、右上角一鍵開資料夾；失去焦點即收起（快速預覽開著時除外）；空資料夾顯示提示。
+- `Services/DockPopups.cs`（`DockPopupController`）：懸停執行中程式 260 ms 彈出預覽；預覽已開時移到另一個執行中程式立即切換；指標離開 Dock 與預覽 350 ms 後收起並釋放全部縮圖；點擊或右鍵 Dock 圖示時預覽讓開；預覽或堆疊開著時 Dock 不會自動隱藏（`ExtraEngagement`）；Dock 關閉時一併關閉。
+- `Win32/WindowTheme.TryRoundCorners`；`Core/Dock/DockStack.MoveInGrid`（堆疊格狀方向鍵）。
+- 沙盒走查新增 `dock_stack`、`dock_preview`、`dock_preview_close`、`dock_dwmcheck`；三語新增 `S.Dock.StackEmpty`。
+
+### 新增測試（`DockPopupTests`，4 項）
+
+預覽窗必須非分層（不得 `AllowsTransparency = true`、不得動畫 `Opacity`）、只有預覽窗會註冊 DWM 縮圖；縮圖在收起、關閉、切換、移除卡片時都釋放，260／350 ms 延遲、Dock 關閉時全部關閉；堆疊前 24 項、`Space` 快速預覽；格狀方向鍵（含最後一列較短）。

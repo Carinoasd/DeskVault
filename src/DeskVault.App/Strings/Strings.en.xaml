@@ -712,4 +712,5 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Dock.DateSettings">Date and time settings</sys:String>
     <sys:String x:Key="S.Dock.NotPinnable">Only programs, shortcuts and folders can be pinned</sys:String>
     <sys:String x:Key="S.Dock.Removed">Removed from the dock</sys:String>
+    <sys:String x:Key="S.Dock.StackEmpty">Nothing here yet</sys:String>
 </ResourceDictionary>

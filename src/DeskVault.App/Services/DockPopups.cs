@@ -1,0 +1,153 @@
+using System.Windows;
+using System.Windows.Threading;
+using DeskVault.App.Views;
+
+namespace DeskVault.App.Services;
+
+/// <summary>
+/// The dock's pop-ups: live window previews after the pointer rests 260 ms on a running program (switching straight
+/// to another program while open), closed 350 ms after the pointer has left both the dock and the preview, with every
+/// DWM thumbnail released at once; and the folder stacks a click opens. While either is open the dock stays out.
+/// </summary>
+public sealed class DockPopupController : IDisposable
+{
+    public static readonly TimeSpan OpenDelay = TimeSpan.FromMilliseconds(260);
+    public static readonly TimeSpan CloseDelay = TimeSpan.FromMilliseconds(350);
+
+    private readonly DockService _dock;
+    private readonly DispatcherTimer _open = new() { Interval = OpenDelay };
+    private readonly DispatcherTimer _close = new() { Interval = CloseDelay };
+    private DockPreviewWindow? _preview;
+    private DockStackPopup? _stack;
+    private DockSlotData? _pending;
+    private Rect _pendingRect;
+    private string? _hoverKey;
+    private bool _pointerInPreview;
+
+    public DockPopupController(DockService dock)
+    {
+        _dock = dock;
+        _open.Tick += (_, _) =>
+        {
+            _open.Stop();
+            if (_pending != null && _pending.Key == _hoverKey) ShowPreview(_pending, _pendingRect);
+        };
+        _close.Tick += (_, _) =>
+        {
+            _close.Stop();
+            if (_pointerInPreview || (_preview?.SlotKey != null && _preview.SlotKey == _hoverKey)) return;
+            DismissPreview();
+        };
+        dock.SlotHovered += OnSlotHovered;
+        dock.Activity += (_, _) => DismissPreview();
+        dock.Stopped += (_, _) => CloseAll();
+        dock.OpenStack = ShowStack;
+        dock.ExtraEngagement = () => _preview?.IsVisible == true || _stack?.IsOpen == true;
+    }
+
+    public bool IsPreviewOpen => _preview?.IsVisible == true;
+
+    /// <summary>Thumbnails registered by the preview (sandbox leak check).</summary>
+    public int ThumbnailCount => _preview?.ThumbnailCount ?? 0;
+
+    private void OnSlotHovered(DockSlotData? slot, Rect rect)
+    {
+        _hoverKey = slot?.Key;
+        if (slot?.Kind == DockSlotKind.App && slot.IsRunning)
+        {
+            _close.Stop();
+            if (_preview?.IsVisible == true)
+            {
+                if (_preview.SlotKey != slot.Key) ShowPreview(slot, rect);
+                return;
+            }
+            _pending = slot;
+            _pendingRect = rect;
+            _open.Stop();
+            _open.Start();
+            return;
+        }
+        _open.Stop();
+        _pending = null;
+        if (_preview?.IsVisible == true) Restart(_close);
+    }
+
+    private static void Restart(DispatcherTimer timer)
+    {
+        timer.Stop();
+        timer.Start();
+    }
+
+    private void ShowPreview(DockSlotData slot, Rect rect)
+    {
+        if (_dock.Window?.Monitor is not { } monitor || _stack?.IsOpen == true) return;
+        if (_preview == null)
+        {
+            _preview = new DockPreviewWindow();
+            _preview.PointerInsideChanged += inside =>
+            {
+                _pointerInPreview = inside;
+                if (inside) _close.Stop();
+                else Restart(_close);
+            };
+            _preview.WindowActivated += (_, _) => DismissPreview();
+        }
+        _preview.ShowFor(slot, rect, monitor, AppHost.Current.Settings.DockEdge);
+    }
+
+    public void DismissPreview()
+    {
+        _open.Stop();
+        _close.Stop();
+        _pending = null;
+        _pointerInPreview = false;
+        if (_preview?.IsVisible != true) return;
+        _preview.Dismiss();
+        _dock.EvaluateVisibility();
+    }
+
+    private void ShowStack(DockSlotData slot, Rect rect)
+    {
+        if (_dock.Window?.Monitor is not { } monitor) return;
+        DismissPreview();
+        if (_stack?.IsOpen == true && _stack.SlotKey == slot.Key)
+        {
+            _stack.Dismiss();
+            return;
+        }
+        if (_stack == null)
+        {
+            _stack = new DockStackPopup();
+            _stack.Dismissed += (_, _) => _dock.EvaluateVisibility();
+        }
+        _stack.ShowFor(slot, rect, monitor, AppHost.Current.Settings.DockEdge);
+    }
+
+    /// <summary>Sandbox walkthrough: opens the stack or the preview of the icon with <paramref name="key"/>.</summary>
+    internal void DemoOpen(string key, bool preview)
+    {
+        if (_dock.Window is not { } w || w.Slots.FirstOrDefault(s => s.Key == key) is not { } slot) return;
+        var rect = w.ScreenRectOf(slot);
+        _hoverKey = key;
+        if (preview)
+        {
+            _stack?.Dismiss();
+            ShowPreview(slot, rect);
+        }
+        else ShowStack(slot, rect);
+    }
+
+    /// <summary>Closes both pop-ups and releases every thumbnail (dock turned off, DeskVault exiting).</summary>
+    public void CloseAll()
+    {
+        _open.Stop();
+        _close.Stop();
+        _preview?.ReleaseThumbnails();
+        _preview?.Close();
+        _preview = null;
+        _stack?.Close();
+        _stack = null;
+    }
+
+    public void Dispose() => CloseAll();
+}
