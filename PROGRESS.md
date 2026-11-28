@@ -107,3 +107,16 @@
   6. **操作歷史與復原**：依批次展開明細、整批／單檔 Undo、定位檔案、清除歷史
   7. **設定與備份**：淺色／深色／跟隨系統主題卡、盒體質感卡、介面語言（繁中／簡中／English 即時切換）、歸檔根目錄、開機自啟、退出恢復原生圖示、全域快捷鍵（按鍵錄製＋衝突偵測）、白名單與釘選豁免管理、設定匯出／匯入、關於與資料／日誌資料夾
 - `Views/DryRunPreviewDialog`（逐筆 `[✓] 檔名 | 原路徑 → 目標路徑 | 命中規則`，確認後才動檔，完成通知附一鍵撤銷與查看歷史）、`Views/RuleEditorDialog` + `ViewModels/RuleEditorViewModel`（AND／OR 條件積木、動作、冷卻期、Stop Processing、範圍資料夾、白名單覆寫、正則驗證）
+
+---
+
+## Phase 6：背景守護、拼音極速搜尋、系統托盤與自訂浮動通知 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **151 / 151 通過**（`UnifiedSearchService` 三來源搜尋／去重／Frecency、`Debouncer` 與 `FileWatcherService` 防抖、三模式協調器；稽核新增搜尋來源字串）。沙盒煙霧測試截圖確認：輸入 `wx` 命中「微信」；半自動建議模式在背景掃描後彈出「桌面累積了 3 個閒置檔案…〔預覽整理〕〔今天暫停〕」通知。
+
+### 新增檔案
+
+- `Services/BackgroundTidyService.cs`：`FileSystemWatcher`（只監看頂層、Debounce 2 秒）＋ `CooldownScheduler`（預設每 10 分鐘，可調）＋ 啟動 30 秒後首次掃描；建議模式只在出現新的閒置檔時提示並可直接開 Dry Run；全自動模式靜默歸檔後彈出附〔一鍵撤銷〕〔查看歷史〕的通知；暫停與手動模式不動作；設定變更即時重新監看。
+- `Services/SearchService.cs`、`ViewModels/QuickSearchViewModel.cs`、`Views/QuickSearchWindow.xaml(.cs)`：`Alt+Q` 於游標所在螢幕上方彈出；120ms 防抖；同時搜尋收納盒工具（含別名）、桌面檔案、SQLite 歷史中已歸檔且仍存在的檔案；拼音首字母＋全拼＋子字串＋模糊比對＋Frecency 排序；`Enter` 開啟、`Shift+Enter` 管理員、`Ctrl+Enter` 定位、`Ctrl+C` 複製路徑、`Tab` 內聯動作列（←/→ 選擇）、`Esc` 關閉、失焦自動隱藏。
+- `Services/TrayService.cs`：`Shell_NotifyIcon` 托盤（Explorer 重啟自動補回），左鍵開主控台，右鍵 Fluent 選單：開啟主控台、極速搜尋、暫存架、立即預覽大掃除、顯示／隱藏全部盒子與便箋、切換原生桌面圖示、暫停自動歸檔（1 小時／今天／恢復）、退出（安全恢復原生圖示）。
+- `FloatingToastWindow`（Phase 2 起已使用）：不搶焦點、右下角滑入、5 秒自動淡出、滑鼠移入暫停倒數、可內嵌動作按鈕；用於〔預覽整理〕〔查看〕〔一鍵撤銷〕與開機到期提醒。

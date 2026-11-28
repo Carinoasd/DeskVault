@@ -81,6 +81,7 @@ public class SourceAuditTests
         expected.AddRange(Enum.GetNames<Models.HistoryEntryStatus>().Select(n => "S.Hist.Status." + n));
         expected.AddRange(Enum.GetNames<Models.HistorySource>().Select(n => "S.Hist.Source." + n));
         expected.AddRange(new[] { "size", "partial", "full", "scan" }.Select(s => "S.Clean.Stage." + s));
+        expected.AddRange(Enum.GetNames<Search.SearchSourceKind>().Select(n => "S.Search.Source." + n));
         foreach (var lang in Languages)
         {
             var dict = LoadDictionary(lang);

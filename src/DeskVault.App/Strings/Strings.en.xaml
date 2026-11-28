@@ -421,4 +421,32 @@
     <sys:String x:Key="S.Set.About">About</sys:String>
     <sys:String x:Key="S.Set.OpenData">Data folder</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">Logs folder</sys:String>
+
+    <!-- Background archive -->
+    <sys:String x:Key="S.Tidy.SuggestTitle">Time to tidy the desktop</sys:String>
+    <sys:String x:Key="S.Tidy.SuggestMessage">{0} idle files have piled up on the desktop. Preview and tidy them in one click?</sys:String>
+    <sys:String x:Key="S.Tidy.SuggestPreview">Preview</sys:String>
+    <sys:String x:Key="S.Tidy.AutoDone">Archived automatically</sys:String>
+
+    <!-- Quick search -->
+    <sys:String x:Key="S.Search.Title">Quick search</sys:String>
+    <sys:String x:Key="S.Search.Placeholder">Search tools, desktop and archived files (pinyin initials work)</sys:String>
+    <sys:String x:Key="S.Search.Keys">Enter open · Shift+Enter admin · Ctrl+Enter locate · Ctrl+C copy path · Tab actions · Esc close</sys:String>
+    <sys:String x:Key="S.Search.ActOpen">Open</sys:String>
+    <sys:String x:Key="S.Search.ActAdmin">Open as administrator</sys:String>
+    <sys:String x:Key="S.Search.ActReveal">Show in File Explorer</sys:String>
+    <sys:String x:Key="S.Search.ActCopy">Copy path</sys:String>
+    <sys:String x:Key="S.Search.Copied">Path copied</sys:String>
+    <sys:String x:Key="S.Search.Source.Shelf">Shelf</sys:String>
+    <sys:String x:Key="S.Search.Source.Desktop">Desktop</sys:String>
+    <sys:String x:Key="S.Search.Source.Archive">Archived</sys:String>
+
+    <!-- Tray -->
+    <sys:String x:Key="S.Tray.Tooltip">DeskVault desktop organizer</sys:String>
+    <sys:String x:Key="S.Tray.Search">Quick search</sys:String>
+    <sys:String x:Key="S.Tray.DropShelf">Drop shelf</sys:String>
+    <sys:String x:Key="S.Tray.HideDesktop">Hide all shelves and notes</sys:String>
+    <sys:String x:Key="S.Tray.ShowDesktop">Show all shelves and notes</sys:String>
+    <sys:String x:Key="S.Tray.ToggleNativeIcons">Toggle native desktop icons</sys:String>
+    <sys:String x:Key="S.Tray.Exit">Exit</sys:String>
 </ResourceDictionary>

@@ -50,6 +50,9 @@ public sealed class AppHost : IDisposable
     public ShelfWindowManager? Shelves { get; private set; }
     public NoteWindowManager? Notes { get; private set; }
     public DropShelfService? DropShelf { get; private set; }
+    public SearchService? Search { get; private set; }
+    public BackgroundTidyService? BackgroundTidy { get; private set; }
+    public TrayService? Tray { get; private set; }
     public LayoutService? Layout { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
@@ -102,6 +105,9 @@ public sealed class AppHost : IDisposable
         Shelves = new ShelfWindowManager();
         Notes = new NoteWindowManager();
         DropShelf = new DropShelfService();
+        Search = new SearchService();
+        BackgroundTidy = new BackgroundTidyService();
+        Tray = new TrayService(Messages);
         Hotkeys = new HotkeyService(Messages);
 
         NativeIcons.RecoverAfterCrash();
@@ -109,8 +115,11 @@ public sealed class AppHost : IDisposable
         Notes.LoadAll();
         Layout.Start();
         DropShelf.Start();
+        Tray.Show();
+        BackgroundTidy.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
+        Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
         Hotkeys.RegisterFromSettings();
     }
 
@@ -131,6 +140,8 @@ public sealed class AppHost : IDisposable
     public void Dispose()
     {
         Hotkeys?.Dispose();
+        BackgroundTidy?.Dispose();
+        Tray?.Dispose();
         DropShelf?.Dispose();
         Layout?.Dispose();
         Shelves?.Dispose();

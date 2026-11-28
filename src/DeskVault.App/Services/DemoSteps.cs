@@ -47,6 +47,7 @@ public static class DemoSteps
         }
         DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
         DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
+        DiagnosticsCapture.Steps.Add(("search", () => AppHost.Current.Search?.ShowWithQuery("wx")));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
     }
 

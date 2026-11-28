@@ -29,7 +29,8 @@ public sealed class MenuBuilder
         HorizontalAlignment = HorizontalAlignment.Center,
     };
 
-    public MenuBuilder Item(string key, string? glyph, Action action, bool enabled = true, bool isChecked = false, string? headerOverride = null)
+    public MenuBuilder Item(string key, string? glyph, Action action, bool enabled = true, bool isChecked = false, string? headerOverride = null,
+        string? gesture = null)
     {
         var mi = new MenuItem
         {
@@ -37,6 +38,7 @@ public sealed class MenuBuilder
             IsEnabled = enabled,
             IsCheckable = false,
             IsChecked = isChecked,
+            InputGestureText = gesture ?? "",
         };
         if (glyph != null && !isChecked) mi.Icon = Glyph(glyph);
         mi.Click += (_, _) => action();
@@ -69,8 +71,15 @@ public sealed class MenuBuilder
     public void Open(UIElement? placementTarget = null, Action? closed = null)
     {
         if (_menu.Items.Count > 0 && _menu.Items[^1] is System.Windows.Controls.Separator) _menu.Items.RemoveAt(_menu.Items.Count - 1);
-        _menu.PlacementTarget = placementTarget;
-        _menu.Placement = placementTarget == null ? PlacementMode.MousePoint : PlacementMode.Bottom;
+        if (placementTarget != null)
+        {
+            _menu.PlacementTarget = placementTarget;
+            _menu.Placement = PlacementMode.Bottom;
+        }
+        else
+        {
+            _menu.Placement = PlacementMode.MousePoint;
+        }
         if (closed != null) _menu.Closed += (_, _) => closed();
         _menu.IsOpen = true;
     }

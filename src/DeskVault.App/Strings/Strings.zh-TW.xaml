@@ -421,4 +421,32 @@
     <sys:String x:Key="S.Set.About">關於</sys:String>
     <sys:String x:Key="S.Set.OpenData">資料資料夾</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">日誌資料夾</sys:String>
+
+    <!-- 背景歸檔 -->
+    <sys:String x:Key="S.Tidy.SuggestTitle">桌面該整理了</sys:String>
+    <sys:String x:Key="S.Tidy.SuggestMessage">桌面累積了 {0} 個閒置檔案，要檢視預覽並一鍵整理嗎？</sys:String>
+    <sys:String x:Key="S.Tidy.SuggestPreview">預覽整理</sys:String>
+    <sys:String x:Key="S.Tidy.AutoDone">已自動歸檔</sys:String>
+
+    <!-- 極速搜尋 -->
+    <sys:String x:Key="S.Search.Title">極速搜尋</sys:String>
+    <sys:String x:Key="S.Search.Placeholder">搜尋工具、桌面檔案與已歸檔檔案（支援拼音首字母）</sys:String>
+    <sys:String x:Key="S.Search.Keys">Enter 開啟 · Shift+Enter 管理員 · Ctrl+Enter 定位 · Ctrl+C 複製路徑 · Tab 動作 · Esc 關閉</sys:String>
+    <sys:String x:Key="S.Search.ActOpen">開啟</sys:String>
+    <sys:String x:Key="S.Search.ActAdmin">以管理員身分開啟</sys:String>
+    <sys:String x:Key="S.Search.ActReveal">在檔案總管中定位</sys:String>
+    <sys:String x:Key="S.Search.ActCopy">複製路徑</sys:String>
+    <sys:String x:Key="S.Search.Copied">已複製路徑</sys:String>
+    <sys:String x:Key="S.Search.Source.Shelf">收納盒</sys:String>
+    <sys:String x:Key="S.Search.Source.Desktop">桌面</sys:String>
+    <sys:String x:Key="S.Search.Source.Archive">已歸檔</sys:String>
+
+    <!-- 系統列 -->
+    <sys:String x:Key="S.Tray.Tooltip">DeskVault 桌面收納管家</sys:String>
+    <sys:String x:Key="S.Tray.Search">召喚極速搜尋</sys:String>
+    <sys:String x:Key="S.Tray.DropShelf">召喚檔案暫存架</sys:String>
+    <sys:String x:Key="S.Tray.HideDesktop">隱藏全部盒子與便箋</sys:String>
+    <sys:String x:Key="S.Tray.ShowDesktop">顯示全部盒子與便箋</sys:String>
+    <sys:String x:Key="S.Tray.ToggleNativeIcons">切換原生桌面圖示</sys:String>
+    <sys:String x:Key="S.Tray.Exit">退出</sys:String>
 </ResourceDictionary>
