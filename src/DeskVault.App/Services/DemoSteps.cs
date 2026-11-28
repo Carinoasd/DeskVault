@@ -33,6 +33,13 @@ public static class DemoSteps
             repo.UpdateNote(note);
             AppHost.Current.Notes?.Sync();
         }));
+        DiagnosticsCapture.Steps.Add(("dropshelf", () =>
+        {
+            var shelf = AppHost.Current.DropShelf;
+            if (shelf == null) return;
+            shelf.ViewModel.Add(System.IO.Directory.EnumerateFileSystemEntries(DataPaths.UserDesktop).Take(5));
+            shelf.ShowPinned();
+        }));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
     }
 

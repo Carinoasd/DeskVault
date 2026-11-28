@@ -79,7 +79,6 @@ public partial class App
         var host = AppHost.Current;
         if (host.Repository.GetBoxes().Count == 0) ShelfCommands.CreateBox(CoreText.Get("Box.Default"));
         host.StartServices();
-        host.Hotkeys!.SetHandler(HotkeyKind.ToggleDesktop, host.ToggleDesktopWindows);
         host.Notes!.ShowStartupReminder(null);
     }
 

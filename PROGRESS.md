@@ -73,3 +73,15 @@
 ### 安全修正（自動安全審查回報）
 
 - `ProcessLauncher` 把檔案路徑當參數傳給 `.bat/.cmd/.lnk` 時可能被 cmd.exe 解讀特殊字元。已改由 `Core/Infrastructure/CommandLine.cs` 產生參數：批次檔類目標一律加雙引號，並拒絕含 `% ! ^ "` 的路徑；一般 `.exe` 採 `CommandLineToArgvW` 規則引號。新增 `CommandLineTests` 驗證。
+
+---
+
+## Phase 4：螢幕邊緣檔案暫存架 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **150 / 150 通過**（含 `DropShelfQueue` 參照佇列去重／移除／清理、`ZipPackager` 同名編號與資料夾打包）。沙盒煙霧測試截圖確認暫存架顯示縮圖、總數、總大小。
+
+### 新增檔案
+
+- `Views/EdgeTriggerWindow.cs`：最外側左／右螢幕邊緣 2px 透明 `Topmost` 感應條（`AllowDrop`），系統拖放停留 250ms 才滑出暫存架，完全不使用全域滑鼠 Hook；一般滑鼠移入會暫時讓開，避免擋住最大化視窗的捲軸。
+- `Views/DropShelfWindow.xaml(.cs)`：多批檔案累積（僅存參照）、縮圖／檔名／大小、單檔拖出、「按住拖出全部檔案」、一鍵複製到剪貼簿（`FileDropList`）、一鍵打包 ZIP 後拖出、釘選不自動隱藏、移出單項、清空。拖出只允許複製／連結，絕不搬動原檔。
+- `ViewModels/DropShelfViewModel.cs`、`Services/DropShelfService.cs`（`Alt+W` 在游標附近彈出／隱藏、暫存佇列寫入 SQLite、螢幕變更自動重建感應條、清理一天前的暫存 ZIP）。

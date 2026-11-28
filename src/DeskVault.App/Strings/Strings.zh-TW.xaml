@@ -139,4 +139,18 @@
     <sys:String x:Key="S.Count.DeleteConfirm">刪除提醒「{0}」？</sys:String>
     <sys:String x:Key="S.Count.ReminderTitle">{0} 個到期提醒</sys:String>
     <sys:String x:Key="S.Count.AndMore">…另有 {0} 項</sys:String>
+
+    <!-- 暫存架 -->
+    <sys:String x:Key="S.Drop.Title">檔案暫存架</sys:String>
+    <sys:String x:Key="S.Drop.Items">個項目</sys:String>
+    <sys:String x:Key="S.Drop.Pin">釘選（不自動隱藏）</sys:String>
+    <sys:String x:Key="S.Drop.DragAll">按住拖出全部檔案</sys:String>
+    <sys:String x:Key="S.Drop.DragZip">拖出 ZIP</sys:String>
+    <sys:String x:Key="S.Drop.Copy">複製</sys:String>
+    <sys:String x:Key="S.Drop.CopyTip">複製全部檔案到剪貼簿，到聊天視窗按 Ctrl+V 即可傳送</sys:String>
+    <sys:String x:Key="S.Drop.Zip">打包 ZIP</sys:String>
+    <sys:String x:Key="S.Drop.Clear">清空</sys:String>
+    <sys:String x:Key="S.Drop.Remove">移出暫存架</sys:String>
+    <sys:String x:Key="S.Drop.Copied">已複製檔案到剪貼簿</sys:String>
+    <sys:String x:Key="S.Drop.ZipFailed">打包失敗</sys:String>
 </ResourceDictionary>

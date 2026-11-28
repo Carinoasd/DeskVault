@@ -139,4 +139,18 @@
     <sys:String x:Key="S.Count.DeleteConfirm">Delete reminder "{0}"?</sys:String>
     <sys:String x:Key="S.Count.ReminderTitle">{0} due-date reminders</sys:String>
     <sys:String x:Key="S.Count.AndMore">…and {0} more</sys:String>
+
+    <!-- Drop shelf -->
+    <sys:String x:Key="S.Drop.Title">Drop Shelf</sys:String>
+    <sys:String x:Key="S.Drop.Items">items</sys:String>
+    <sys:String x:Key="S.Drop.Pin">Pin (don't auto-hide)</sys:String>
+    <sys:String x:Key="S.Drop.DragAll">Hold and drag out all files</sys:String>
+    <sys:String x:Key="S.Drop.DragZip">Drag ZIP out</sys:String>
+    <sys:String x:Key="S.Drop.Copy">Copy</sys:String>
+    <sys:String x:Key="S.Drop.CopyTip">Copy every file to the clipboard, then press Ctrl+V in a chat window</sys:String>
+    <sys:String x:Key="S.Drop.Zip">Zip</sys:String>
+    <sys:String x:Key="S.Drop.Clear">Clear</sys:String>
+    <sys:String x:Key="S.Drop.Remove">Remove from shelf</sys:String>
+    <sys:String x:Key="S.Drop.Copied">Files copied to the clipboard</sys:String>
+    <sys:String x:Key="S.Drop.ZipFailed">Packing failed</sys:String>
 </ResourceDictionary>

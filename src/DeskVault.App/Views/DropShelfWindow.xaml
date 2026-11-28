@@ -1,0 +1,135 @@
+<Window x:Class="DeskVault.App.Views.DropShelfWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:DeskVault.App.ViewModels"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
+        ShowActivated="False" Topmost="True" ResizeMode="NoResize" AllowDrop="True"
+        Width="300" Height="460" FontFamily="{DynamicResource DV.FontFamily}"
+        Title="{DynamicResource S.Drop.Title}"
+        DragEnter="OnDragOverWindow" DragOver="OnDragOverWindow" Drop="OnDropWindow">
+    <Border x:Name="Frame" Margin="6" CornerRadius="10" BorderThickness="1"
+            Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="Slide" />
+        </Border.RenderTransform>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.22" />
+        </Border.Effect>
+        <DockPanel>
+            <!-- Header -->
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Glass.Title}" CornerRadius="9,9,0,0" Padding="12,8,6,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ToggleButton x:Name="PinButton" Width="26" Height="24" Focusable="False" Cursor="Hand"
+                                      IsChecked="{Binding IsPinned}" ToolTip="{DynamicResource S.Drop.Pin}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Bd" CornerRadius="4" Background="Transparent">
+                                        <TextBlock x:Name="G" Text="&#xE718;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                                   Foreground="{DynamicResource Glass.SubText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Glass.Hover}" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="G" Property="Text" Value="&#xE840;" />
+                                            <Setter TargetName="G" Property="Foreground" Value="{DynamicResource Glass.Accent}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <Button Style="{StaticResource GlassIconButton}" Content="&#xE711;" Click="OnCloseClick" ToolTip="{DynamicResource S.Common.Close}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource S.Drop.Title}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource Glass.Text}" />
+                        <TextBlock Style="{StaticResource GlassSubText}" Margin="0,2,0,0">
+                            <Run Text="{Binding Count, Mode=OneWay}" /><Run Text=" " /><Run Text="{DynamicResource S.Drop.Items}" /><Run Text="  ·  " /><Run Text="{Binding TotalSizeText, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Footer actions -->
+            <StackPanel DockPanel.Dock="Bottom" Margin="10,6,10,10">
+                <!-- Packed zip ready to drag -->
+                <Border x:Name="ZipRow" CornerRadius="6" Padding="8,6" Margin="0,0,0,8" Background="{DynamicResource Glass.Selected}" Cursor="SizeAll"
+                        Visibility="{Binding ZipPath, Converter={StaticResource NullToVis}}"
+                        PreviewMouseLeftButtonDown="OnZipMouseDown" MouseMove="OnZipMouseMove" ToolTip="{DynamicResource S.Drop.DragZip}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE7B8;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Glass.Accent}" Margin="0,0,8,0" />
+                        <TextBlock DockPanel.Dock="Right" Text="{DynamicResource S.Drop.DragZip}" Style="{StaticResource GlassSubText}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ZipName}" Style="{StaticResource GlassText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border x:Name="DragAllHandle" CornerRadius="6" Padding="8,7" Margin="0,0,0,8" Background="{DynamicResource Glass.Accent}" Cursor="SizeAll"
+                        PreviewMouseLeftButtonDown="OnDragAllMouseDown" MouseMove="OnDragAllMouseMove"
+                        Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="&#xE7C2;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="White" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{DynamicResource S.Drop.DragAll}" Foreground="White" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Border>
+                <UniformGrid Columns="3" IsEnabled="{Binding HasItems}">
+                    <Button Style="{StaticResource GlassTextButton}" Margin="0,0,4,0" Click="OnCopyClick" ToolTip="{DynamicResource S.Drop.CopyTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource S.Drop.Copy}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource GlassTextButton}" Margin="2,0" Click="OnZipClick" IsEnabled="{Binding IsPacking, Converter={StaticResource InvBool}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="ZipLabel" Text="{DynamicResource S.Drop.Zip}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource GlassTextButton}" Margin="4,0,0,0" Click="OnClearClick">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE894;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource S.Drop.Clear}" />
+                        </StackPanel>
+                    </Button>
+                </UniformGrid>
+            </StackPanel>
+
+            <!-- Items -->
+            <Grid>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"
+                            Visibility="{Binding HasItems, Converter={StaticResource InvBoolToVis}}">
+                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="34" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource Glass.SubText}" Opacity="0.6" />
+                </StackPanel>
+                <ScrollViewer Style="{StaticResource GlassScrollViewer}" Margin="6,6,6,0">
+                    <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:DropShelfEntryViewModel}">
+                                <Border x:Name="Row" CornerRadius="6" Padding="6,5" Background="Transparent" Cursor="Hand" ToolTip="{Binding Path}"
+                                        PreviewMouseLeftButtonDown="OnRowMouseDown" MouseMove="OnRowMouseMove" MouseLeftButtonUp="OnRowMouseUp">
+                                    <DockPanel>
+                                        <Button x:Name="RemoveButton" DockPanel.Dock="Right" Style="{StaticResource GlassIconButton}" Content="&#xE711;" FontSize="9"
+                                                Width="22" Visibility="Hidden" Click="OnRemoveClick" ToolTip="{DynamicResource S.Drop.Remove}" />
+                                        <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="4" ClipToBounds="True" Margin="0,0,10,0">
+                                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource GlassText}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding SizeText}" Style="{StaticResource GlassSubText}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource Glass.Hover}" />
+                                        <Setter TargetName="RemoveButton" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>
