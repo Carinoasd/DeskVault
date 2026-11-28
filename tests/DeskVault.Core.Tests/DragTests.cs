@@ -80,6 +80,77 @@ public class DragTests
         Assert.Null(click.Release(gridSnap: true));
     }
 
+    // ------------------------------------------------------------------ resizing from an edge or a corner
+
+    /// <summary>A 360 × 400 box at 150 % (grid 12 px, magnet 18 px, minimum 270 × 180 px), the pointer starting at (1000, 600).</summary>
+    private static ResizeGesture Resize(bool left, bool top, bool right, bool bottom, PixelRect? start = null, params PixelRect[] others) =>
+        new(start ?? new PixelRect(400, 300, 360, 400), (1000, 600), left, top, right, bottom, others, (_, _) => Work, 1.5, 180, 120);
+
+    [Fact]
+    public void ResizingFollowsThePointer_PixelForPixel_AtHighDpi()
+    {
+        var gesture = Resize(left: false, top: false, right: true, bottom: false);
+        var widths = new List<double>();
+        for (var i = 1; i <= 30; i++)
+            if (gesture.ResizeTo((1000 + i, 600)) is { } r) widths.Add(r.Width);
+        Assert.Equal(Enumerable.Range(361, 30).Select(w => (double)w), widths);
+
+        // What live grid snapping did: the right edge only landed on 12 px steps.
+        var stepped = Enumerable.Range(1, 30)
+            .Select(i => SnapCalculator.SnapEdges(new PixelRect(400, 300, 360 + i, 400), false, false, true, false, Array.Empty<PixelRect>(), Work,
+                gridSnap: true, scale: 1.5, minWidth: 180, minHeight: 120).Right)
+            .Distinct().ToList();
+        Assert.True(stepped.Count < 5, $"{stepped.Count} distinct grid positions");
+        Assert.All(stepped, right => Assert.Equal(0, right % 12));
+
+        // Both edges of a corner move together, and a fast mouse repeating a position resizes nothing.
+        var corner = Resize(left: false, top: false, right: true, bottom: true);
+        Assert.Equal(new PixelRect(400, 300, 363, 404), corner.ResizeTo((1003, 604)));
+        for (var i = 0; i < 20; i++) Assert.Null(corner.ResizeTo((1003, 604)));
+    }
+
+    [Fact]
+    public void ResizingKeepsTheMagnet_AndTheMinimumSize()
+    {
+        var neighbour = new PixelRect(800, 200, 300, 600);
+        var gesture = Resize(false, false, true, false, null, neighbour);
+        Assert.Equal(370, gesture.ResizeTo((1010, 600))?.Width);
+        // Within 18 px of the neighbour's left edge (800) the right edge sticks to it...
+        Assert.Equal(new PixelRect(400, 300, 400, 400), gesture.ResizeTo((1025, 600)));
+        // ...and stays there without another resize.
+        Assert.Null(gesture.ResizeTo((1030, 600)));
+
+        // The left edge dragged past the minimum width stops 270 px (180 × 1.5) from the right edge.
+        var shrink = Resize(left: true, top: false, right: false, bottom: false);
+        Assert.Equal(new PixelRect(490, 300, 270, 400), shrink.ResizeTo((1200, 600)));
+        Assert.Null(shrink.ResizeTo((1150, 600)));
+    }
+
+    [Fact]
+    public void ReleasingAResize_SettlesTheMovedEdgesOnTheGrid()
+    {
+        var right = Resize(false, false, true, false);
+        Assert.Equal(367, right.ResizeTo((1007, 600))?.Width);
+        // Right edge 767 → 768 on the 12 px grid; the other edges stay.
+        Assert.Equal(new PixelRect(400, 300, 368, 400), right.Release(gridSnap: true));
+        Assert.Equal(new PixelRect(400, 300, 367, 400), right.Release(gridSnap: false));
+
+        // A top-left corner: 393 → 396 and 295 → 300, the right and bottom edges unchanged.
+        var corner = Resize(left: true, top: true, right: false, bottom: false);
+        Assert.Equal(new PixelRect(393, 295, 367, 405), corner.ResizeTo((993, 595)));
+        Assert.Equal(new PixelRect(396, 300, 364, 400), corner.Release(gridSnap: true));
+
+        // Near the screen edge the magnet still wins over the grid.
+        var edge = Resize(false, false, true, false, new PixelRect(2180, 300, 360, 400));
+        Assert.Equal(2560, edge.ResizeTo((1005, 600))?.Right);
+        Assert.Equal(2560, edge.Release(gridSnap: true)?.Right);
+
+        // A plain click on a border changes nothing.
+        var click = Resize(true, true, true, true);
+        Assert.False(click.HasMoved);
+        Assert.Null(click.Release(gridSnap: true));
+    }
+
     [Theory]
     // A plain move or resize: SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE (or without NOSIZE), no insert-after.
     [InlineData(0x0001u | 0x0004u | 0x0010u, 0L, false)]

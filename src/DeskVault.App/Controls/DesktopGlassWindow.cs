@@ -338,19 +338,24 @@ public abstract class DesktopGlassWindow : Window
     private PixelRect[] _gestureOthers = Array.Empty<PixelRect>();
     private IReadOnlyList<MonitorDescriptor> _gestureMonitors = Array.Empty<MonitorDescriptor>();
     private double _gestureScale = 1;
-    private (int X, int Y) _lastGestureCursor;
-    private PixelRect _lastApplied;
     private MoveGesture? _move;
+    private ResizeGesture? _resize;
+
+    /// <summary>Smallest size a box or note can be resized to (DIP).</summary>
+    private const double MinResizeWidth = 180, MinResizeHeight = 120;
 
     private void BeginGesture()
     {
         _startCursor = DesktopLayerHelper.GetCursorPosition();
-        _lastGestureCursor = _startCursor;
         _gestureOthers = OtherBounds?.Invoke().ToArray() ?? Array.Empty<PixelRect>();
         _gestureMonitors = DesktopLayerHelper.GetMonitors();
         _gestureScale = ScaleAt(_startBounds);
-        _lastApplied = default;
         _move = _dragging ? new MoveGesture(_startBounds, _startCursor, _gestureOthers, GestureWorkArea, _gestureScale) : null;
+        _resize = _resizeEdges == ResizeEdges.None
+            ? null
+            : new ResizeGesture(_startBounds, _startCursor, _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
+                _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom), _gestureOthers, GestureWorkArea,
+                _gestureScale, MinResizeWidth, MinResizeHeight);
     }
 
     /// <summary>Work area of the monitor under the point, from the monitors measured when the gesture started.</summary>
@@ -409,27 +414,11 @@ public abstract class DesktopGlassWindow : Window
             DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);
             return;
         }
-        if ((cx, cy) == _lastGestureCursor) return;
-        _lastGestureCursor = (cx, cy);
-        var dx = cx - _startCursor.X;
-        var dy = cy - _startCursor.Y;
-        var l = _startBounds.Left;
-        var t = _startBounds.Top;
-        var r = _startBounds.Right;
-        var b = _startBounds.Bottom;
-        if (_resizeEdges.HasFlag(ResizeEdges.Left)) l += dx;
-        if (_resizeEdges.HasFlag(ResizeEdges.Right)) r += dx;
-        if (_resizeEdges.HasFlag(ResizeEdges.Top)) t += dy;
-        if (_resizeEdges.HasFlag(ResizeEdges.Bottom)) b += dy;
-        var target = SnapCalculator.SnapEdges(new PixelRect(l, t, r - l, b - t),
-            _resizeEdges.HasFlag(ResizeEdges.Left), _resizeEdges.HasFlag(ResizeEdges.Top),
-            _resizeEdges.HasFlag(ResizeEdges.Right), _resizeEdges.HasFlag(ResizeEdges.Bottom),
-            _gestureOthers, GestureWorkArea(cx, cy), GridSnap, _gestureScale, minWidth: 180, minHeight: 120);
-        _expandedBounds = target;
-        // The grid and the magnet often hold the edges still while the pointer moves: no redundant SetWindowPos.
-        if (target == _lastApplied) return;
-        _lastApplied = target;
-        DesktopLayerHelper.SetWindowBounds(_hwnd, target);
+        // Resizing: the moving edges follow the pointer pixel for pixel (magnet and minimum size only; the grid
+        // applies on release), and the window is resized only when its bounds really change.
+        if (_resize?.ResizeTo((cx, cy)) is not { } bounds) return;
+        _expandedBounds = bounds;
+        DesktopLayerHelper.SetWindowBounds(_hwnd, bounds);
     }
 
     /// <summary>
@@ -445,11 +434,28 @@ public abstract class DesktopGlassWindow : Window
         DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);
     }
 
+    /// <summary>The resize ends: the moved edges settle on the 8 px grid the same way (the magnet still wins).</summary>
+    private void SettleResize()
+    {
+        var resize = _resize;
+        _resize = null;
+        if (resize?.Release(GridSnap) is not { } bounds) return;
+        _expandedBounds = bounds;
+        DesktopLayerHelper.SetWindowBounds(_hwnd, bounds);
+    }
+
+    /// <summary>Settles whichever gesture is running (on release, or when the mouse capture is lost).</summary>
+    private void SettleGesture()
+    {
+        if (_dragging) SettleMove();
+        else if (_resizeEdges != ResizeEdges.None) SettleResize();
+    }
+
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
         if (!_dragging && _resizeEdges == ResizeEdges.None) return;
-        if (_dragging) SettleMove();
+        SettleGesture();
         _dragging = false;
         _resizeEdges = ResizeEdges.None;
         ReleaseMouseCapture();
@@ -466,7 +472,7 @@ public abstract class DesktopGlassWindow : Window
         base.OnLostMouseCapture(e);
         if (_dragging || _resizeEdges != ResizeEdges.None)
         {
-            if (_dragging) SettleMove();
+            SettleGesture();
             _dragging = false;
             _resizeEdges = ResizeEdges.None;
             OnGeometryCommitted(_expandedBounds, _collapsed);

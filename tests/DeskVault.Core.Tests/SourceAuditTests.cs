@@ -664,13 +664,17 @@ public class SourceAuditTests
         // VisibleBounds() asks for the DPI scale (a monitor query) when the box is rolled up.
         foreach (var call in new[] { "MonitorFromPhysicalPoint", "WorkAreaAt(", "ScaleAt(", "OtherBounds", "GetWindowBounds", "GetMonitors", "VisibleBounds(" })
             Assert.DoesNotContain(call, move);
-        // Dragging: pixel for pixel through MoveGesture (magnet only, no live grid), a position-only MoveWindow, and
-        // the grid applied once on release.
+        // Dragging and resizing: pixel for pixel through MoveGesture / ResizeGesture (magnet only, no live grid), a
+        // position-only MoveWindow for moves, and the grid applied once on release or when the capture is lost.
         Assert.Contains("if (_move?.MoveTo((cx, cy)) is not { } p) return;", move);
         Assert.Contains("DesktopLayerHelper.MoveWindow(_hwnd, p.X, p.Y);", move);
+        Assert.Contains("if (_resize?.ResizeTo((cx, cy)) is not { } bounds) return;", move);
         Assert.DoesNotContain("SnapMove(", move);
-        Assert.Contains("SettleMove();", MethodBody(glass, "protected override void OnMouseLeftButtonUp("));
+        Assert.DoesNotContain("SnapEdges(", move);
+        Assert.Contains("SettleGesture();", MethodBody(glass, "protected override void OnMouseLeftButtonUp("));
+        Assert.Contains("SettleGesture();", MethodBody(glass, "protected override void OnLostMouseCapture("));
         Assert.Contains("move?.Release(GridSnap)", MethodBody(glass, "private void SettleMove()"));
+        Assert.Contains("resize?.Release(GridSnap)", MethodBody(glass, "private void SettleResize()"));
 
         var layer = File.ReadAllText(Path.Combine(RepoRoot(), "src", "DeskVault.Win32", "DesktopLayerHelper.cs"));
         Assert.Contains("SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);", layer);
