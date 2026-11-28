@@ -43,6 +43,11 @@ public class DockWin32AuditTests
         Assert.Contains("UnhookWinEvent(h)", w);
         Assert.Contains("_debouncer.Trigger()", w);
         Assert.Contains("idObject != OBJID_WINDOW", w);
+        // No system-wide high-frequency events: LOCATIONCHANGE also fires for every mouse movement (the cursor object).
+        Assert.DoesNotContain("SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE", w);
+        Assert.DoesNotContain("EVENT_OBJECT_NAMECHANGE", w);
+        Assert.Contains("SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND,", w);
+        Assert.Contains("if (!_tracked.Contains(hwnd)) return;", w);
     }
 
     [Fact]

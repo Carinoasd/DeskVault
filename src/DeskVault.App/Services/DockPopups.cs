@@ -137,6 +137,9 @@ public sealed class DockPopupController : IDisposable
         else ShowStack(slot, rect);
     }
 
+    /// <summary>Sandbox resource check: closes the stack pop-up.</summary>
+    internal void DemoDismissStack() => _stack?.Dismiss();
+
     /// <summary>Closes both pop-ups and releases every thumbnail (dock turned off, DeskVault exiting).</summary>
     public void CloseAll()
     {

@@ -36,13 +36,25 @@ public sealed class DockService : IDisposable
     private bool _started;
     private string _layoutKey = "";
     private bool? _hotkeyState;
+    // Read from SQLite only when they change (DockChanged / ShelvesChanged / reminders), never per window event.
+    private List<DockItem> _items = new();
+    private Dictionary<long, ShelfTab> _tabs = new();
+    private int _badgeCount;
+    // Smart auto-hide: the foreground window's geometry, polled cheaply (no system-wide location hook).
+    private readonly DispatcherTimer _smartPoll = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private bool? _foregroundCovers;
+    private IDisposable? _exitToken;
+    private Window? _menuAnchor;
 
     public DockService()
     {
         Popups = new DockPopupController(this);
+        _smartPoll.Tick += (_, _) => CheckForeground();
         _midnight.Tick += (_, _) =>
         {
-            _window?.RefreshCalendar();
+            if (_window == null) return;
+            _window.RefreshCalendar();
+            ReloadBadge();
             Refresh();
             ScheduleMidnight();
         };
@@ -80,6 +92,7 @@ public sealed class DockService : IDisposable
         var host = AppHost.Current;
         host.SettingsChanged += OnSettingsChanged;
         host.Repository.DockChanged += OnDockChanged;
+        host.Repository.ShelvesChanged += OnDockChanged;
         ThemeService.ThemeChanged += OnThemeChanged;
         Loc.LanguageChanged += OnLanguageChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -89,7 +102,27 @@ public sealed class DockService : IDisposable
 
     private void OnSettingsChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(ApplyEnabled);
 
-    private void OnDockChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() => Refresh());
+    private void OnDockChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        if (_window == null) return;
+        ReloadData();
+        Refresh();
+    });
+
+    /// <summary>Pinned items, shelf tabs (names of tab stacks) and the badge count, read once per change.</summary>
+    private void ReloadData()
+    {
+        var repo = AppHost.Current.Repository;
+        _items = repo.GetDockItems();
+        _tabs = repo.GetAllTabs().ToDictionary(t => t.Id);
+        ReloadBadge();
+    }
+
+    private void ReloadBadge()
+    {
+        var due = CountdownCalculator.DueSoon(AppHost.Current.Repository.GetAllCountdowns(), DateTime.Today).Count;
+        _badgeCount = due + (AppHost.Current.BackgroundTidy?.PendingCount ?? 0);
+    }
 
     private void OnThemeChanged(object? sender, EventArgs e) => _window?.ApplyColours();
 
@@ -107,7 +140,12 @@ public sealed class DockService : IDisposable
         EvaluateVisibility();
     });
 
-    private void OnBadgeSourceChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() => Refresh());
+    private void OnBadgeSourceChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        if (_window == null) return;
+        ReloadBadge();
+        Refresh();
+    });
 
     /// <summary>Turns the dock on or off to match the settings, and applies the appearance when it stays on.</summary>
     private void ApplyEnabled()
@@ -158,7 +196,11 @@ public sealed class DockService : IDisposable
         };
         _window.PointerInsideChanged += inside =>
         {
-            if (inside) _leaveGrace.Stop();
+            if (inside)
+            {
+                _leaveGrace.Stop();
+                RefreshRecycleBin();
+            }
             else _leaveGrace.Start();
             HoverChanged?.Invoke(this, EventArgs.Empty);
         };
@@ -169,19 +211,33 @@ public sealed class DockService : IDisposable
         _watcher.Changed += (_, kinds) => Refresh(kinds == WindowChangeKinds.Location);
         if (AppHost.Current.BackgroundTidy is { } tidy) tidy.PendingChanged += OnBadgeSourceChanged;
         AppHost.Current.Quiet!.Changed += OnQuietChanged;
+        // Every exit path (also the guarded one) closes the dock windows and stops its timers and the wave on the UI thread.
+        _exitToken = ExitResources.Shared.Register("Dock windows, edge strips, timers and wave animation", ReleaseOnExit);
+        ReloadData();
         PlaceOn(PickMonitor(null));
         Refresh();
         _window.Show();
         RebuildTriggers();
         ScheduleMidnight();
         EvaluateVisibility();
+        RefreshRecycleBin();
         AppLogger.Info("Dock started");
+    }
+
+    /// <summary>Exit-list release: may run on the watchdog thread, so the work is handed to the UI thread.</summary>
+    private void ReleaseOnExit()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownFinished) return;
+        if (dispatcher.CheckAccess()) Stop();
+        else dispatcher.BeginInvoke(Stop);
     }
 
     private void Stop()
     {
         _midnight.Stop();
         _leaveGrace.Stop();
+        _smartPoll.Stop();
         if (_window == null) return;
         AppHost.Current.Quiet!.Changed -= OnQuietChanged;
         if (AppHost.Current.BackgroundTidy is { } tidy) tidy.PendingChanged -= OnBadgeSourceChanged;
@@ -193,6 +249,13 @@ public sealed class DockService : IDisposable
         foreach (var t in _triggers) t.Close();
         _triggers.Clear();
         _revealed = false;
+        _foregroundCovers = null;
+        _menuAnchor?.Close();
+        _menuAnchor = null;
+        // Last: the window is gone, so the exit-list release this runs finds nothing left to do.
+        var token = _exitToken;
+        _exitToken = null;
+        token?.Dispose();
         AppLogger.Info("Dock stopped");
     }
 
@@ -295,7 +358,9 @@ public sealed class DockService : IDisposable
         {
             AppLogger.Warn("Dock window list failed", ex);
         }
+        _watcher?.Track(_windows.Select(w => w.Handle));
         if (!locationOnly) _window.SetSlots(BuildSlots());
+        _foregroundCovers = null;
         EvaluateVisibility();
     }
 
@@ -312,8 +377,7 @@ public sealed class DockService : IDisposable
     private List<DockSlotData> BuildSlots()
     {
         var s = AppHost.Current.Settings;
-        var repo = AppHost.Current.Repository;
-        var items = repo.GetDockItems();
+        var items = _items;
         var running = _windows.Select(w => new DockRunningWindow(w.Handle, w.ExePath, w.Title, w.IsMinimized)).ToList();
         var entries = DockModel.Merge(items, running, DemoWindows != null ? DemoForeground : DockHitTestHelper.Foreground(), ResolveExe, _runningOrder, s.DockShowRunning);
         _runningOrder = DockModel.RunningOrder(entries);
@@ -338,14 +402,14 @@ public sealed class DockService : IDisposable
         }
         if (s.DockShowDashboard)
         {
-            var badge = DockBadge.Text(BadgeCount());
+            var badge = DockBadge.Text(_badgeCount);
             slots.Add(new DockSlotData { Key = "builtin:dashboard", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Dashboard, Label = Loc.T("S.Dock.Dashboard"), Badge = badge });
         }
         if (s.DockShowSearch)
             slots.Add(new DockSlotData { Key = "builtin:search", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Search, Label = Loc.F("S.Dock.Search", s.HotkeySearch) });
 
         var right = new List<DockSlotData>();
-        var tabs = repo.GetAllTabs().ToDictionary(t => t.Id);
+        var tabs = _tabs;
         foreach (var item in items.Where(i => i.IsStack))
         {
             string label;
@@ -383,12 +447,6 @@ public sealed class DockService : IDisposable
     /// <summary>The launchpad tile shows once the launchpad window exists.</summary>
     public static bool LaunchpadAvailable { get; set; }
 
-    private static int BadgeCount()
-    {
-        var due = CountdownCalculator.DueSoon(AppHost.Current.Repository.GetAllCountdowns(), DateTime.Today).Count;
-        return due + (AppHost.Current.BackgroundTidy?.PendingCount ?? 0);
-    }
-
     private static string DisplayName(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "";
@@ -421,6 +479,27 @@ public sealed class DockService : IDisposable
         else _window.SlideTo(!hide);
         foreach (var t in _triggers)
             t.Arm(!quiet && (hide || t.Monitor.DeviceName != monitor.DeviceName));
+        var poll = !quiet && s.DockVisibility == DockVisibility.SmartHide;
+        if (poll && !_smartPoll.IsEnabled) _smartPoll.Start();
+        else if (!poll && _smartPoll.IsEnabled) _smartPoll.Stop();
+    }
+
+    /// <summary>
+    /// Smart auto-hide between window events: whether the foreground window now covers the dock (it was maximised,
+    /// restored or snapped) — three read-only queries every 400 ms; the full window list is read only when that changes.
+    /// </summary>
+    private void CheckForeground()
+    {
+        if (_window?.Monitor is not { } monitor || IsEngaged) return;
+        var hwnd = DockHitTestHelper.Foreground();
+        if (hwnd == IntPtr.Zero || FullScreenDetector.ForegroundIsOwnProcess()) return;
+        var reserved = DockGeometry.ReservedArea(_window.Placement, AppHost.Current.Settings.DockEdge, monitor.DpiScale > 0 ? monitor.DpiScale : 1);
+        var state = new DockWindowState(DesktopLayerHelper.GetWindowBounds(hwnd), DockHitTestHelper.IsMinimized(hwnd), DockHitTestHelper.IsMaximized(hwnd));
+        var covers = DesktopLayerHelper.IsShown(hwnd) && DockAutoHidePolicy.Covers(state, reserved, monitor.Bounds);
+        if (_foregroundCovers == covers) return;
+        var first = _foregroundCovers == null;
+        _foregroundCovers = covers;
+        if (!first) Refresh(locationOnly: true);
     }
 
     // ------------------------------------------------------------------ clicks
@@ -534,11 +613,37 @@ public sealed class DockService : IDisposable
         });
         _menuOpen = true;
         EvaluateVisibility();
+        // The dock never takes the focus; a context menu needs a foreground owner to close when clicking elsewhere.
+        var anchor = MenuAnchor();
+        anchor.Activate();
+        m.Menu.PlacementTarget = anchor;
         m.Open(null, () =>
         {
             _menuOpen = false;
             _leaveGrace.Start();
         });
+    }
+
+    private Window MenuAnchor()
+    {
+        if (_menuAnchor != null) return _menuAnchor;
+        _menuAnchor = new Window
+        {
+            Width = 1,
+            Height = 1,
+            Left = -100,
+            Top = -100,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+            Background = System.Windows.Media.Brushes.Transparent,
+            ShowInTaskbar = false,
+            ShowActivated = true,
+            Topmost = true,
+            Title = "DeskVault Dock Menu",
+        };
+        _menuAnchor.SourceInitialized += (_, _) => DesktopLayerHelper.ApplyToolWindowStyle(new System.Windows.Interop.WindowInteropHelper(_menuAnchor).Handle);
+        _menuAnchor.Show();
+        return _menuAnchor;
     }
 
     private void BuildMenu(MenuBuilder m, DockSlotData slot)
@@ -689,6 +794,7 @@ public sealed class DockService : IDisposable
         var host = AppHost.Current;
         host.SettingsChanged -= OnSettingsChanged;
         host.Repository.DockChanged -= OnDockChanged;
+        host.Repository.ShelvesChanged -= OnDockChanged;
         ThemeService.ThemeChanged -= OnThemeChanged;
         Loc.LanguageChanged -= OnLanguageChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;

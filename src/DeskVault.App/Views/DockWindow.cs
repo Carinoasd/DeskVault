@@ -279,7 +279,19 @@ public sealed class DockWindow : Window
         _targetOffset = new double[n];
         _scale = new double[n];
         _offset = new double[n];
+        var pointer = _pointer;
         Relayout();
+        // A program opened or closed while the pointer is on the dock: the wave stays where it was, no snap back.
+        if (IsPointerInside && !double.IsNaN(pointer))
+        {
+            _pointer = pointer;
+            ComputeTarget();
+            Array.Copy(_targetScale, _scale, _scale.Length);
+            Array.Copy(_targetOffset, _offset, _offset.Length);
+            _start = _targetStart;
+            _length = _targetLength;
+            Render();
+        }
     }
 
     /// <summary>Icon size, window size and position for the current monitor, settings and icons.</summary>
