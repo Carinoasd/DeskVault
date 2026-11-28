@@ -438,7 +438,7 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <!-- Quick search -->
     <sys:String x:Key="S.Search.Title">Quick search</sys:String>
     <sys:String x:Key="S.Search.Placeholder">Search tools, desktop and archived files (pinyin initials work)</sys:String>
-    <sys:String x:Key="S.Search.Keys">Enter open · Shift+Enter admin · Ctrl+Enter locate · Ctrl+C copy path · ↓ Space preview · Tab actions · Esc close</sys:String>
+    <sys:String x:Key="S.Search.Keys">= calculate · &gt; commands · Enter open · Shift+Enter admin · Ctrl+Enter locate · Ctrl+C copy path · ↓ Space preview · Tab actions · Esc close</sys:String>
     <sys:String x:Key="S.Search.ActOpen">Open</sys:String>
     <sys:String x:Key="S.Search.ActAdmin">Open as administrator</sys:String>
     <sys:String x:Key="S.Search.ActReveal">Show in File Explorer</sys:String>
@@ -631,4 +631,62 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Shelf.RenameFailed">Could not rename</sys:String>
     <sys:String x:Key="S.Shelves.FontSize">Font size</sys:String>
     <sys:String x:Key="S.Shelves.CornerRadius">Corner radius</sys:String>
+
+    <!-- 1.1: quiet mode, Alt+Q calculator and commands, rule test, statistics, note colours and export -->
+    <sys:String x:Key="S.Quiet.Menu">Quiet mode</sys:String>
+    <sys:String x:Key="S.Quiet.OneHour">For 1 hour</sys:String>
+    <sys:String x:Key="S.Quiet.UntilOff">Until turned off</sys:String>
+    <sys:String x:Key="S.Quiet.End">Turn off quiet mode</sys:String>
+    <sys:String x:Key="S.Quiet.Auto">Quiet during full-screen games, videos and presentations</sys:String>
+    <sys:String x:Key="S.Quiet.State.UntilOff">On until turned off</sys:String>
+    <sys:String x:Key="S.Quiet.State.Until">On until {0}</sys:String>
+    <sys:String x:Key="S.Quiet.State.FullScreen">On (full screen)</sys:String>
+    <sys:String x:Key="S.Quiet.State.Presentation">On (presentation)</sys:String>
+    <sys:String x:Key="S.Calc.Badge">Calculator</sys:String>
+    <sys:String x:Key="S.Calc.Convert">Convert</sys:String>
+    <sys:String x:Key="S.Calc.Copied">Copied</sys:String>
+    <sys:String x:Key="S.Calc.Err.Syntax">Cannot read this expression</sys:String>
+    <sys:String x:Key="S.Calc.Err.DivideByZero">Cannot divide by zero</sys:String>
+    <sys:String x:Key="S.Calc.Err.Overflow">The number is too large</sys:String>
+    <sys:String x:Key="S.Calc.Err.TooDeep">Too many nested brackets</sys:String>
+    <sys:String x:Key="S.Calc.Err.TooLong">The expression is too long</sys:String>
+    <sys:String x:Key="S.Cmd.Badge">Command</sys:String>
+    <sys:String x:Key="S.Cmd.Lock">Lock the computer</sys:String>
+    <sys:String x:Key="S.Cmd.EmptyBin">Empty the Recycle Bin</sys:String>
+    <sys:String x:Key="S.Cmd.TidyPreview">Preview a clean-up now</sys:String>
+    <sys:String x:Key="S.Cmd.Theme">Switch dark / light</sys:String>
+    <sys:String x:Key="S.Cmd.Quiet">Toggle quiet mode</sys:String>
+    <sys:String x:Key="S.Cmd.Archive">Open the archive folder</sys:String>
+    <sys:String x:Key="S.Cmd.RefreshIcons">Refresh all icons</sys:String>
+    <sys:String x:Key="S.RuleTest.Title">Test a file name</sys:String>
+    <sys:String x:Key="S.RuleTest.Name">File name, e.g. quote.pdf</sys:String>
+    <sys:String x:Key="S.RuleTest.SizeMB">Size (MB)</sys:String>
+    <sys:String x:Key="S.RuleTest.AgeDays">Age (days)</sys:String>
+    <sys:String x:Key="S.RuleTest.UnitMB">MB</sys:String>
+    <sys:String x:Key="S.RuleTest.UnitDays">days</sys:String>
+    <sys:String x:Key="S.RuleTest.Match">{0}: {1}</sys:String>
+    <sys:String x:Key="S.RuleTest.MoveTo">moves to {0}</sys:String>
+    <sys:String x:Key="S.RuleTest.Rename">renamed to {0}</sys:String>
+    <sys:String x:Key="S.RuleTest.Recycle">goes to the Recycle Bin</sys:String>
+    <sys:String x:Key="S.RuleTest.AddToBox">added to a box</sys:String>
+    <sys:String x:Key="S.RuleTest.NoMatch">No rule matches (or it is still in its cool-down)</sys:String>
+    <sys:String x:Key="S.RuleTest.Protected">Protected by the whitelist or a pin: never tidied</sys:String>
+    <sys:String x:Key="S.RuleTest.Temporary">A download in progress or a temporary file: never tidied</sys:String>
+    <sys:String x:Key="S.RuleTest.BadRegex">The regular expression is not valid</sys:String>
+    <sys:String x:Key="S.Stats.Archived">Files archived</sys:String>
+    <sys:String x:Key="S.Stats.Freed">Space freed</sys:String>
+    <sys:String x:Key="S.Stats.Protected">Whitelist entries</sys:String>
+    <sys:String x:Key="S.Note.Color">Color strip</sys:String>
+    <sys:String x:Key="S.Color.Yellow">Yellow</sys:String>
+    <sys:String x:Key="S.Note.ExportMd">Export as Markdown…</sys:String>
+    <sys:String x:Key="S.Note.Exported">Note exported</sys:String>
+    <sys:String x:Key="S.Note.ExportFailed">Could not export</sys:String>
+    <sys:String x:Key="S.Md.Untitled">Note</sys:String>
+    <sys:String x:Key="S.Md.Checklist">To-do</sys:String>
+    <sys:String x:Key="S.Md.Countdowns">Dates</sys:String>
+    <sys:String x:Key="S.Md.Today">today</sys:String>
+    <sys:String x:Key="S.Md.DaysLeft">{0} days left</sys:String>
+    <sys:String x:Key="S.Md.Overdue">{0} days overdue</sys:String>
+    <sys:String x:Key="S.Count.WarnDays">Orange from (days before)</sys:String>
+    <sys:String x:Key="S.Count.AlertDays">Red from (days before)</sys:String>
 </ResourceDictionary>

@@ -34,8 +34,10 @@ public static class DemoSteps
             repo.InsertChecklistItem(done);
             repo.InsertCountdown(new Core.Models.CountdownItem { NoteId = note.Id, Title = "VPS", Memo = "$5", TargetDate = DateTime.Today.AddDays(2), Recurrence = Core.Models.Recurrence.Monthly, CreatedAt = DateTime.Today.AddDays(-28) });
             repo.InsertCountdown(new Core.Models.CountdownItem { NoteId = note.Id, Title = "Domain", TargetDate = DateTime.Today.AddDays(6), Recurrence = Core.Models.Recurrence.Yearly, CreatedAt = DateTime.Today.AddDays(-300) });
-            repo.InsertCountdown(new Core.Models.CountdownItem { NoteId = note.Id, Title = "Membership", TargetDate = DateTime.Today.AddDays(25), CreatedAt = DateTime.Today.AddDays(-5) });
+            // Its own warning days: orange 30 days ahead instead of 7.
+            repo.InsertCountdown(new Core.Models.CountdownItem { NoteId = note.Id, Title = "Membership", TargetDate = DateTime.Today.AddDays(25), CreatedAt = DateTime.Today.AddDays(-5), WarnDays = 30 });
             note.ActiveSection = Core.Models.NoteSection.Countdown;
+            note.Color = Core.Models.NoteColor.Yellow;
             repo.UpdateNote(note);
             AppHost.Current.Notes?.Sync();
         }));
@@ -244,6 +246,16 @@ public static class DemoSteps
         {
             foreach (var w in System.Windows.Application.Current.Windows.OfType<Views.UpdateDialog>().ToList()) w.Close();
         }));
+        // 1.1: Alt+Q calculator, engineer conversions and the command list; the rule test box; the statistics cards.
+        DiagnosticsCapture.Steps.Add(("v11i_calc", () => AppHost.Current.Search?.ShowWithQuery("= (1024 + 512) * 2 ^ 3")));
+        DiagnosticsCapture.Steps.Add(("v11i_convert", () => AppHost.Current.Search?.ShowWithQuery("512 GB")));
+        DiagnosticsCapture.Steps.Add(("v11i_commands", () => AppHost.Current.Search?.ShowWithQuery(">")));
+        DiagnosticsCapture.Steps.Add(("v11i_rule_test", () => Views.DashboardLauncher.DemoRuleTest("報價單.pdf", 0.3, 10)));
+        DiagnosticsCapture.Steps.Add(("v11i_history_stats", () =>
+        {
+            ArchiveDemoSamples();
+            Views.DashboardLauncher.Show(Views.DashboardPage.History);
+        }));
         DiagnosticsCapture.Steps.Add(("dryrun", () => Views.DryRunPreviewDialog.ShowPlan(AppHost.Current.Coordinator.Preview(applyCooldown: false))));
         DiagnosticsCapture.Steps.Add(("categorize_dialog", () => Views.CategorizePreviewDialog.ShowFor(null)));
         DiagnosticsCapture.Steps.Add(("search", () => AppHost.Current.Search?.ShowWithQuery("wx")));
@@ -261,6 +273,31 @@ public static class DemoSteps
         DiagnosticsCapture.Steps.Add(("v11_dark_settings_about", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Settings, 5000)));
         DiagnosticsCapture.Steps.Add(("v11_dark_workspaces", () => Views.DashboardLauncher.Show(Views.DashboardPage.Workspaces)));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
+    }
+
+    /// <summary>
+    /// A real manual tidy of five sample files in the sandbox home (outside the watched desktop), so the history page
+    /// and its totals show what an actual run records.
+    /// </summary>
+    private static void ArchiveDemoSamples()
+    {
+        var dir = System.IO.Path.Combine(DataPaths.AppDataDir, "demo", "inbox");
+        System.IO.Directory.CreateDirectory(dir);
+        var samples = new (string Name, long Size)[]
+        {
+            ("季度報價單.pdf", 1_850_000), ("會議紀錄 11-20.docx", 420_000), ("Snipaste_2026-11-20_10-15-02.png", 2_600_000),
+            ("機房設備清單.xlsx", 380_000), ("firmware-v2.3.1.bin", 8_400_000),
+        };
+        foreach (var (name, size) in samples)
+        {
+            using var file = System.IO.File.Create(System.IO.Path.Combine(dir, name));
+            file.SetLength(size);
+        }
+        var host = AppHost.Current;
+        if (!host.EnsureArchiveRoot()) return;
+        var plan = host.Coordinator.Executor.BuildPlan(new[] { dir }, host.Repository.GetRules(), host.Settings,
+            new Core.Engine.TidyPlanOptions { ApplyCooldown = false });
+        host.Coordinator.ExecuteManual(plan);
     }
 
     /// <summary>A config file, a picture and a PDF inside the sandbox home (outside the watched desktop).</summary>

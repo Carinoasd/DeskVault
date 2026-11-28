@@ -195,6 +195,13 @@ public sealed partial class ShelfBoxViewModel : ObservableObject, IDisposable
         AppHost.Current.Repository.ClearTabUnread(tab.Id);
     }
 
+    /// <summary>Rebuilds the tiles with freshly loaded icons (kept tiles of other tabs are dropped as well).</summary>
+    public void ReloadIcons()
+    {
+        _visitedTabs.Clear();
+        RefreshEntries();
+    }
+
     /// <summary>Re-requests the Recycle Bin icons (its empty / full state changed).</summary>
     public void RefreshVirtualIcons()
     {

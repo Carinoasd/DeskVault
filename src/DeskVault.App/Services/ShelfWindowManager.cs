@@ -51,6 +51,12 @@ public sealed class ShelfWindowManager : IDisposable
 
     private void OnShelvesChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(RequestSync);
 
+    /// <summary>Every box loads its icons again (after the icon cache was cleared).</summary>
+    public void ReloadIcons()
+    {
+        foreach (var (_, vm) in _open.Values) vm.ReloadIcons();
+    }
+
     public void RequestSync()
     {
         _syncDebounce.Stop();

@@ -64,6 +64,9 @@
                                 <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="{DynamicResource DV.Accent}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                            Visibility="{Binding IsWorkspace, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="{DynamicResource DV.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Visibility="{Binding Glyph, Converter={StaticResource NullToVis}}" />
                                 <TextBlock Text="&#xEA18;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource DV.Accent}"
                                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-2"
                                            Visibility="{Binding RunAsAdmin, Converter={StaticResource BoolToVis}}" />
@@ -73,7 +76,8 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" FontSize="14" Foreground="{DynamicResource DV.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Path}" FontSize="11.5" Foreground="{DynamicResource DV.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Path}" FontSize="11.5" Foreground="{DynamicResource DV.TextSecondary}" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding Path, Converter={StaticResource NullToVis}}" />
                             </StackPanel>
                         </DockPanel>
                     </DataTemplate>

@@ -8,7 +8,7 @@ namespace DeskVault.Core.Storage;
 /// </summary>
 public static class SchemaMigrations
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>The 1.0.x schema (exposed so tests can build a genuine 1.0.x database).</summary>
     internal static readonly string[] V1 =
@@ -85,6 +85,15 @@ public static class SchemaMigrations
         ("items", "color", "INTEGER NOT NULL DEFAULT 0"),
     };
 
+    /// <summary>1.1: note colour strips, per-countdown warning days, file sizes in the history (statistics).</summary>
+    private static readonly (string Table, string Column, string Definition)[] V4Columns =
+    {
+        ("notes", "color", "INTEGER NOT NULL DEFAULT 0"),
+        ("countdowns", "warn_days", "INTEGER NOT NULL DEFAULT 0"),
+        ("countdowns", "alert_days", "INTEGER NOT NULL DEFAULT 0"),
+        ("history_entries", "size", "INTEGER NOT NULL DEFAULT 0"),
+    };
+
     public static int GetVersion(SqliteConnection connection)
     {
         using var cmd = connection.CreateCommand();
@@ -115,6 +124,11 @@ public static class SchemaMigrations
         if (version < 3)
         {
             foreach (var (table, column, definition) in V3Columns)
+                if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        }
+        if (version < 4)
+        {
+            foreach (var (table, column, definition) in V4Columns)
                 if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
         }
         Run($"PRAGMA user_version = {CurrentVersion}");

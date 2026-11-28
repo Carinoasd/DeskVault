@@ -19,6 +19,8 @@ public partial class CountdownEditDialog
         MemoBox.Text = _item.Memo ?? "";
         DateBox.SelectedDate = _item.TargetDate;
         RecurrenceBox.SelectedIndex = (int)_item.Recurrence;
+        WarnBox.Text = Core.Notes.CountdownCalculator.WarnDaysOf(_item).ToString(System.Globalization.CultureInfo.CurrentCulture);
+        AlertBox.Text = Core.Notes.CountdownCalculator.AlertDaysOf(_item).ToString(System.Globalization.CultureInfo.CurrentCulture);
         Loaded += (_, _) =>
         {
             Activate();
@@ -48,6 +50,12 @@ public partial class CountdownEditDialog
         _item.Memo = string.IsNullOrWhiteSpace(MemoBox.Text) ? null : MemoBox.Text.Trim();
         _item.TargetDate = date;
         _item.Recurrence = recurrence;
+        // Days before the date for orange and red (the defaults, 7 and 3, are stored as 0).
+        static int Days(string text, int fallback) => int.TryParse(text.Trim(), out var d) && d >= 1 ? Math.Min(d, 3650) : fallback;
+        var warn = Days(WarnBox.Text, Core.Notes.CountdownCalculator.WarningDays);
+        var alert = Math.Min(Days(AlertBox.Text, Core.Notes.CountdownCalculator.CriticalDays), warn);
+        _item.WarnDays = warn == Core.Notes.CountdownCalculator.WarningDays ? 0 : warn;
+        _item.AlertDays = alert == Core.Notes.CountdownCalculator.CriticalDays ? 0 : alert;
         if (dateChanged)
         {
             _item.AnchorDay = date.Day;

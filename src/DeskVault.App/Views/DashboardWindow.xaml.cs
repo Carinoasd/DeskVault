@@ -59,6 +59,12 @@ public partial class DashboardWindow
         }
     }
 
+    /// <summary>Sandbox walkthrough (--demo): the tidy page's rule test box with an example.</summary>
+    internal void DemoRuleTest(string name, double sizeMb, double ageDays)
+    {
+        if (_pages.GetService(PageType(DashboardPage.Tidy)) is TidyPage tidy) tidy.DemoRuleTest(name, sizeMb, ageDays);
+    }
+
     /// <summary>Creates each page once and keeps it (state survives navigation).</summary>
     private sealed class PageProvider : IServiceProvider
     {
@@ -108,6 +114,13 @@ public static class DashboardLauncher
             _window?.DemoScroll(page, offset);
         };
         timer.Start();
+    }
+
+    /// <summary>Sandbox walkthrough (--demo): the tidy page with the rule test box filled in.</summary>
+    internal static void DemoRuleTest(string name, double sizeMb, double ageDays)
+    {
+        Show(DashboardPage.Tidy);
+        _window?.DemoRuleTest(name, sizeMb, ageDays);
     }
 
     /// <summary>Closes and re-creates the dashboard (every page reloads, e.g. after a restore).</summary>

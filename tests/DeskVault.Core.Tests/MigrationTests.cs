@@ -69,7 +69,7 @@ public class MigrationTests : IDisposable
         var repo = new SqliteRepository(file);
 
         Assert.Equal(SchemaMigrations.CurrentVersion, repo.SchemaVersion);
-        Assert.Equal(3, SchemaMigrations.CurrentVersion);
+        Assert.Equal(4, SchemaMigrations.CurrentVersion);
 
         var boxes = repo.GetBoxes();
         Assert.Equal(2, boxes.Count);

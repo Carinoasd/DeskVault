@@ -16,6 +16,9 @@ public partial class RuleEditorDialog
         _isNew = isNew;
         DataContext = _vm;
         InitializeComponent();
+        // The test box evaluates the rule as it is being edited, live.
+        TestBox.Rules = () => new[] { _vm.Draft() };
+        _vm.DraftChanged += (_, _) => TestBox.Evaluate();
     }
 
     /// <returns>True when the rule was saved.</returns>

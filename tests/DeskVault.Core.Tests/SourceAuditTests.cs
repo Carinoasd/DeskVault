@@ -123,10 +123,11 @@ public class SourceAuditTests
         }
     }
 
-    /// <summary>Keys whose Chinese text is legitimately Latin only (product names, key names).</summary>
+    /// <summary>Keys whose Chinese text is legitimately Latin only (product names, key names, unit symbols).</summary>
     private static readonly HashSet<string> AllowedLatin = new(StringComparer.Ordinal)
     {
         "S.App.Name",
+        "S.RuleTest.UnitMB",
     };
 
     [Fact]
@@ -482,6 +483,40 @@ public class SourceAuditTests
         Assert.Contains("Value=\"{Binding BoxFontSize}\"", page);
         Assert.Contains("Value=\"{Binding BoxCornerRadius}\"", page);
         Assert.Contains("ThemeService.ApplyBoxShape(settings.BoxFontSize, settings.BoxCornerRadius);", File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs")));
+    }
+
+    /// <summary>
+    /// Quiet mode reaches every noisy part (edge strips, wallpaper double click, pop-up notifications) and can be
+    /// switched from the tray and the settings page; the Alt+Q calculator never evaluates code; the rule test box,
+    /// the statistics cards and the note colour / Markdown export / to-do dragging are wired where promised.
+    /// </summary>
+    [Fact]
+    public void QuietMode_Calculator_RuleTest_Statistics_AndNotes_AreWired()
+    {
+        string Svc(string name) => File.ReadAllText(Path.Combine(AppDir, "Services", name));
+        Assert.Contains("AppHost.Current.Quiet?.IsQuiet == true", MethodBody(Svc("ToastService.cs"), "public static void Show("));
+        Assert.Contains("AppHost.Current.Quiet?.IsQuiet == true", MethodBody(Svc("DesktopBehaviorService.cs"), "private void OnDoubleClick("));
+        Assert.Contains("t.Hide()", MethodBody(Svc("DropShelfService.cs"), "public void SetQuiet("));
+        Assert.Contains("Quiet.Changed += (_, _) => DropShelf?.SetQuiet(Quiet.IsQuiet);", Svc("AppHost.cs"));
+        Assert.Contains(".Sub(\"S.Quiet.Menu\"", Svc("TrayService.cs"));
+        Assert.Contains("IsChecked=\"{Binding QuietOnFullScreen}\"", File.ReadAllText(Path.Combine(AppDir, "Views", "Pages", "SettingsPage.xaml")));
+
+        var calc = File.ReadAllText(Path.Combine(RepoRoot(), "src", "DeskVault.Core", "Search", "Calculator.cs")) + Svc("QuickRows.cs");
+        foreach (var forbidden in new[] { "CSharpScript", "Compute(", "CodeDom", "Assembly.Load", "Process.Start", "Expression.Lambda" })
+            Assert.DoesNotContain(forbidden, calc);
+        Assert.Contains("Calculator.Evaluate(expression)", Svc("QuickRows.cs"));
+
+        var pages = Path.Combine(AppDir, "Views", "Pages");
+        Assert.Contains("<ctl:RuleTestBox x:Name=\"RuleTest\" />", File.ReadAllText(Path.Combine(pages, "TidyPage.xaml")));
+        Assert.Contains("<ctl:RuleTestBox x:Name=\"TestBox\" />", File.ReadAllText(Path.Combine(AppDir, "Views", "RuleEditorDialog.xaml")));
+        Assert.Contains("<ctl:CleanupStatsCards", File.ReadAllText(Path.Combine(pages, "TidyPage.xaml")));
+        Assert.Contains("<ctl:CleanupStatsCards", File.ReadAllText(Path.Combine(pages, "HistoryPage.xaml")));
+
+        var note = File.ReadAllText(Path.Combine(AppDir, "Views", "StickyNoteWindow.xaml.cs"));
+        Assert.Contains(".Sub(\"S.Note.Color\"", note);
+        Assert.Contains("NoteCommands.ExportMarkdown(note)", note);
+        Assert.Contains("_vm.SaveChecklistOrder()", note);
+        Assert.Contains("PreviewMouseLeftButtonDown=\"OnTodoGripDown\"", File.ReadAllText(Path.Combine(AppDir, "Views", "StickyNoteWindow.xaml")));
     }
 
     /// <summary>

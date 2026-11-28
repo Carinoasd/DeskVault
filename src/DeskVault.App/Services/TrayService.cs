@@ -85,6 +85,7 @@ public sealed class TrayService : IDisposable
                 sub.Item("S.Tidy.PauseToday", null, () => SetPause(DateTime.Today.AddDays(1)));
                 sub.Item("S.Tidy.Resume", null, () => SetPause(null), paused);
             })
+            .Sub("S.Quiet.Menu", "\uE708", QuietMenu)
             .Separator()
             .Item("S.Tray.Exit", "\uE7E8", App.ExitApplication);
         var anchor = EnsureHost();
@@ -94,6 +95,24 @@ public sealed class TrayService : IDisposable
     }
 
     /// <summary>One item per workspace (tray and box menus).</summary>
+    /// <summary>Quiet mode: for an hour or until turned off by hand, and the automatic full-screen switch.</summary>
+    public static void QuietMenu(MenuBuilder sub)
+    {
+        var host = AppHost.Current;
+        var quiet = host.Quiet;
+        var s = host.Settings;
+        sub.Item("S.Quiet.OneHour", null, () => quiet?.QuietFor(TimeSpan.FromHours(1)));
+        sub.Item("S.Quiet.UntilOff", null, () => quiet?.QuietFor(null));
+        sub.Item("S.Quiet.End", null, () => quiet?.EndManual(), quiet?.IsManual == true);
+        sub.Separator();
+        sub.Check("S.Quiet.Auto", s.QuietOnFullScreen, () =>
+        {
+            s.QuietOnFullScreen = !s.QuietOnFullScreen;
+            host.SaveSettings();
+            quiet?.Evaluate();
+        });
+    }
+
     public static void WorkspaceMenu(MenuBuilder sub)
     {
         foreach (var w in AppHost.Current.Repository.GetWorkspaces())

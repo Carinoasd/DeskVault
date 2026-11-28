@@ -87,6 +87,8 @@ public sealed class DesktopBehaviorService : IDisposable
     private void OnDoubleClick(int x, int y)
     {
         if (!AppHost.Current.Settings.DoubleClickDesktopToggle || _checkingIcon) return;
+        // Quiet mode: a double click inside a full-screen game or video must never hide or show the boxes.
+        if (AppHost.Current.Quiet?.IsQuiet == true) return;
         if (!DesktopHitTest.IsDesktopSurface(x, y, out var onIconView)) return;
         if (!onIconView)
         {

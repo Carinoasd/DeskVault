@@ -124,6 +124,8 @@ public partial class QuickSearchWindow
     {
         _debouncer.Flush();
         if (_vm.Selected == null) return;
+        // A message row (an expression the calculator cannot read) does nothing; the bar stays open to fix it.
+        if (_vm.Selected.Row is { Run: null, CopyText: null }) return;
         if (action == QuickAction.Preview)
         {
             _vm.ShowActions = false;
@@ -164,7 +166,7 @@ public partial class QuickSearchWindow
                 break;
             case Key.Tab:
                 _debouncer.Flush();
-                if (_vm.Selected != null)
+                if (_vm.Selected is { IsSpecial: false })
                 {
                     _vm.ShowActions = !_vm.ShowActions;
                     _vm.Action = QuickAction.Open;
@@ -190,7 +192,7 @@ public partial class QuickSearchWindow
                 if (_vm.Selected is { } selected)
                 {
                     Run(QuickAction.CopyPath);
-                    ToastService.ShowInfo(Loc.T("S.Search.Copied"), selected.Path);
+                    if (!selected.IsSpecial) ToastService.ShowInfo(Loc.T("S.Search.Copied"), selected.Path);
                 }
                 e.Handled = true;
                 break;

@@ -58,6 +58,7 @@ public sealed class AppHost : IDisposable
     public DesktopBehaviorService? DesktopBehavior { get; private set; }
     public ClipboardHistoryService? ClipboardHistory { get; private set; }
     public UpdateService? Updates { get; private set; }
+    public QuietModeService? Quiet { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "DeskVault.exe");
@@ -142,6 +143,8 @@ public sealed class AppHost : IDisposable
         DesktopBehavior = new DesktopBehaviorService();
         ClipboardHistory = new ClipboardHistoryService(Messages);
         Updates = new UpdateService();
+        Quiet = new QuietModeService();
+        Quiet.Changed += (_, _) => DropShelf?.SetQuiet(Quiet.IsQuiet);
 
         NativeIcons.RecoverAfterCrash();
         NativeIcons.ApplyPreference();
@@ -155,6 +158,7 @@ public sealed class AppHost : IDisposable
         DesktopBehavior.Start();
         ClipboardHistory.Start();
         Updates.Start();
+        Quiet.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);

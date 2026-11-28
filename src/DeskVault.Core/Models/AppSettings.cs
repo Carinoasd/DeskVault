@@ -12,6 +12,10 @@ public sealed class AppSettings
     public double BoxFontSize { get; set; } = 12;
     /// <summary>Corner radius of boxes and notes in DIP (0–16).</summary>
     public double BoxCornerRadius { get; set; } = 8;
+    /// <summary>Keep quiet automatically while a full-screen game, video or presentation is in front.</summary>
+    public bool QuietOnFullScreen { get; set; } = true;
+    /// <summary>Quiet turned on by hand until this time (DateTime.MaxValue: until turned off).</summary>
+    public DateTime? QuietUntil { get; set; }
     public bool ShelvesEnabled { get; set; } = true;
     public ShelfLayoutStyle LayoutStyle { get; set; } = ShelfLayoutStyle.LeftTabbed;
     public bool GridSnap { get; set; } = true;

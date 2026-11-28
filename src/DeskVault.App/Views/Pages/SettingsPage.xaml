@@ -69,6 +69,28 @@
                 <ui:ToggleSwitch IsChecked="{Binding RestoreIconsOnExit}" />
             </ui:CardControl>
 
+            <!-- Quiet mode -->
+            <ui:CardExpander Margin="0,0,0,8" ContentPadding="20,10">
+                <ui:CardExpander.Icon><ui:FontIcon Glyph="&#xE708;" FontFamily="Segoe MDL2 Assets" /></ui:CardExpander.Icon>
+                <ui:CardExpander.Header>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding QuietStatus}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBlock Text="{DynamicResource S.Quiet.Menu}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </ui:CardExpander.Header>
+                <StackPanel>
+                    <DockPanel Margin="0,4,0,10">
+                        <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding QuietOnFullScreen}" />
+                        <TextBlock Text="{DynamicResource S.Quiet.Auto}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="{DynamicResource S.Quiet.OneHour}" Command="{Binding QuietOneHourCommand}" Margin="0,0,8,0" />
+                        <ui:Button Content="{DynamicResource S.Quiet.UntilOff}" Command="{Binding QuietUntilOffCommand}" Margin="0,0,8,0" />
+                        <ui:Button Content="{DynamicResource S.Quiet.End}" Command="{Binding QuietEndCommand}" IsEnabled="{Binding QuietIsManual}" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:CardExpander>
+
             <!-- Hotkeys -->
             <ui:CardExpander Margin="0,0,0,8" ContentPadding="20,10">
                 <ui:CardExpander.Icon><ui:SymbolIcon Symbol="Keyboard24" /></ui:CardExpander.Icon>

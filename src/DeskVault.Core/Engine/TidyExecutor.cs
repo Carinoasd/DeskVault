@@ -238,6 +238,7 @@ public sealed class TidyExecutor
     private HistoryEntry DoMove(string source, string plannedDest, bool isDir, HistoryOp op, string? rule)
     {
         var entry = new HistoryEntry { Op = op, SourcePath = source, IsDirectory = isDir, RuleName = rule };
+        entry.Size = isDir ? 0 : SizeOf(source);
         try
         {
             if (!PathConflictResolver.Exists(source))
@@ -289,6 +290,7 @@ public sealed class TidyExecutor
     private HistoryEntry DoRecycle(string source, bool isDir, string? rule)
     {
         var entry = new HistoryEntry { Op = HistoryOp.Recycle, SourcePath = source, IsDirectory = isDir, RuleName = rule };
+        entry.Size = isDir ? 0 : SizeOf(source);
         if (!PathConflictResolver.Exists(source)) return Skip(entry, CoreText.Get("Msg.NotFound"));
         if (!isDir && _lockChecker.IsLocked(source)) return Skip(entry, CoreText.Get("Msg.Locked"));
         if (_recycleBin.SendToRecycleBin(source, out var error))
@@ -316,6 +318,29 @@ public sealed class TidyExecutor
         entry.Status = HistoryEntryStatus.Skipped;
         entry.Message = message;
         return entry;
+    }
+
+    /// <summary>Bytes of a file before it is moved or recycled (statistics); 0 when it cannot be read.</summary>
+    private static long SizeOf(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? new FileInfo(path).Length : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// What the rules would do with <paramref name="candidate"/> (nothing is touched): the winning rule, its action
+    /// and the expanded destination. Used by the rule test box.
+    /// </summary>
+    public static TidyPlanItem? Plan(FileCandidate candidate, IReadOnlyList<TidyRule> rules, AppSettings settings, DateTime now)
+    {
+        var matches = RuleEvaluator.Evaluate(candidate, rules, new RuleEvaluationContext { Now = now, ApplyCooldown = true, Settings = settings });
+        return matches.Count == 0 ? null : CreatePlanItem(candidate, matches, settings, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
     }
 
     // ------------------------------------------------------------------ undo

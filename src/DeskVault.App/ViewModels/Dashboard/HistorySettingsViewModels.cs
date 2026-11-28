@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -160,9 +161,63 @@ public sealed partial class SettingsPageViewModel : ObservableObject
         AutoStart = StartupManager.IsEnabled(AppHost.ExecutablePath);
         RestoreIconsOnExit = s.RestoreIconsOnExit;
         AutoCheckUpdates = s.AutoCheckUpdates;
+        QuietOnFullScreen = s.QuietOnFullScreen;
         PinnedPaths.Clear();
         foreach (var p in s.PinnedPaths) PinnedPaths.Add(p);
+        SyncQuiet();
         _loading = false;
+    }
+
+    // ------------------------------------------------------------------ quiet mode
+
+    [ObservableProperty] private bool _quietOnFullScreen;
+    [ObservableProperty] private bool _quietIsManual;
+    [ObservableProperty] private string _quietStatus = "";
+
+    /// <summary>What quiet mode is doing right now (empty while it is off).</summary>
+    private void SyncQuiet()
+    {
+        var quiet = AppHost.Current.Quiet;
+        quiet?.Evaluate();
+        QuietIsManual = quiet?.IsManual == true;
+        var until = AppHost.Current.Settings.QuietUntil;
+        QuietStatus = quiet?.Reason switch
+        {
+            QuietReason.Manual when until == QuietMode.Indefinitely => Loc.T("S.Quiet.State.UntilOff"),
+            QuietReason.Manual when until is { } u => Loc.F("S.Quiet.State.Until", u.ToString("t", CultureInfo.CurrentCulture)),
+            QuietReason.FullScreen => Loc.T("S.Quiet.State.FullScreen"),
+            QuietReason.Presentation => Loc.T("S.Quiet.State.Presentation"),
+            _ => "",
+        };
+    }
+
+    partial void OnQuietOnFullScreenChanged(bool value)
+    {
+        if (_loading) return;
+        AppHost.Current.Settings.QuietOnFullScreen = value;
+        Save();
+        SyncQuiet();
+    }
+
+    [RelayCommand]
+    private void QuietOneHour()
+    {
+        AppHost.Current.Quiet?.QuietFor(TimeSpan.FromHours(1));
+        SyncQuiet();
+    }
+
+    [RelayCommand]
+    private void QuietUntilOff()
+    {
+        AppHost.Current.Quiet?.QuietFor(null);
+        SyncQuiet();
+    }
+
+    [RelayCommand]
+    private void QuietEnd()
+    {
+        AppHost.Current.Quiet?.EndManual();
+        SyncQuiet();
     }
 
     private void Save() => AppHost.Current.SaveSettings();

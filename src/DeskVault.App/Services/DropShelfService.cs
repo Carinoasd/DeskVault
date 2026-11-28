@@ -79,8 +79,22 @@ public sealed class DropShelfService : IDisposable
             ViewModel.Add(files);
             ShowAtEdge(monitor, left);
         };
-        t.Show();
+        if (!_quiet) t.Show();
         _triggers.Add(t);
+    }
+
+    private bool _quiet;
+
+    /// <summary>Quiet mode (full screen or by hand): the edge strips step aside until it ends.</summary>
+    public void SetQuiet(bool quiet)
+    {
+        if (_quiet == quiet) return;
+        _quiet = quiet;
+        foreach (var t in _triggers)
+        {
+            if (quiet) t.Hide();
+            else t.Show();
+        }
     }
 
     private DropShelfWindow EnsureWindow() => _window ??= new DropShelfWindow(ViewModel);

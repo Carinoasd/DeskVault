@@ -46,6 +46,9 @@ public sealed class IconService : IDisposable
         _queue.Add((key, path, sizePx, thumbnail, img => dispatcher.BeginInvoke(() => done(img))));
     }
 
+    /// <summary>Forgets every cached icon (the "refresh all icons" command).</summary>
+    public void InvalidateAll() => _memory.Clear();
+
     public void Invalidate(string path)
     {
         foreach (var k in _memory.Keys.Where(k => k.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase)).ToList())

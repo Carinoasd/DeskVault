@@ -3,6 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:vm="clr-namespace:DeskVault.App.ViewModels"
+                 xmlns:ctl="clr-namespace:DeskVault.App.Controls"
                  Width="760" Height="720" MinWidth="620" MinHeight="520" WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True" WindowBackdropType="None" ShowInTaskbar="False"
                  Title="{DynamicResource S.Rule.EditorTitle}"
@@ -104,6 +105,10 @@
                             <TextBlock Text="{DynamicResource S.Rule.OverrideWhitelist}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </DockPanel>
                     </StackPanel>
+                </Border>
+                <TextBlock Text="{DynamicResource S.RuleTest.Title}" Style="{StaticResource DV.SectionTitle}" />
+                <Border Style="{StaticResource DV.Card}" Padding="16,12">
+                    <ctl:RuleTestBox x:Name="TestBox" />
                 </Border>
             </StackPanel>
         </ScrollViewer>

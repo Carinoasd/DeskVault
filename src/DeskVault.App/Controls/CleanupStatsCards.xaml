@@ -1,0 +1,43 @@
+<UserControl x:Class="DeskVault.App.Controls.CleanupStatsCards"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="StatCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource DV.CardBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DV.CardBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="18,12" />
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource DV.TextPrimary}" />
+        </Style>
+        <Style x:Key="StatLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Foreground" Value="{DynamicResource DV.TextSecondary}" />
+        </Style>
+    </UserControl.Resources>
+    <UniformGrid Columns="3">
+        <Border Style="{StaticResource StatCard}" Margin="0,0,6,0">
+            <StackPanel>
+                <TextBlock x:Name="ArchivedValue" Style="{StaticResource StatValue}" />
+                <TextBlock Text="{DynamicResource S.Stats.Archived}" Style="{StaticResource StatLabel}" />
+            </StackPanel>
+        </Border>
+        <Border Style="{StaticResource StatCard}" Margin="3,0">
+            <StackPanel>
+                <TextBlock x:Name="FreedValue" Style="{StaticResource StatValue}" />
+                <TextBlock Text="{DynamicResource S.Stats.Freed}" Style="{StaticResource StatLabel}" />
+            </StackPanel>
+        </Border>
+        <Border Style="{StaticResource StatCard}" Margin="6,0,0,0">
+            <StackPanel>
+                <TextBlock x:Name="ProtectedValue" Style="{StaticResource StatValue}" />
+                <TextBlock Text="{DynamicResource S.Stats.Protected}" Style="{StaticResource StatLabel}" />
+            </StackPanel>
+        </Border>
+    </UniformGrid>
+</UserControl>

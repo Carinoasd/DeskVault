@@ -8,6 +8,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="32,20,32,32">
             <ctl:PageHeader Title="{DynamicResource S.Nav.Tidy}" Subtitle="{DynamicResource S.Tidy.Question}" ShowSwitch="True" IsOn="{Binding TidyEnabled}" />
+            <ctl:CleanupStatsCards Margin="0,0,0,12" />
 
             <WrapPanel>
                 <ctl:SelectorCard GroupName="Mode" Title="{DynamicResource S.Tidy.Mode.Suggest}" Description="{DynamicResource S.Tidy.Mode.Suggest.Desc}"
@@ -35,6 +36,15 @@
                     <ui:Button Appearance="Primary" Content="{DynamicResource S.Tidy.PreviewButton}" Command="{Binding PreviewCleanupCommand}" />
                 </StackPanel>
             </ui:CardControl>
+
+            <!-- Rule test box: which rule wins for a file name, size and age, and where the file would go -->
+            <ui:CardExpander x:Name="RuleTestCard" Margin="0,0,0,8" ContentPadding="20,12">
+                <ui:CardExpander.Icon><ui:FontIcon Glyph="&#xE9D5;" FontFamily="Segoe MDL2 Assets" /></ui:CardExpander.Icon>
+                <ui:CardExpander.Header>
+                    <TextBlock Text="{DynamicResource S.RuleTest.Title}" Style="{StaticResource DV.Body}" />
+                </ui:CardExpander.Header>
+                <ctl:RuleTestBox x:Name="RuleTest" />
+            </ui:CardExpander>
 
             <ui:CardControl Margin="0,0,0,8">
                 <ui:CardControl.Icon><ui:SymbolIcon Symbol="Archive24" /></ui:CardControl.Icon>

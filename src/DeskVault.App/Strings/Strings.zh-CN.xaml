@@ -438,7 +438,7 @@
     <!-- 极速搜索 -->
     <sys:String x:Key="S.Search.Title">极速搜索</sys:String>
     <sys:String x:Key="S.Search.Placeholder">搜索工具、桌面文件与已归档文件（支持拼音首字母）</sys:String>
-    <sys:String x:Key="S.Search.Keys">Enter 打开 · Shift+Enter 管理员 · Ctrl+Enter 定位 · Ctrl+C 复制路径 · ↓ Space 预览 · Tab 动作 · Esc 关闭</sys:String>
+    <sys:String x:Key="S.Search.Keys">= 计算 · &gt; 指令 · Enter 打开 · Shift+Enter 管理员 · Ctrl+Enter 定位 · Ctrl+C 复制路径 · ↓ Space 预览 · Tab 动作 · Esc 关闭</sys:String>
     <sys:String x:Key="S.Search.ActOpen">打开</sys:String>
     <sys:String x:Key="S.Search.ActAdmin">以管理员身份打开</sys:String>
     <sys:String x:Key="S.Search.ActReveal">在资源管理器中定位</sys:String>
@@ -631,4 +631,62 @@
     <sys:String x:Key="S.Shelf.RenameFailed">无法重命名</sys:String>
     <sys:String x:Key="S.Shelves.FontSize">字体大小</sys:String>
     <sys:String x:Key="S.Shelves.CornerRadius">盒体圆角</sys:String>
+
+    <!-- 1.1: quiet mode, Alt+Q calculator and commands, rule test, statistics, note colours and export -->
+    <sys:String x:Key="S.Quiet.Menu">免打扰</sys:String>
+    <sys:String x:Key="S.Quiet.OneHour">1 小时</sys:String>
+    <sys:String x:Key="S.Quiet.UntilOff">直到关闭</sys:String>
+    <sys:String x:Key="S.Quiet.End">结束免打扰</sys:String>
+    <sys:String x:Key="S.Quiet.Auto">全屏游戏、视频或演示时自动免打扰</sys:String>
+    <sys:String x:Key="S.Quiet.State.UntilOff">免打扰中（直到关闭）</sys:String>
+    <sys:String x:Key="S.Quiet.State.Until">免打扰至 {0}</sys:String>
+    <sys:String x:Key="S.Quiet.State.FullScreen">全屏中，自动免打扰</sys:String>
+    <sys:String x:Key="S.Quiet.State.Presentation">演示模式，自动免打扰</sys:String>
+    <sys:String x:Key="S.Calc.Badge">计算器</sys:String>
+    <sys:String x:Key="S.Calc.Convert">换算</sys:String>
+    <sys:String x:Key="S.Calc.Copied">已复制</sys:String>
+    <sys:String x:Key="S.Calc.Err.Syntax">算式无法识别</sys:String>
+    <sys:String x:Key="S.Calc.Err.DivideByZero">不能除以零</sys:String>
+    <sys:String x:Key="S.Calc.Err.Overflow">数值超出范围</sys:String>
+    <sys:String x:Key="S.Calc.Err.TooDeep">括号层数过多</sys:String>
+    <sys:String x:Key="S.Calc.Err.TooLong">算式太长</sys:String>
+    <sys:String x:Key="S.Cmd.Badge">指令</sys:String>
+    <sys:String x:Key="S.Cmd.Lock">锁定电脑</sys:String>
+    <sys:String x:Key="S.Cmd.EmptyBin">清空回收站</sys:String>
+    <sys:String x:Key="S.Cmd.TidyPreview">立即预览大扫除</sys:String>
+    <sys:String x:Key="S.Cmd.Theme">切换深色／浅色</sys:String>
+    <sys:String x:Key="S.Cmd.Quiet">切换免打扰模式</sys:String>
+    <sys:String x:Key="S.Cmd.Archive">打开归档文件夹</sys:String>
+    <sys:String x:Key="S.Cmd.RefreshIcons">刷新全部图标</sys:String>
+    <sys:String x:Key="S.RuleTest.Title">测试文件名</sys:String>
+    <sys:String x:Key="S.RuleTest.Name">文件名，例如 报价单.pdf</sys:String>
+    <sys:String x:Key="S.RuleTest.SizeMB">大小 (MB)</sys:String>
+    <sys:String x:Key="S.RuleTest.AgeDays">天数</sys:String>
+    <sys:String x:Key="S.RuleTest.UnitMB">MB</sys:String>
+    <sys:String x:Key="S.RuleTest.UnitDays">天</sys:String>
+    <sys:String x:Key="S.RuleTest.Match">{0}：{1}</sys:String>
+    <sys:String x:Key="S.RuleTest.MoveTo">移到 {0}</sys:String>
+    <sys:String x:Key="S.RuleTest.Rename">改名为 {0}</sys:String>
+    <sys:String x:Key="S.RuleTest.Recycle">送入回收站</sys:String>
+    <sys:String x:Key="S.RuleTest.AddToBox">加入收纳盒</sys:String>
+    <sys:String x:Key="S.RuleTest.NoMatch">没有规则匹配（或仍在冷却期内）</sys:String>
+    <sys:String x:Key="S.RuleTest.Protected">受白名单或固定保护，不会被整理</sys:String>
+    <sys:String x:Key="S.RuleTest.Temporary">下载中或临时文件，不会被整理</sys:String>
+    <sys:String x:Key="S.RuleTest.BadRegex">正则表达式有误</sys:String>
+    <sys:String x:Key="S.Stats.Archived">累计归档</sys:String>
+    <sys:String x:Key="S.Stats.Freed">累计释放空间</sys:String>
+    <sys:String x:Key="S.Stats.Protected">白名单保护</sys:String>
+    <sys:String x:Key="S.Note.Color">色条</sys:String>
+    <sys:String x:Key="S.Color.Yellow">黄色</sys:String>
+    <sys:String x:Key="S.Note.ExportMd">导出为 Markdown…</sys:String>
+    <sys:String x:Key="S.Note.Exported">已导出便笺</sys:String>
+    <sys:String x:Key="S.Note.ExportFailed">无法导出</sys:String>
+    <sys:String x:Key="S.Md.Untitled">便笺</sys:String>
+    <sys:String x:Key="S.Md.Checklist">待办</sys:String>
+    <sys:String x:Key="S.Md.Countdowns">到期提醒</sys:String>
+    <sys:String x:Key="S.Md.Today">今天</sys:String>
+    <sys:String x:Key="S.Md.DaysLeft">剩 {0} 天</sys:String>
+    <sys:String x:Key="S.Md.Overdue">已过期 {0} 天</sys:String>
+    <sys:String x:Key="S.Count.WarnDays">几天前转橙色</sys:String>
+    <sys:String x:Key="S.Count.AlertDays">几天前转红色</sys:String>
 </ResourceDictionary>

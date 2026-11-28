@@ -549,9 +549,10 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         Id = r.GetInt64(0), Title = r.GetString(1), X = r.GetDouble(2), Y = r.GetDouble(3), Width = r.GetDouble(4), Height = r.GetDouble(5),
         IsCollapsed = r.GetInt32(6) != 0, AutoCollapse = r.GetInt32(7) != 0, IsLocked = r.GetInt32(8) != 0, IsVisible = r.GetInt32(9) != 0,
         BodyText = r.GetString(10), ActiveSection = (NoteSection)r.GetInt32(11), SortOrder = r.GetInt32(12),
+        Color = Enum.IsDefined(typeof(NoteColor), r.GetInt32(13)) ? (NoteColor)r.GetInt32(13) : NoteColor.None,
     };
 
-    private const string NoteCols = "id,title,x,y,w,h,collapsed,auto_collapse,locked,visible,body,section,sort_order";
+    private const string NoteCols = "id,title,x,y,w,h,collapsed,auto_collapse,locked,visible,body,section,sort_order,color";
 
     public List<StickyNote> GetNotes() => Query($"SELECT {NoteCols} FROM notes ORDER BY sort_order, id", MapNote);
 
@@ -561,19 +562,19 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         ("$t", n.Title), ("$x", n.X), ("$y", n.Y), ("$w", n.Width), ("$h", n.Height), ("$c", n.IsCollapsed ? 1 : 0),
         ("$ac", n.AutoCollapse ? 1 : 0), ("$l", n.IsLocked ? 1 : 0), ("$v", n.IsVisible ? 1 : 0), ("$b", n.BodyText),
-        ("$s", (int)n.ActiveSection), ("$so", n.SortOrder), ("$id", n.Id),
+        ("$s", (int)n.ActiveSection), ("$so", n.SortOrder), ("$col", (int)n.Color), ("$id", n.Id),
     };
 
     public long InsertNote(StickyNote note)
     {
-        note.Id = Insert("INSERT INTO notes(title,x,y,w,h,collapsed,auto_collapse,locked,visible,body,section,sort_order) " +
-                         "VALUES($t,$x,$y,$w,$h,$c,$ac,$l,$v,$b,$s,$so)", NoteArgs(note));
+        note.Id = Insert("INSERT INTO notes(title,x,y,w,h,collapsed,auto_collapse,locked,visible,body,section,sort_order,color) " +
+                         "VALUES($t,$x,$y,$w,$h,$c,$ac,$l,$v,$b,$s,$so,$col)", NoteArgs(note));
         return note.Id;
     }
 
     public void UpdateNote(StickyNote note) =>
-        Exec("UPDATE notes SET title=$t,x=$x,y=$y,w=$w,h=$h,collapsed=$c,auto_collapse=$ac,locked=$l,visible=$v,body=$b,section=$s,sort_order=$so WHERE id=$id",
-            NoteArgs(note));
+        Exec("UPDATE notes SET title=$t,x=$x,y=$y,w=$w,h=$h,collapsed=$c,auto_collapse=$ac,locked=$l,visible=$v,body=$b,section=$s,sort_order=$so,color=$col " +
+             "WHERE id=$id", NoteArgs(note));
 
     public void DeleteNote(long id)
     {
@@ -606,6 +607,16 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
 
     public void DeleteChecklistItem(long id) => Exec("DELETE FROM checklist WHERE id=$id", ("$id", id));
 
+    /// <summary>Writes a new order for a note's to-do items (one transaction).</summary>
+    public void ReorderChecklist(IReadOnlyList<long> orderedIds)
+    {
+        InTransaction(run =>
+        {
+            for (var i = 0; i < orderedIds.Count; i++)
+                run("UPDATE checklist SET sort_order=$s WHERE id=$id", new (string, object?)[] { ("$s", i + 1), ("$id", orderedIds[i]) });
+        });
+    }
+
     public int DeleteCompletedChecklist(long noteId) => Exec("DELETE FROM checklist WHERE note_id=$n AND is_done=1", ("$n", noteId));
 
     private static CountdownItem MapCountdown(SqliteDataReader r) => new()
@@ -613,9 +624,10 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         Id = r.GetInt64(0), NoteId = r.GetInt64(1), Title = r.GetString(2), Memo = r.IsDBNull(3) ? null : r.GetString(3),
         TargetDate = PD(r.GetString(4)), Recurrence = (Recurrence)r.GetInt32(5), AnchorDay = r.GetInt32(6), CreatedAt = PD(r.GetString(7)),
         LastCompletedAt = PDN(r.GetValue(8)), IsCompleted = r.GetInt32(9) != 0, SortOrder = r.GetInt32(10),
+        WarnDays = r.GetInt32(11), AlertDays = r.GetInt32(12),
     };
 
-    private const string CountdownCols = "id,note_id,title,memo,target_date,recurrence,anchor_day,created_at,last_completed_at,is_completed,sort_order";
+    private const string CountdownCols = "id,note_id,title,memo,target_date,recurrence,anchor_day,created_at,last_completed_at,is_completed,sort_order,warn_days,alert_days";
 
     public List<CountdownItem> GetCountdowns(long noteId) =>
         Query($"SELECT {CountdownCols} FROM countdowns WHERE note_id=$n ORDER BY is_completed, target_date, id", MapCountdown, ("$n", noteId));
@@ -626,20 +638,21 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     private static (string, object?)[] CountdownArgs(CountdownItem c) => new (string, object?)[]
     {
         ("$n", c.NoteId), ("$t", c.Title), ("$m", c.Memo), ("$td", D(c.TargetDate)), ("$r", (int)c.Recurrence), ("$a", c.AnchorDay),
-        ("$ca", D(c.CreatedAt)), ("$lc", c.LastCompletedAt is { } l ? D(l) : null), ("$ic", c.IsCompleted ? 1 : 0), ("$s", c.SortOrder), ("$id", c.Id),
+        ("$ca", D(c.CreatedAt)), ("$lc", c.LastCompletedAt is { } l ? D(l) : null), ("$ic", c.IsCompleted ? 1 : 0), ("$s", c.SortOrder),
+        ("$wd", Math.Max(0, c.WarnDays)), ("$ad", Math.Max(0, c.AlertDays)), ("$id", c.Id),
     };
 
     public long InsertCountdown(CountdownItem item)
     {
         if (item.AnchorDay == 0) item.AnchorDay = item.TargetDate.Day;
-        item.Id = Insert("INSERT INTO countdowns(note_id,title,memo,target_date,recurrence,anchor_day,created_at,last_completed_at,is_completed,sort_order) " +
-                         "VALUES($n,$t,$m,$td,$r,$a,$ca,$lc,$ic,$s)", CountdownArgs(item));
+        item.Id = Insert("INSERT INTO countdowns(note_id,title,memo,target_date,recurrence,anchor_day,created_at,last_completed_at,is_completed,sort_order,warn_days,alert_days) " +
+                         "VALUES($n,$t,$m,$td,$r,$a,$ca,$lc,$ic,$s,$wd,$ad)", CountdownArgs(item));
         return item.Id;
     }
 
     public void UpdateCountdown(CountdownItem item) =>
         Exec("UPDATE countdowns SET note_id=$n,title=$t,memo=$m,target_date=$td,recurrence=$r,anchor_day=$a,created_at=$ca,last_completed_at=$lc," +
-             "is_completed=$ic,sort_order=$s WHERE id=$id", CountdownArgs(item));
+             "is_completed=$ic,sort_order=$s,warn_days=$wd,alert_days=$ad WHERE id=$id", CountdownArgs(item));
 
     public void DeleteCountdown(long id) => Exec("DELETE FROM countdowns WHERE id=$id", ("$id", id));
 
@@ -717,8 +730,9 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
                 e.BatchId = batch.Id;
                 using var cmd = c.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = "INSERT INTO history_entries(batch_id,op,source_path,dest_path,status,message,rule_name,is_directory,box_id) " +
-                                  "VALUES($b,$o,$sp,$dp,$st,$m,$r,$dir,$box); SELECT last_insert_rowid();";
+                cmd.CommandText = "INSERT INTO history_entries(batch_id,op,source_path,dest_path,status,message,rule_name,is_directory,box_id,size) " +
+                                  "VALUES($b,$o,$sp,$dp,$st,$m,$r,$dir,$box,$size); SELECT last_insert_rowid();";
+                cmd.Parameters.AddWithValue("$size", Math.Max(0, e.Size));
                 cmd.Parameters.AddWithValue("$b", e.BatchId);
                 cmd.Parameters.AddWithValue("$o", (int)e.Op);
                 cmd.Parameters.AddWithValue("$sp", e.SourcePath);
@@ -739,10 +753,10 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         Id = r.GetInt64(0), BatchId = r.GetInt64(1), Op = (HistoryOp)r.GetInt32(2), SourcePath = r.GetString(3),
         DestPath = r.IsDBNull(4) ? null : r.GetString(4), Status = (HistoryEntryStatus)r.GetInt32(5),
         Message = r.IsDBNull(6) ? null : r.GetString(6), RuleName = r.IsDBNull(7) ? null : r.GetString(7),
-        IsDirectory = r.GetInt32(8) != 0, BoxId = r.IsDBNull(9) ? null : r.GetInt64(9),
+        IsDirectory = r.GetInt32(8) != 0, BoxId = r.IsDBNull(9) ? null : r.GetInt64(9), Size = r.GetInt64(10),
     };
 
-    private const string EntryCols = "id,batch_id,op,source_path,dest_path,status,message,rule_name,is_directory,box_id";
+    private const string EntryCols = "id,batch_id,op,source_path,dest_path,status,message,rule_name,is_directory,box_id,size";
 
     private static HistoryBatch MapBatch(SqliteDataReader r) => new()
     {
@@ -780,8 +794,35 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
 
     public int ClearHistory()
     {
+        // The totals keep counting what was done before the history was cleared.
+        var totals = GetCleanupStats();
+        SetValue(StatsCarryKey, string.Create(CultureInfo.InvariantCulture, $"{totals.ArchivedCount}|{totals.FreedBytes}"));
         Exec("DELETE FROM history_entries");
         return Exec("DELETE FROM history_batches");
+    }
+
+    private const string StatsCarryKey = "stats_carry";
+
+    /// <summary>
+    /// Totals for the dashboard cards: files archived by the tidy rules (manual or automatic) and the bytes they and
+    /// the duplicate and large-file clean-ups took off the disk or the desktop. Undone and failed entries do not
+    /// count; totals survive clearing the history.
+    /// </summary>
+    public CleanupStats GetCleanupStats()
+    {
+        var (count, bytes) = Query(
+            "SELECT COUNT(CASE WHEN e.op=0 AND b.source IN (0,1) THEN 1 END), " +
+            "COALESCE(SUM(CASE WHEN (e.op=0 AND b.source IN (0,1)) OR (e.op=3 AND b.source IN (3,4)) THEN e.size ELSE 0 END),0) " +
+            "FROM history_entries e JOIN history_batches b ON b.id=e.batch_id WHERE e.status=0",
+            r => (r.GetInt64(0), r.GetInt64(1))).First();
+        if (GetValue(StatsCarryKey) is { } carry && carry.Split('|') is [var c, var b]
+            && long.TryParse(c, NumberStyles.Integer, CultureInfo.InvariantCulture, out var carriedCount)
+            && long.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out var carriedBytes))
+        {
+            count += Math.Max(0, carriedCount);
+            bytes += Math.Max(0, carriedBytes);
+        }
+        return new CleanupStats(count, bytes);
     }
 
     /// <summary>Destinations of successful automatic/manual archive moves (for search source ③).</summary>
