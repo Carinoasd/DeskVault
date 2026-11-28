@@ -640,3 +640,25 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 ### 新增測試（`DockPopupTests`，4 項）
 
 預覽窗必須非分層（不得 `AllowsTransparency = true`、不得動畫 `Opacity`）、只有預覽窗會註冊 DWM 縮圖；縮圖在收起、關閉、切換、移除卡片時都釋放，260／350 ms 延遲、Dock 關閉時全部關閉；堆疊前 24 項、`Space` 快速預覽；格狀方向鍵（含最後一列較短）。
+
+## Phase 5：全螢幕啟動台（`LaunchpadWindow`）＋ 主控台「浮動 Dock」設定頁 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **618 / 618 通過**（含三語完整性、ASCII `\uXXXX` 圖示與對比度稽核）；沙盒截圖確認啟動台（輸入 `wx` 以拼音首字母命中「微信」、分類膠囊）、主控台「浮動 Dock」頁與引導精靈的 Dock 開關。
+
+### 新增檔案
+
+- `Core/Dock/LaunchpadCatalog.cs`：啟動台目錄＝全部收納盒項目（依收納盒、分頁、項目順序；虛擬項目除外）＋釘選在 Dock 的程式，同一路徑只出現一次並合併所屬分頁；分類膠囊＝分頁名稱；篩選沿用極速搜尋的 `SearchMatcher`（全拼、首字母、子字串、模糊），別名命中時略高於名稱命中。
+- `Views/LaunchpadWindow.cs`：在滑鼠所在螢幕展開的半透明磨砂全螢幕覆蓋層（`Topmost`，深／淺主題，淡入 140 ms、淡出 100 ms）。頂部居中圓角搜尋列一開啟即取得焦點，直接打字即過濾；下方是「全部」＋各分頁膠囊（`Tab`／`Shift+Tab` 切換）；中央 64 px 大圖示網格，方向鍵選擇、`Enter` 開啟、`Space` 呼叫 `QuickPreviewWindow`；點圖示開啟後自動關閉，點背景空白處或 `Esc`（搜尋列有字時先清空）立即淡出；失去焦點也會關閉（快速預覽開著時除外）。開啟時 Dock 保持在它上方，仍可直接點擊。
+- `Views/Pages/DockPage.xaml(.cs)`、`ViewModels/Dashboard/DockPageViewModel.cs`：主控台左側導覽「桌面收納盒」正下方新增「浮動 Dock」頁——頁首主開關、搭配 Windows「自動隱藏工作列」的提示卡（一鍵開啟 `ms-settings:taskbar`）、三張純 XAML 向量樣式選擇卡（`Themes/Wireframes.xaml` 新增 `WF.Dock.Glass/DeepDark/Flat`）、停靠邊緣／顯示模式／多螢幕、圖示大小 36–64 px／波浪放大 1.0×（關閉）–1.7×／膠囊不透明度滑桿（即時生效）、七個內建圖示開關、資料夾堆疊清單（加入資料夾、加入收納盒分頁、上移、下移、移除）。依使用者介面通則，不加多餘的副標題與說明小字。
+- `Alt+L`：`HotkeyKind.Launchpad`，**只在浮動 Dock 開啟時註冊**——從 1.1 升級的使用者不會無預警被搶走其他程式的 `Alt+L`；Dock 開關時自動重新註冊。設定頁「全域快捷鍵」可自訂；系統托盤選單新增「啟動台」與「浮動 Dock」開關；Dock 的火箭圖示開啟啟動台。
+- 引導精靈第 3 步新增「開啟浮動 Dock 與全螢幕啟動台」開關（新安裝預設開啟）；升級使用者的設定沒有這個欄位，維持關閉。
+- 三語字典新增 42 個鍵（`S.Nav.Dock`、`S.Dock.*`、`S.Launchpad.*`、`S.Tray.Launchpad`、`S.Tray.Dock`、`S.Set.HotkeyLaunchpad`、`S.Onb.EnableDock`），三份字典各 689 個鍵完全一致。
+
+### 沙盒發現並修正
+
+- **啟動台誤觸全螢幕免打擾**：DeskVault 自己的全螢幕覆蓋層讓 Windows 回報「忙碌」（`QUNS_BUSY`），開啟期間 Dock、邊緣感應條與通知都被收起（沙盒日誌 `Quiet mode: FullScreen`）。`QuietModeService` 改為啟動台開著或前景是 DeskVault 自己的視窗時不採計此狀態（新增 `FullScreenDetector.ForegroundIsOwnProcess`）；重跑後不再出現。
+- **有別名的項目在任何搜尋都會命中**：別名分數為 0 時也被加了 2 分；改為只有真的命中才加分（測試抓到）。
+
+### 新增測試（`LaunchpadTests`，6 項）
+
+目錄順序、去重與分類合併、虛擬項目與堆疊排除、釘選程式加入；分類篩選、拼音首字母／全拼／別名搜尋、無結果；名稱取法；啟動台的螢幕、淡入、焦點、`Esc`／`Space`、背景點擊、不觸發免打擾、Dock 在上方；`Alt+L` 只在 Dock 開啟時註冊、托盤與設定頁；Dock 頁位置與每個設定、樣式示意圖、引導精靈開關、`AppSettings.DockEnabled` 預設為關閉。稽核 `DashboardPages_ScrollInOneContainer…` 的頁面數由 8 更新為 9。

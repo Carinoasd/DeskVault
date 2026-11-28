@@ -1,0 +1,146 @@
+<Page x:Class="DeskVault.App.Views.Pages.DockPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:ctl="clr-namespace:DeskVault.App.Controls"
+      xmlns:d="clr-namespace:DeskVault.App.ViewModels.Dashboard"
+      xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core">
+    <StackPanel Margin="32,20,32,32">
+        <ctl:PageHeader Title="{DynamicResource S.Nav.Dock}" ShowSwitch="True" IsOn="{Binding DockEnabled}" />
+
+        <ui:CardControl Margin="0,0,0,12">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Lightbulb24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <TextBlock Text="{DynamicResource S.Dock.TaskbarTip}" Style="{StaticResource DV.Body}" TextWrapping="Wrap" />
+            </ui:CardControl.Header>
+            <ui:Button Content="{DynamicResource S.Dock.TaskbarSettings}" Command="{Binding OpenTaskbarSettingsCommand}" />
+        </ui:CardControl>
+
+        <WrapPanel>
+            <ctl:SelectorCard GroupName="DockStyle" Title="{DynamicResource S.Dock.Style.Glass}" Preview="{StaticResource WF.Dock.Glass}"
+                              IsChecked="{Binding DockStyle, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DockStyle.Glass}}" />
+            <ctl:SelectorCard GroupName="DockStyle" Title="{DynamicResource S.Dock.Style.DeepDark}" Preview="{StaticResource WF.Dock.DeepDark}"
+                              IsChecked="{Binding DockStyle, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DockStyle.DeepDark}}" />
+            <ctl:SelectorCard GroupName="DockStyle" Title="{DynamicResource S.Dock.Style.Flat}" Preview="{StaticResource WF.Dock.Flat}"
+                              IsChecked="{Binding DockStyle, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:DockStyle.Flat}}" />
+        </WrapPanel>
+
+        <TextBlock Text="{DynamicResource S.Dock.Placement}" Style="{StaticResource DV.SectionTitle}" />
+        <Border Style="{StaticResource DV.Card}" Padding="16,4">
+            <StackPanel>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="200" SelectedIndex="{Binding EdgeIndex}">
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Edge.Bottom}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Edge.Left}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Edge.Right}" />
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource S.Dock.Edge}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="200" SelectedIndex="{Binding VisibilityIndex}">
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Visibility.Smart}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Visibility.AutoHide}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Visibility.Always}" />
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource S.Dock.Visibility}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}" BorderThickness="0">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="200" SelectedIndex="{Binding MonitorIndex}">
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Monitor.Primary}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.Monitor.Follow}" />
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource S.Dock.Monitor}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="{DynamicResource S.Dock.Appearance}" Style="{StaticResource DV.SectionTitle}" />
+        <Border Style="{StaticResource DV.Card}" Padding="16,4">
+            <StackPanel>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Width="56" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource DV.Caption}">
+                            <Run Text="{Binding IconSize, Mode=OneWay, StringFormat={}{0:0}}" /><Run Text=" px" />
+                        </TextBlock>
+                        <Slider DockPanel.Dock="Right" Width="240" Minimum="36" Maximum="64" Value="{Binding IconSize}" IsSnapToTickEnabled="True" TickFrequency="2" />
+                        <TextBlock Text="{DynamicResource S.Dock.IconSize}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Width="56" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource DV.Caption}"
+                                   Text="{Binding MagnificationText}" />
+                        <Slider DockPanel.Dock="Right" Width="240" Minimum="1" Maximum="1.7" Value="{Binding Magnification}" IsSnapToTickEnabled="True" TickFrequency="0.05" />
+                        <TextBlock Text="{DynamicResource S.Dock.Magnification}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}" BorderThickness="0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Width="56" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource DV.Caption}">
+                            <Run Text="{Binding OpacityPercent, Mode=OneWay, StringFormat={}{0:0}}" /><Run Text="%" />
+                        </TextBlock>
+                        <Slider DockPanel.Dock="Right" Width="240" Minimum="40" Maximum="100" Value="{Binding OpacityPercent}" IsSnapToTickEnabled="True" TickFrequency="1" />
+                        <TextBlock Text="{DynamicResource S.Dock.Opacity}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="{DynamicResource S.Dock.BuiltIns}" Style="{StaticResource DV.SectionTitle}" />
+        <Border Style="{StaticResource DV.Card}" Padding="16,12">
+            <WrapPanel>
+                <CheckBox Content="{DynamicResource S.Dock.ThisPc}" IsChecked="{Binding ShowThisPc}" Margin="0,4,24,4" />
+                <CheckBox Content="{DynamicResource S.Dock.Launchpad}" IsChecked="{Binding ShowLaunchpad}" Margin="0,4,24,4" />
+                <CheckBox Content="{DynamicResource S.Dock.Calendar}" IsChecked="{Binding ShowCalendar}" Margin="0,4,24,4" />
+                <CheckBox Content="{DynamicResource S.Dock.Dashboard}" IsChecked="{Binding ShowDashboard}" Margin="0,4,24,4" />
+                <CheckBox Content="{DynamicResource S.Dock.SearchTile}" IsChecked="{Binding ShowSearch}" Margin="0,4,24,4" />
+                <CheckBox Content="{DynamicResource S.Virtual.RecycleBin}" IsChecked="{Binding ShowRecycleBin}" Margin="0,4,24,4" />
+                <CheckBox Content="{DynamicResource S.Dock.ShowRunning}" IsChecked="{Binding ShowRunning}" Margin="0,4,24,4" />
+            </WrapPanel>
+        </Border>
+
+        <DockPanel Margin="0,18,0,8">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ComboBox Width="220" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" DisplayMemberPath="Name" Margin="0,0,8,0" />
+                <ui:Button Content="{DynamicResource S.Dock.AddTabStack}" Command="{Binding AddTabStackCommand}" Margin="0,0,8,0">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="TabDesktop24" /></ui:Button.Icon>
+                </ui:Button>
+                <ui:Button Appearance="Primary" Content="{DynamicResource S.Dock.AddFolderStack}" Command="{Binding AddFolderStackCommand}">
+                    <ui:Button.Icon><ui:SymbolIcon Symbol="FolderAdd24" /></ui:Button.Icon>
+                </ui:Button>
+            </StackPanel>
+            <TextBlock Text="{DynamicResource S.Dock.Stacks}" Style="{StaticResource DV.SectionTitle}" Margin="0" VerticalAlignment="Center" />
+        </DockPanel>
+        <Border Style="{StaticResource DV.Card}" Padding="16,4">
+            <ItemsControl ItemsSource="{Binding Stacks}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type d:DockStackRow}">
+                        <Border Style="{StaticResource DV.Row}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE74A;" ToolTip="{DynamicResource S.Dock.MoveUp}"
+                                            Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE74B;" ToolTip="{DynamicResource S.Dock.MoveDown}"
+                                            Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource DV.IconButton}" Content="&#xE74D;" ToolTip="{DynamicResource S.Common.Remove}"
+                                            Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" />
+                                </StackPanel>
+                                <ui:SymbolIcon DockPanel.Dock="Left" Symbol="Folder24" Margin="0,0,14,0" FontSize="20" Foreground="{DynamicResource DV.Accent}" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource DV.Body}" />
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource DV.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+    </StackPanel>
+</Page>

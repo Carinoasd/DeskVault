@@ -136,6 +136,13 @@
                     </ui:CardControl.Header>
                     <ui:ToggleSwitch IsChecked="{Binding HideNativeIcons}" />
                 </ui:CardControl>
+                <ui:CardControl Margin="0,8,0,0">
+                    <ui:CardControl.Icon><ui:SymbolIcon Symbol="Dock24" /></ui:CardControl.Icon>
+                    <ui:CardControl.Header>
+                        <TextBlock Text="{DynamicResource S.Onb.EnableDock}" Style="{StaticResource DV.Body}" />
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch IsChecked="{Binding EnableDock}" />
+                </ui:CardControl>
             </StackPanel>
         </Grid>
     </DockPanel>

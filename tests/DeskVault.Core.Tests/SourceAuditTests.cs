@@ -293,7 +293,7 @@ public class SourceAuditTests
     {
         string[] scrolling = { "ScrollViewer", "DynamicScrollViewer", "ListBox", "ListView", "DataGrid", "TreeView" };
         var pages = Directory.EnumerateFiles(Path.Combine(AppDir, "Views", "Pages"), "*.xaml").ToList();
-        Assert.Equal(8, pages.Count);
+        Assert.Equal(9, pages.Count);
         foreach (var page in pages)
         {
             var root = XDocument.Load(page).Root!;

@@ -139,6 +139,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private string _hotkeySearch = "";
     [ObservableProperty] private string _hotkeyDropShelf = "";
     [ObservableProperty] private string _hotkeyToggle = "";
+    [ObservableProperty] private string _hotkeyLaunchpad = "";
     [ObservableProperty] private string _whitelistExtensions = "";
     [ObservableProperty] private string _whitelistNames = "";
     [ObservableProperty] private bool _autoStart;
@@ -161,6 +162,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         HotkeySearch = s.HotkeySearch;
         HotkeyDropShelf = s.HotkeyDropShelf;
         HotkeyToggle = s.HotkeyToggleDesktop;
+        HotkeyLaunchpad = s.HotkeyLaunchpad;
         WhitelistExtensions = string.Join(", ", s.WhitelistExtensions);
         WhitelistNames = string.Join(", ", s.WhitelistNames);
         AutoStart = StartupManager.IsEnabled(AppHost.ExecutablePath);
@@ -320,7 +322,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private void ApplyHotkeys()
     {
-        foreach (var h in new[] { HotkeySearch, HotkeyDropShelf, HotkeyToggle })
+        foreach (var h in new[] { HotkeySearch, HotkeyDropShelf, HotkeyToggle, HotkeyLaunchpad })
         {
             if (!string.IsNullOrWhiteSpace(h) && !HotkeyGesture.TryParse(h, out _))
             {
@@ -332,6 +334,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         s.HotkeySearch = Normalize(HotkeySearch);
         s.HotkeyDropShelf = Normalize(HotkeyDropShelf);
         s.HotkeyToggleDesktop = Normalize(HotkeyToggle);
+        s.HotkeyLaunchpad = Normalize(HotkeyLaunchpad);
         Save();
         var failed = AppHost.Current.Hotkeys?.RegisterFromSettings() ?? Array.Empty<string>();
         HotkeyMessage = failed.Count == 0 ? Loc.T("S.Set.HotkeysApplied") : Loc.F("S.Set.HotkeysFailed", string.Join("、", failed));

@@ -59,6 +59,7 @@ public partial class DashboardWindow
         DashboardPage.Radar => typeof(RadarPage),
         DashboardPage.History => typeof(HistoryPage),
         DashboardPage.Settings => typeof(SettingsPage),
+        DashboardPage.Dock => typeof(DockPage),
         _ => typeof(ShelvesPage),
     };
 

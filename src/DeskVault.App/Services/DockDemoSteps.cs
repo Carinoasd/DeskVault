@@ -83,6 +83,11 @@ public static class DockDemoSteps
             AppHost.Current.Dock?.Refresh();
         }));
         DiagnosticsCapture.Steps.Add(("dock_preview_close", () => AppHost.Current.Dock?.Popups.DismissPreview()));
+        DiagnosticsCapture.Steps.Add(("dock_page", () => Views.DashboardLauncher.Show(Views.DashboardPage.Dock)));
+        DiagnosticsCapture.Steps.Add(("dock_page_more", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Dock, 700)));
+        DiagnosticsCapture.Steps.Add(("dock_launchpad", Views.LaunchpadWindow.Toggle));
+        DiagnosticsCapture.Steps.Add(("dock_launchpad_search", () => Views.LaunchpadWindow.Current?.DemoSearch("wx")));
+        DiagnosticsCapture.Steps.Add(("dock_launchpad_close", () => Views.LaunchpadWindow.Current?.CloseLaunchpad()));
         DiagnosticsCapture.Steps.Add(("dock_deepdark", () =>
         {
             var s = AppHost.Current.Settings;

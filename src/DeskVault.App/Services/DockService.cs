@@ -35,6 +35,7 @@ public sealed class DockService : IDisposable
     private bool _dragging;
     private bool _started;
     private string _layoutKey = "";
+    private bool? _hotkeyState;
 
     public DockService()
     {
@@ -112,6 +113,13 @@ public sealed class DockService : IDisposable
     private void ApplyEnabled()
     {
         var s = AppHost.Current.Settings;
+        // Alt+L belongs to the dock: registered while it is on, released when it is turned off.
+        if (_hotkeyState != s.DockEnabled)
+        {
+            var first = _hotkeyState == null;
+            _hotkeyState = s.DockEnabled;
+            if (!first) AppHost.Current.Hotkeys?.RegisterFromSettings();
+        }
         if (!s.DockEnabled || !s.OnboardingCompleted)
         {
             Stop();
@@ -331,7 +339,7 @@ public sealed class DockService : IDisposable
         if (s.DockShowDashboard)
         {
             var badge = DockBadge.Text(BadgeCount());
-            slots.Add(new DockSlotData { Key = "builtin:dashboard", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Dashboard, Label = Loc.T("S.Tray.OpenDashboard"), Badge = badge });
+            slots.Add(new DockSlotData { Key = "builtin:dashboard", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Dashboard, Label = Loc.T("S.Dock.Dashboard"), Badge = badge });
         }
         if (s.DockShowSearch)
             slots.Add(new DockSlotData { Key = "builtin:search", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Search, Label = Loc.F("S.Dock.Search", s.HotkeySearch) });

@@ -56,6 +56,18 @@ public static class FullScreenDetector
 
     private const uint MONITOR_DEFAULTTONULL = 0;
 
+    /// <summary>
+    /// The foreground window is one of DeskVault's own (the full-screen launchpad, a dialog): Windows then reports
+    /// "busy", but that full-screen window is DeskVault itself, not a game or a video.
+    /// </summary>
+    public static bool ForegroundIsOwnProcess()
+    {
+        var hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(hwnd, out var processId);
+        return processId == (uint)Environment.ProcessId;
+    }
+
     /// <summary>The QUERY_USER_NOTIFICATION_STATE value; 5 ("accepts notifications") when it cannot be read.</summary>
     public static int NotificationState()
     {

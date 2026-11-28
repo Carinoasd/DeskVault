@@ -180,6 +180,9 @@ public sealed class AppHost : IDisposable
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
+        Hotkeys.SetHandler(HotkeyKind.Launchpad, Views.LaunchpadWindow.Toggle);
+        DockService.LaunchpadAvailable = true;
+        Dock.LaunchpadRequested += (_, _) => Views.LaunchpadWindow.Toggle();
         Hotkeys.RegisterFromSettings();
     }
 
