@@ -16,8 +16,21 @@ public static class PreviewClassifier
     /// <summary>Text files are read up to this many bytes (the rest is never loaded).</summary>
     public const int MaxTextBytes = 256 * 1024;
 
-    /// <summary>Images are decoded no wider than this (keeps huge photos from exhausting memory).</summary>
+    /// <summary>Images are decoded with their longer side at most this long (keeps huge photos from exhausting memory).</summary>
     public const int MaxImageDecodeWidth = 1600;
+
+    /// <summary>Images claiming more pixels than this are not decoded at all (decompression bombs).</summary>
+    public const long MaxImagePixels = 400_000_000;
+
+    /// <summary>
+    /// Decode size for an image of <paramref name="width"/> × <paramref name="height"/>: (0, 0) keeps the original size;
+    /// otherwise exactly one side is set (the longer one, capped), and the decoder keeps the aspect ratio.
+    /// </summary>
+    public static (int Width, int Height) DecodeSize(int width, int height)
+    {
+        if (width <= MaxImageDecodeWidth && height <= MaxImageDecodeWidth) return (0, 0);
+        return width >= height ? (MaxImageDecodeWidth, 0) : (0, MaxImageDecodeWidth);
+    }
 
     public static readonly IReadOnlySet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {

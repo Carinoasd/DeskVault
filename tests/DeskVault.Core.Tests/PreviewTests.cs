@@ -80,6 +80,17 @@ public class PreviewTests : IDisposable
     }
 
     [Fact]
+    public void ImageDecodeSize_LimitsTheLongerSide()
+    {
+        Assert.Equal((0, 0), PreviewClassifier.DecodeSize(1600, 900));
+        Assert.Equal((1600, 0), PreviewClassifier.DecodeSize(6000, 4000));
+        // A very tall image is bounded by its height, not left at full size by a width-only limit.
+        Assert.Equal((0, 1600), PreviewClassifier.DecodeSize(1000, 100_000));
+        Assert.Equal((1600, 0), PreviewClassifier.DecodeSize(5000, 5000));
+        Assert.True((long)30_000 * 30_000 > PreviewClassifier.MaxImagePixels);
+    }
+
+    [Fact]
     public void FolderEntries_AreCounted_WithACap()
     {
         var dir = _sb.Dir("many");

@@ -147,6 +147,8 @@ public partial class QuickPreviewWindow
             // Icons hold several sizes: the largest frame.
             var frame = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
             int width = frame.PixelWidth, height = frame.PixelHeight;
+            // Absurd dimensions (decompression bombs) are never decoded: the info view is shown instead.
+            if ((long)width * height > PreviewClassifier.MaxImagePixels) return (null, width, height);
             if (decoder is IconBitmapDecoder)
             {
                 var icon = BitmapFrame.Create(frame);
@@ -159,7 +161,10 @@ public partial class QuickPreviewWindow
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
             bmp.StreamSource = fs;
-            if (width > PreviewClassifier.MaxImageDecodeWidth) bmp.DecodePixelWidth = PreviewClassifier.MaxImageDecodeWidth;
+            // The longer side is limited (a very tall image is bounded by its height); the other side follows the aspect ratio.
+            var (decodeWidth, decodeHeight) = PreviewClassifier.DecodeSize(width, height);
+            if (decodeWidth > 0) bmp.DecodePixelWidth = decodeWidth;
+            else if (decodeHeight > 0) bmp.DecodePixelHeight = decodeHeight;
             bmp.EndInit();
             bmp.Freeze();
             return (bmp, width, height);
