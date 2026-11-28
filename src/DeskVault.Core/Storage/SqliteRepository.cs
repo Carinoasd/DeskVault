@@ -131,6 +131,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         public bool Shelves { get; set; }
         public bool Clipboard { get; set; }
         public bool Workspaces { get; set; }
+        public bool Dock { get; set; }
     }
 
     [ThreadStatic] private static WriteScope? t_scope;
@@ -186,6 +187,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         if (scope.Shelves) ShelvesChanged?.Invoke(this, EventArgs.Empty);
         if (scope.Clipboard) ClipboardChanged?.Invoke(this, EventArgs.Empty);
         if (scope.Workspaces) WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        if (scope.Dock) DockChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <inheritdoc cref="RunInTransaction(Action)"/>
@@ -303,6 +305,12 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         if (Current is { } scope) scope.Workspaces = true;
         else WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RaiseDockChanged()
+    {
+        if (Current is { } scope) scope.Dock = true;
+        else DockChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Whole-file operations (backup, restore) never run inside a transaction of this repository.</summary>
@@ -1307,6 +1315,85 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         RaiseWorkspacesChanged();
     }
 
+    // ----------------------------------------------------------------- dock (1.2)
+
+    public event EventHandler? DockChanged;
+
+    private const string DockCols = "id,kind,path,tab_id,alias,run_as_admin,sort_order,added_at";
+
+    private static DockItem MapDockItem(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(0), Kind = Enum.IsDefined((DockItemKind)r.GetInt32(1)) ? (DockItemKind)r.GetInt32(1) : DockItemKind.App,
+        Path = r.GetString(2), TabId = r.GetInt64(3), Alias = r.IsDBNull(4) ? null : r.GetString(4), RunAsAdmin = r.GetInt32(5) != 0,
+        SortOrder = r.GetInt32(6), AddedAt = PD(r.GetString(7)),
+    };
+
+    /// <summary>Pinned programs and stacks in dock order.</summary>
+    public List<DockItem> GetDockItems() => Query($"SELECT {DockCols} FROM dock_items ORDER BY sort_order, id", MapDockItem);
+
+    /// <summary>
+    /// Adds an entry at <paramref name="index"/> among the entries of the same section (programs or stacks), or at the
+    /// end of it. The entries after it move down by one in the same transaction.
+    /// </summary>
+    public long InsertDockItem(DockItem item, int? index = null) => RunInTransaction(() =>
+    {
+        var section = GetDockItems().Where(d => d.IsStack == item.IsStack).ToList();
+        var at = Math.Clamp(index ?? section.Count, 0, section.Count);
+        item.SortOrder = section.Count == 0 ? NextDockOrder() : at < section.Count ? section[at].SortOrder : section[^1].SortOrder + 1;
+        Exec("UPDATE dock_items SET sort_order = sort_order + 1 WHERE sort_order >= $s", ("$s", item.SortOrder));
+        item.Id = Insert("INSERT INTO dock_items(kind,path,tab_id,alias,run_as_admin,sort_order,added_at) VALUES($k,$p,$t,$a,$r,$s,$d)",
+            ("$k", (int)item.Kind), ("$p", item.Path), ("$t", item.TabId), ("$a", item.Alias), ("$r", item.RunAsAdmin ? 1 : 0),
+            ("$s", item.SortOrder), ("$d", D(item.AddedAt)));
+        RaiseDockChanged();
+        return item.Id;
+    });
+
+    private int NextDockOrder() => Query("SELECT COALESCE(MAX(sort_order),0)+1 FROM dock_items", r => r.GetInt32(0)).First();
+
+    public void UpdateDockItem(DockItem item)
+    {
+        Exec("UPDATE dock_items SET kind=$k,path=$p,tab_id=$t,alias=$a,run_as_admin=$r WHERE id=$id",
+            ("$k", (int)item.Kind), ("$p", item.Path), ("$t", item.TabId), ("$a", item.Alias), ("$r", item.RunAsAdmin ? 1 : 0), ("$id", item.Id));
+        RaiseDockChanged();
+    }
+
+    public void DeleteDockItem(long id)
+    {
+        Exec("DELETE FROM dock_items WHERE id=$id", ("$id", id));
+        RaiseDockChanged();
+    }
+
+    /// <summary>Stores a new dock order (1, 2, 3 …) for the given entries in one transaction.</summary>
+    public void ReorderDockItems(IReadOnlyList<long> orderedIds)
+    {
+        InTransaction(run =>
+        {
+            for (var i = 0; i < orderedIds.Count; i++)
+                run("UPDATE dock_items SET sort_order=$s WHERE id=$id", new (string, object?)[] { ("$s", i + 1), ("$id", orderedIds[i]) });
+        });
+        RaiseDockChanged();
+    }
+
+    /// <summary>Whether a program / folder is already pinned (path comparison ignores case).</summary>
+    public bool IsPinnedToDock(string path) =>
+        Query("SELECT COUNT(*) FROM dock_items WHERE kind=0 AND path=$p COLLATE NOCASE", r => r.GetInt32(0), ("$p", path)).First() > 0;
+
+    /// <summary>
+    /// Seeds the default stacks once (the first time the dock starts): <paramref name="defaults"/> are stored together
+    /// with the "seeded" mark, so removing them later never brings them back.
+    /// </summary>
+    public bool EnsureDefaultDockItems(IEnumerable<DockItem> defaults)
+    {
+        if (GetValue("dock_seeded") == "1") return false;
+        RunInTransaction(() =>
+        {
+            if (GetDockItems().Count == 0)
+                foreach (var item in defaults) InsertDockItem(item);
+            SetValue("dock_seeded", "1");
+        });
+        return true;
+    }
+
     // ----------------------------------------------------------------- hot backup / restore
 
     public int SchemaVersion
@@ -1394,6 +1481,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
         RaiseShelvesChanged();
         ClipboardChanged?.Invoke(this, EventArgs.Empty);
         WorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        DockChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

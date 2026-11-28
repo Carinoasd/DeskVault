@@ -8,7 +8,7 @@ namespace DeskVault.Core.Storage;
 /// </summary>
 public static class SchemaMigrations
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     /// <summary>The 1.0.x schema (exposed so tests can build a genuine 1.0.x database).</summary>
     internal static readonly string[] V1 =
@@ -94,6 +94,14 @@ public static class SchemaMigrations
         ("history_entries", "size", "INTEGER NOT NULL DEFAULT 0"),
     };
 
+    /// <summary>1.2: the floating dock's pinned programs and stacks, in dock order.</summary>
+    private static readonly string[] V5Tables =
+    {
+        @"CREATE TABLE IF NOT EXISTS dock_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, kind INTEGER NOT NULL DEFAULT 0, path TEXT NOT NULL DEFAULT '', tab_id INTEGER NOT NULL DEFAULT 0,
+            alias TEXT, run_as_admin INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0, added_at TEXT NOT NULL)",
+    };
+
     public static int GetVersion(SqliteConnection connection)
     {
         using var cmd = connection.CreateCommand();
@@ -131,6 +139,8 @@ public static class SchemaMigrations
             foreach (var (table, column, definition) in V4Columns)
                 if (!HasColumn(connection, tx, table, column)) Run($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
         }
+        if (version < 5)
+            foreach (var sql in V5Tables) Run(sql);
         Run($"PRAGMA user_version = {CurrentVersion}");
         tx.Commit();
     }

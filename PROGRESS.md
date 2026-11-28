@@ -554,3 +554,32 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 - **折疊成細條時拖曳也走快取**：拖曳中不再呼叫 `VisibleBounds()`（折疊時它會查詢螢幕 DPI），只用拖曳開始時量好的 `_gestureScale`、其他盒子與工作區；高頻率滑鼠（500～1000 Hz）重複回報同一座標時不動作，只有位置真的改變才 `MoveWindow`。
 - **拉邊框縮放也一樣**：新增 Core 的 `ResizeGesture`，拖動中被拉動的邊 1:1 逐像素跟著游標，只保留靠邊與鄰近盒子的磁吸和最小尺寸（180 × 120 DIP），放開滑鼠（或失去滑鼠擷取）時若開啟網格才把被拉動的邊對齊 8 px 網格再存檔；單純點一下邊框不改大小，同一座標重複回報不重設大小。
 - 測試：`DragTests`（縮放：30 次 1 px 拉動得到 30 個逐像素寬度、對照舊做法只落在 12 px 間隔、角落兩邊同時移動、磁吸到鄰近盒子與螢幕邊緣、最小寬度、放開時被拉動的邊對齊網格、單純點擊不變；移動：150% 縮放下 30 次 1 px 移動得到 30 個逐像素位置)、對照舊做法只剩少數幾個 12 px 間隔的位置；同一座標重複回報不移動；磁吸到鄰近盒子與螢幕邊緣；放開時對齊網格、關閉網格時維持原位、單純點擊不移動；8 種 `WINDOWPOS` 組合的 Z-Order 判斷），並擴充 `SourceAuditTests.ShelfBoxes_StaySmooth_WhileDrawingDraggingAndMoving`。
+
+---
+
+# 1.2：DeskDock 浮動 Dock、DWM 即時預覽、資料夾堆疊、全螢幕啟動台
+
+> 規格來源：`SPEC_V1_2_DOCK.md`。分支 `feat/v1.2-deskdock`，每個 Phase 皆 `dotnet build` 0 警告 0 錯誤＋`dotnet test` 全過後才 commit。
+
+## Phase 1：Core 模型、SQLite Schema v5 無損遷移與波浪數學引擎 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **599 / 599 通過**（新增 35 項）。
+
+> 規格寫「Schema v4」，但 1.1.0 已經用掉 v4（便箋色條、到期提醒天數、歷史檔案大小），所以 Dock 的表是 **v5**。
+
+### SQLite Schema v5（`SchemaMigrations.CurrentVersion = 5`）
+
+- 新表 `dock_items`（`kind`：釘選程式／資料夾堆疊／收納盒分頁堆疊、`path`、`tab_id`、`alias`、`run_as_admin`、`sort_order`、`added_at`），只新增、不動任何舊資料；升級前照舊自動另存 `backups\deskvault-v4-*.db`。
+- `SqliteRepository`：`GetDockItems`、`InsertDockItem`（可指定插入位置，同區段後面的項目同一個交易內往後挪）、`UpdateDockItem`、`DeleteDockItem`、`ReorderDockItems`（單一交易）、`IsPinnedToDock`、`EnsureDefaultDockItems`（預設堆疊只播種一次，與「已播種」標記同一交易，使用者刪掉後不會再冒出來）、`DockChanged` 事件（交易內延到提交後只發一次；還原備份後也會通知）。`.deskvault` 備份與還原自動帶上 `dock_items`。
+- `AppSettings`：`DockEnabled`（**預設關閉**：1.1.0 升級者的設定檔沒有這個欄位，因此維持關閉；新安裝由引導精靈選擇）、樣式、停靠邊、顯示模式、多螢幕、圖示大小 36–64、放大倍率 1.0–1.7、膠囊不透明度 0.4–1.0、六個內建圖示開關、顯示執行中程式、`HotkeyLaunchpad = "Alt+L"`；`Normalize()` 校正損毀值（未知列舉、超出範圍、NaN、null 快捷鍵）。
+
+### 新增 Core 模組（`src/DeskVault.Core/Dock/`）
+
+- `DockMagnification`：半週期餘弦衰減（指標正下方最大、到半徑處斜率為零回到 1×，無折點）；`Layout` 以呼叫端提供的 `Span` 計算每格縮放與位置（**每幀零配置**，測試以 `GC.GetAllocatedBytesForCurrentThread` 驗證）；指標下的圖示中心永遠留在指標下（整列圍繞它展開，不會追著滑鼠跑）；分隔線不放大；`MaxLength`／`FitIconSize`（圖示太多時自動縮小，最大放大時也不超出螢幕）；`ClampStart`；`Approach`（指數平滑，60／120／144 FPS 手感一致）。
+- `DockGeometry`：底／左／右三邊的視窗、膠囊、2 px 感應條位置（實體像素與 DIP、高 DPI），上方預留 135 DIP 透明空間、距邊 8 DIP；自動隱藏判斷用的「保留區」只算膠囊，不含透明頭頂空間。
+- `DockAutoHidePolicy`：免打擾一律隱藏；使用者正在操作（指標在 Dock／預覽／堆疊上、選單開著、拖曳中）或邊緣喚出時一律顯示；永遠顯示／永遠自動隱藏／智慧隱藏（一般視窗實際重疊膠囊或同螢幕最大化才隱藏，忽略 8 px 隱形縮放邊框，最小化不算，其他螢幕的最大化不算）。
+- `DockModel`：釘選項目依序在前、執行中程式依 `ExePath` 合併同程式多視窗、重複釘選去重、捷徑解析到目標 exe、未釘選的執行中圖示保留上一次的位置；左鍵行為（啟動／聚焦／最小化／輪流切換）、下一個視窗、重新排序、放下位置、拖出超過 60 DIP 取消釘選、可釘選的類型。另有 `DockBadge`（99+）、`DockStack`（前 24 個非隱藏項目，新到舊）、`DockCalendar`（「11月」／「NOV」與到午夜的時間）。
+
+### 新增測試（`DockTests.cs`）
+
+放大曲線單調性、對稱性、邊緣平滑、關閉／無效值、靜止排列、指標錨定、整列對稱展開、掃過整列無跳動、分隔線不放大、零配置、最大長度與自動縮小、夾限、跨幀率一致；三邊幾何與高 DPI、長度夾限、保留區；智慧隱藏（重疊、最大化、最小化、其他螢幕、隱形邊框）、各模式、免打擾優先；合併去重與排序、保留位置、點擊行為、輪流切換、重新排序與拖出；徽章、堆疊、日曆；**1.1.0（v4）資料庫升級到 v5 全部資料保留且 Dock 預設關閉**、項目增刪改排序與通知、預設堆疊只播種一次且單一交易、備份還原帶上 Dock、損毀設定校正。

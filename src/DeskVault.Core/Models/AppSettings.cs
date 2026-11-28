@@ -86,6 +86,29 @@ public sealed class AppSettings
     public bool AutoCheckUpdates { get; set; } = true;
     public DateTime? LastUpdateCheck { get; set; }
 
+    // ---- 1.2: floating dock and launchpad
+    /// <summary>Off for everyone upgrading from 1.1 (missing from their settings); a new install chooses in the welcome wizard.</summary>
+    public bool DockEnabled { get; set; }
+    public DockStyle DockStyle { get; set; } = DockStyle.Glass;
+    public DockEdge DockEdge { get; set; } = DockEdge.Bottom;
+    public DockVisibility DockVisibility { get; set; } = DockVisibility.SmartHide;
+    public DockMonitorMode DockMonitor { get; set; } = DockMonitorMode.Primary;
+    /// <summary>Icon size at rest in DIP (36–64).</summary>
+    public double DockIconSize { get; set; } = 48;
+    /// <summary>Wave magnification of the icon under the pointer (1.0 turns it off, up to 1.7).</summary>
+    public double DockMagnification { get; set; } = 1.45;
+    /// <summary>Opacity of the capsule (0.4–1.0).</summary>
+    public double DockOpacity { get; set; } = 0.86;
+    public bool DockShowThisPc { get; set; } = true;
+    public bool DockShowLaunchpad { get; set; } = true;
+    public bool DockShowCalendar { get; set; } = true;
+    public bool DockShowDashboard { get; set; } = true;
+    public bool DockShowSearch { get; set; } = true;
+    public bool DockShowRecycleBin { get; set; } = true;
+    /// <summary>Programs with an open window that are not pinned appear in the middle section too.</summary>
+    public bool DockShowRunning { get; set; } = true;
+    public string HotkeyLaunchpad { get; set; } = "Alt+L";
+
     public bool IsTidyPaused(DateTime now) => TidyPausedUntil is { } until && until > now;
 
     /// <summary>
@@ -104,6 +127,13 @@ public sealed class AppSettings
         if (!Enum.IsDefined(TidyMode)) TidyMode = d.TidyMode;
         if (!Enum.IsDefined(DropShelfEdge)) DropShelfEdge = d.DropShelfEdge;
         if (!Enum.IsDefined(AutoIntakeStrategy)) AutoIntakeStrategy = d.AutoIntakeStrategy;
+        if (!Enum.IsDefined(DockStyle)) DockStyle = d.DockStyle;
+        if (!Enum.IsDefined(DockEdge)) DockEdge = d.DockEdge;
+        if (!Enum.IsDefined(DockVisibility)) DockVisibility = d.DockVisibility;
+        if (!Enum.IsDefined(DockMonitor)) DockMonitor = d.DockMonitor;
+        DockIconSize = InRange(DockIconSize, d.DockIconSize, 36, 64);
+        DockMagnification = InRange(DockMagnification, d.DockMagnification, 1.0, 1.7);
+        DockOpacity = InRange(DockOpacity, d.DockOpacity, 0.4, 1.0);
         BoxOpacity = InRange(BoxOpacity, d.BoxOpacity, 0.3, 1.0);
         BoxFontSize = InRange(BoxFontSize, d.BoxFontSize, 11, 16);
         BoxCornerRadius = InRange(BoxCornerRadius, d.BoxCornerRadius, 0, 16);
@@ -115,6 +145,7 @@ public sealed class AppSettings
         HotkeySearch ??= d.HotkeySearch;
         HotkeyDropShelf ??= d.HotkeyDropShelf;
         HotkeyToggleDesktop ??= d.HotkeyToggleDesktop;
+        HotkeyLaunchpad ??= d.HotkeyLaunchpad;
         WatchFolders = Texts(WatchFolders);
         WhitelistExtensions = Texts(WhitelistExtensions);
         WhitelistNames = Texts(WhitelistNames);
