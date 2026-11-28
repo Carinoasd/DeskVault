@@ -99,4 +99,44 @@
     <sys:String x:Key="S.Cat.Apply">Apply</sys:String>
     <sys:String x:Key="S.Cat.Done">Smart categorize finished</sys:String>
     <sys:String x:Key="S.Cat.DoneDetail">{0} items placed on shelves; files were not moved.</sys:String>
+
+    <sys:String x:Key="S.Common.Save">Save</sys:String>
+    <sys:String x:Key="S.Toast.View">View</sys:String>
+
+    <!-- Notes -->
+    <sys:String x:Key="S.Note.Memo">Memo</sys:String>
+    <sys:String x:Key="S.Note.Todo">To-do</sys:String>
+    <sys:String x:Key="S.Note.Countdown">Due dates</sys:String>
+    <sys:String x:Key="S.Note.AddTodo">Add to-do</sys:String>
+    <sys:String x:Key="S.Note.CleanCompleted">Clear completed</sys:String>
+    <sys:String x:Key="S.Note.Rename">Rename note</sys:String>
+    <sys:String x:Key="S.Note.New">New note box</sys:String>
+    <sys:String x:Key="S.Note.Delete">Delete this note box</sys:String>
+    <sys:String x:Key="S.Note.NewPrompt">New note box name</sys:String>
+    <sys:String x:Key="S.Note.RenamePrompt">Rename note box</sys:String>
+    <sys:String x:Key="S.Note.DeleteConfirm">Delete note box "{0}"?</sys:String>
+    <sys:String x:Key="S.Note.DeleteDetail">Its memo, to-dos and due-date cards are deleted as well.</sys:String>
+
+    <!-- Countdowns -->
+    <sys:String x:Key="S.Count.Add">Add due date</sys:String>
+    <sys:String x:Key="S.Count.Edit">Edit</sys:String>
+    <sys:String x:Key="S.Count.EditTitle">Due-date reminder</sys:String>
+    <sys:String x:Key="S.Count.FieldTitle">Title</sys:String>
+    <sys:String x:Key="S.Count.FieldMemo">Amount / note (optional)</sys:String>
+    <sys:String x:Key="S.Count.FieldDate">Due date</sys:String>
+    <sys:String x:Key="S.Count.FieldRecurrence">Repeats</sys:String>
+    <sys:String x:Key="S.Count.Once">Once</sys:String>
+    <sys:String x:Key="S.Count.MonthlyFixed">Monthly, same day</sys:String>
+    <sys:String x:Key="S.Count.EveryMonth">Monthly on day {0}</sys:String>
+    <sys:String x:Key="S.Count.EveryYear">Yearly</sys:String>
+    <sys:String x:Key="S.Count.DaysLeft">{0} days left</sys:String>
+    <sys:String x:Key="S.Count.DueToday">Due today</sys:String>
+    <sys:String x:Key="S.Count.Overdue">{0} days overdue</sys:String>
+    <sys:String x:Key="S.Count.Completed">Done</sys:String>
+    <sys:String x:Key="S.Count.MarkDone">Done</sys:String>
+    <sys:String x:Key="S.Count.MarkRenewed">Renewed → next period</sys:String>
+    <sys:String x:Key="S.Count.Reopen">Reopen</sys:String>
+    <sys:String x:Key="S.Count.DeleteConfirm">Delete reminder "{0}"?</sys:String>
+    <sys:String x:Key="S.Count.ReminderTitle">{0} due-date reminders</sys:String>
+    <sys:String x:Key="S.Count.AndMore">…and {0} more</sys:String>
 </ResourceDictionary>

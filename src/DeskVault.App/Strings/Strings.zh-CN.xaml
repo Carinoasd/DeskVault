@@ -99,4 +99,44 @@
     <sys:String x:Key="S.Cat.Apply">应用分类</sys:String>
     <sys:String x:Key="S.Cat.Done">智能分类完成</sys:String>
     <sys:String x:Key="S.Cat.DoneDetail">已收纳 {0} 个项目，原文件位置不变。</sys:String>
+
+    <sys:String x:Key="S.Common.Save">保存</sys:String>
+    <sys:String x:Key="S.Toast.View">查看</sys:String>
+
+    <!-- 便笺 -->
+    <sys:String x:Key="S.Note.Memo">备忘</sys:String>
+    <sys:String x:Key="S.Note.Todo">待办</sys:String>
+    <sys:String x:Key="S.Note.Countdown">到期提醒</sys:String>
+    <sys:String x:Key="S.Note.AddTodo">新建待办</sys:String>
+    <sys:String x:Key="S.Note.CleanCompleted">整理已完成</sys:String>
+    <sys:String x:Key="S.Note.Rename">重命名便笺盒</sys:String>
+    <sys:String x:Key="S.Note.New">新建便笺盒</sys:String>
+    <sys:String x:Key="S.Note.Delete">删除此便笺盒</sys:String>
+    <sys:String x:Key="S.Note.NewPrompt">新便笺盒名称</sys:String>
+    <sys:String x:Key="S.Note.RenamePrompt">重命名便笺盒</sys:String>
+    <sys:String x:Key="S.Note.DeleteConfirm">删除便笺盒“{0}”？</sys:String>
+    <sys:String x:Key="S.Note.DeleteDetail">其中的备忘、待办与到期提醒都会一并删除。</sys:String>
+
+    <!-- 到期提醒 -->
+    <sys:String x:Key="S.Count.Add">新建到期提醒</sys:String>
+    <sys:String x:Key="S.Count.Edit">编辑</sys:String>
+    <sys:String x:Key="S.Count.EditTitle">到期提醒</sys:String>
+    <sys:String x:Key="S.Count.FieldTitle">标题</sys:String>
+    <sys:String x:Key="S.Count.FieldMemo">金额／备注（选填）</sys:String>
+    <sys:String x:Key="S.Count.FieldDate">目标日期</sys:String>
+    <sys:String x:Key="S.Count.FieldRecurrence">重复周期</sys:String>
+    <sys:String x:Key="S.Count.Once">单次</sys:String>
+    <sys:String x:Key="S.Count.MonthlyFixed">每月固定日</sys:String>
+    <sys:String x:Key="S.Count.EveryMonth">每月 {0} 日</sys:String>
+    <sys:String x:Key="S.Count.EveryYear">每年</sys:String>
+    <sys:String x:Key="S.Count.DaysLeft">剩余 {0} 天</sys:String>
+    <sys:String x:Key="S.Count.DueToday">今天到期</sys:String>
+    <sys:String x:Key="S.Count.Overdue">已过期 {0} 天</sys:String>
+    <sys:String x:Key="S.Count.Completed">已完成</sys:String>
+    <sys:String x:Key="S.Count.MarkDone">已完成</sys:String>
+    <sys:String x:Key="S.Count.MarkRenewed">已续费 → 下期</sys:String>
+    <sys:String x:Key="S.Count.Reopen">恢复提醒</sys:String>
+    <sys:String x:Key="S.Count.DeleteConfirm">删除提醒“{0}”？</sys:String>
+    <sys:String x:Key="S.Count.ReminderTitle">{0} 个到期提醒</sys:String>
+    <sys:String x:Key="S.Count.AndMore">…另有 {0} 项</sys:String>
 </ResourceDictionary>

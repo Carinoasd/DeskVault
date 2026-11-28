@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Text;
 using DeskVault.Core.Infrastructure;
 
 namespace DeskVault.Win32;
@@ -27,11 +26,16 @@ public static class ProcessLauncher
 
     /// <summary>Opens <paramref name="file"/> with a user-chosen program (e.g. hosts with Notepad++).</summary>
     public static LaunchResult OpenWith(string opener, string file, bool runAsAdmin = false) =>
-        Open(opener, runAsAdmin, QuoteArguments(new[] { file }));
+        LaunchWithFiles(opener, new[] { file }, runAsAdmin);
 
     /// <summary>Drops files onto a tool: the paths become its command-line arguments.</summary>
-    public static LaunchResult LaunchWithFiles(string toolPath, IEnumerable<string> files, bool runAsAdmin = false) =>
-        Open(toolPath, runAsAdmin, QuoteArguments(files));
+    public static LaunchResult LaunchWithFiles(string toolPath, IEnumerable<string> files, bool runAsAdmin = false)
+    {
+        var list = files.ToList();
+        if (!CommandLine.TryBuildArguments(toolPath, list, out var arguments))
+            return new LaunchResult(false, false, CoreText.Get("Msg.UnsafeArgs"));
+        return Open(toolPath, runAsAdmin, arguments);
+    }
 
     public static LaunchResult RevealInExplorer(string path)
     {
@@ -45,34 +49,6 @@ public static class ProcessLauncher
 
     public static LaunchResult OpenFolder(string folder) =>
         Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
-
-    public static string QuoteArguments(IEnumerable<string> args)
-    {
-        var sb = new StringBuilder();
-        foreach (var a in args)
-        {
-            if (sb.Length > 0) sb.Append(' ');
-            sb.Append(Quote(a));
-        }
-        return sb.ToString();
-    }
-
-    /// <summary>CommandLineToArgvW-compatible quoting.</summary>
-    public static string Quote(string arg)
-    {
-        if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return arg;
-        var sb = new StringBuilder("\"");
-        var backslashes = 0;
-        foreach (var c in arg)
-        {
-            if (c == '\\') { backslashes++; continue; }
-            if (c == '"') { sb.Append('\\', backslashes * 2 + 1).Append('"'); backslashes = 0; continue; }
-            sb.Append('\\', backslashes).Append(c);
-            backslashes = 0;
-        }
-        sb.Append('\\', backslashes * 2).Append('"');
-        return sb.ToString();
-    }
 
     private static string WorkingDirectoryFor(string path)
     {

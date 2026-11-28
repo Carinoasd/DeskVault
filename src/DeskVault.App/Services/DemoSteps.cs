@@ -19,6 +19,20 @@ public static class DemoSteps
             vm.IncludeLooseFiles = true;
             vm.Apply();
         }));
+        DiagnosticsCapture.Steps.Add(("notes", () =>
+        {
+            var repo = AppHost.Current.Repository;
+            var note = NoteCommands.Create(CoreText.Get("Note.Default"));
+            repo.InsertChecklistItem(new Core.Models.ChecklistItem { NoteId = note.Id, Text = "Backup NAS" });
+            var done = new Core.Models.ChecklistItem { NoteId = note.Id, Text = "Renew SSL", IsDone = true, DoneAt = DateTime.Now };
+            repo.InsertChecklistItem(done);
+            repo.InsertCountdown(new Core.Models.CountdownItem { NoteId = note.Id, Title = "VPS", Memo = "$5", TargetDate = DateTime.Today.AddDays(2), Recurrence = Core.Models.Recurrence.Monthly, CreatedAt = DateTime.Today.AddDays(-28) });
+            repo.InsertCountdown(new Core.Models.CountdownItem { NoteId = note.Id, Title = "Domain", TargetDate = DateTime.Today.AddDays(6), Recurrence = Core.Models.Recurrence.Yearly, CreatedAt = DateTime.Today.AddDays(-300) });
+            repo.InsertCountdown(new Core.Models.CountdownItem { NoteId = note.Id, Title = "Membership", TargetDate = DateTime.Today.AddDays(25), CreatedAt = DateTime.Today.AddDays(-5) });
+            note.ActiveSection = Core.Models.NoteSection.Countdown;
+            repo.UpdateNote(note);
+            AppHost.Current.Notes?.Sync();
+        }));
         foreach (var step in Extra) DiagnosticsCapture.Steps.Add(step);
     }
 

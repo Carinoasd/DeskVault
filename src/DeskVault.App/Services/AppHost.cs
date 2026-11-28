@@ -48,6 +48,7 @@ public sealed class AppHost : IDisposable
     public MessageWindow? Messages { get; private set; }
     public HotkeyService? Hotkeys { get; private set; }
     public ShelfWindowManager? Shelves { get; private set; }
+    public NoteWindowManager? Notes { get; private set; }
     public LayoutService? Layout { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
@@ -98,10 +99,12 @@ public sealed class AppHost : IDisposable
         Messages = new MessageWindow();
         Layout = new LayoutService();
         Shelves = new ShelfWindowManager();
+        Notes = new NoteWindowManager();
         Hotkeys = new HotkeyService(Messages);
 
         NativeIcons.RecoverAfterCrash();
         Shelves.LoadAll();
+        Notes.LoadAll();
         Layout.Start();
         Hotkeys.RegisterFromSettings();
     }
@@ -110,14 +113,22 @@ public sealed class AppHost : IDisposable
     public void ToggleDesktopWindows()
     {
         if (Shelves == null) return;
-        Shelves.SetAllVisible(!Shelves.AreVisible);
+        var visible = !Shelves.AreVisible;
+        Shelves.SetAllVisible(visible);
+        Notes?.SetAllVisible(visible);
+        DesktopVisibilityChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    public bool DesktopWindowsVisible => Shelves?.AreVisible ?? true;
+
+    public event EventHandler? DesktopVisibilityChanged;
 
     public void Dispose()
     {
         Hotkeys?.Dispose();
         Layout?.Dispose();
         Shelves?.Dispose();
+        Notes?.Dispose();
         if (Settings.RestoreIconsOnExit) NativeIcons.RestoreIfHiddenByApp();
         Icons.Dispose();
         Messages?.Dispose();

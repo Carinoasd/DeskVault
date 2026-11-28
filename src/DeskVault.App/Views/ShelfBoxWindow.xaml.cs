@@ -148,6 +148,7 @@ public partial class ShelfBoxWindow
         m.Separator();
         m.Item("S.Shelf.NewBox", "", () => ShelfCommands.CreateBoxInteractive());
         m.Item("S.Shelf.NewPortalBox", "", () => ShelfCommands.CreatePortalBoxInteractive());
+        m.Item("S.Note.New", "", () => NoteCommands.CreateInteractive());
         m.Item("S.Shelf.DeleteBox", "", () => ShelfCommands.DeleteBox(box));
         m.Separator();
         m.Item("S.Shelf.HideAll", "", () => AppHost.Current.ToggleDesktopWindows());

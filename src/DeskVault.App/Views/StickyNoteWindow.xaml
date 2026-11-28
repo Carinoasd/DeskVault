@@ -1,0 +1,189 @@
+<ctl:DesktopGlassWindow x:Class="DeskVault.App.Views.StickyNoteWindow"
+                        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                        xmlns:ctl="clr-namespace:DeskVault.App.Controls"
+                        xmlns:vm="clr-namespace:DeskVault.App.ViewModels"
+                        xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core"
+                        Title="{Binding Title}">
+    <Grid>
+        <Border CornerRadius="8" BorderThickness="1" Background="{DynamicResource Glass.Background}" BorderBrush="{DynamicResource Glass.Border}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="32" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border x:Name="TitleBar" Background="{DynamicResource Glass.Title}" CornerRadius="7,7,0,0"
+                        MouseLeftButtonDown="OnTitleDown" MouseRightButtonUp="OnTitleRightClick">
+                    <DockPanel Margin="10,0,4,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="CollapseButton" Style="{StaticResource GlassIconButton}" Click="OnCollapseClick"
+                                    ToolTip="{DynamicResource S.Shelf.RollUp}" Content="&#xE70E;" />
+                            <Button x:Name="MenuButton" Style="{StaticResource GlassIconButton}" Click="OnMenuClick"
+                                    ToolTip="{DynamicResource S.Common.More}" Content="&#xE712;" />
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE70B;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                   Foreground="{DynamicResource Glass.SubText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <Border DockPanel.Dock="Right" CornerRadius="8" Padding="6,0" Height="16" Margin="4,0" Background="#FFD35400"
+                                Visibility="{Binding AttentionCount, Converter={StaticResource CountToVis}}" x:Name="AttentionBadge">
+                            <TextBlock Text="{Binding AttentionCount}" Foreground="White" FontSize="10" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource Glass.Text}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Border>
+
+                <Grid x:Name="Body" Grid.Row="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Section switch -->
+                    <StackPanel Orientation="Horizontal" Margin="8,8,8,4">
+                        <RadioButton Style="{StaticResource GlassSegment}" Content="{DynamicResource S.Note.Memo}"
+                                     IsChecked="{Binding Section, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:NoteSection.Memo}}" />
+                        <RadioButton Style="{StaticResource GlassSegment}" Content="{DynamicResource S.Note.Todo}"
+                                     IsChecked="{Binding Section, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:NoteSection.Todo}}" />
+                        <RadioButton Style="{StaticResource GlassSegment}" Content="{DynamicResource S.Note.Countdown}"
+                                     IsChecked="{Binding Section, Converter={StaticResource EqualsToBool}, ConverterParameter={x:Static models:NoteSection.Countdown}}" />
+                    </StackPanel>
+
+                    <!-- Memo -->
+                    <TextBox Grid.Row="1" Style="{StaticResource GlassTextBox}" Margin="8,2,8,10" AcceptsReturn="True" AcceptsTab="True"
+                             TextWrapping="Wrap" VerticalContentAlignment="Top" Text="{Binding BodyText, UpdateSourceTrigger=PropertyChanged}"
+                             Visibility="{Binding IsMemo, Converter={StaticResource BoolToVis}}" />
+
+                    <!-- Todo -->
+                    <DockPanel Grid.Row="1" Margin="8,2,8,8" Visibility="{Binding IsTodo, Converter={StaticResource BoolToVis}}">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource GlassIconButton}" Content="&#xE710;"
+                                    Command="{Binding AddTodoCommand}" ToolTip="{DynamicResource S.Note.AddTodo}" />
+                            <TextBox Style="{StaticResource GlassTextBox}" Background="{DynamicResource Glass.Title}" Padding="6,4"
+                                     Text="{Binding NewTodoText, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnTodoKeyDown" />
+                        </DockPanel>
+                        <Button DockPanel.Dock="Bottom" Style="{StaticResource GlassTextButton}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                Command="{Binding CleanCompletedCommand}"
+                                Visibility="{Binding CompletedCount, Converter={StaticResource CountToVis}}">
+                            <TextBlock>
+                                <Run Text="{DynamicResource S.Note.CleanCompleted}" /><Run Text=" (" /><Run Text="{Binding CompletedCount, Mode=OneWay}" /><Run Text=")" />
+                            </TextBlock>
+                        </Button>
+                        <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                            <ItemsControl ItemsSource="{Binding Checklist}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ChecklistItemViewModel}">
+                                        <Border x:Name="Row" CornerRadius="4" Padding="4,3" Background="Transparent">
+                                            <DockPanel>
+                                                <Button x:Name="RemoveButton" DockPanel.Dock="Right" Style="{StaticResource GlassIconButton}" Content="&#xE711;"
+                                                        FontSize="9" Width="20" Height="20" Visibility="Hidden"
+                                                        Command="{Binding DataContext.RemoveTodoCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" ToolTip="{DynamicResource S.Common.Delete}" />
+                                                <CheckBox x:Name="Check" IsChecked="{Binding IsDone}" Style="{StaticResource GlassCheckBox}">
+                                                    <TextBlock x:Name="Label" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"
+                                                               Foreground="{DynamicResource Glass.Text}" />
+                                                </CheckBox>
+                                            </DockPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Glass.Hover}" />
+                                                <Setter TargetName="RemoveButton" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                <Setter TargetName="Label" Property="TextDecorations" Value="Strikethrough" />
+                                                <Setter TargetName="Label" Property="Opacity" Value="0.45" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- Countdown cards -->
+                    <DockPanel Grid.Row="1" Margin="8,2,8,8" Visibility="{Binding IsCountdown, Converter={StaticResource BoolToVis}}">
+                        <Button DockPanel.Dock="Bottom" Style="{StaticResource GlassTextButton}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                Command="{Binding AddCountdownCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="{DynamicResource S.Count.Add}" />
+                            </StackPanel>
+                        </Button>
+                        <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                            <ItemsControl ItemsSource="{Binding Countdowns}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:CountdownViewModel}">
+                                        <Border x:Name="Card" CornerRadius="6" Padding="10,8" Margin="0,0,0,6" Background="{DynamicResource Glass.Title}"
+                                                MouseRightButtonUp="OnCountdownRightClick" Tag="{Binding}">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <DockPanel>
+                                                    <TextBlock x:Name="Days" DockPanel.Dock="Right" Text="{Binding DaysText}" FontWeight="SemiBold" FontSize="12"
+                                                               Foreground="{DynamicResource Glass.Accent}" Margin="8,0,0,0" />
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource Glass.Text}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <TextBlock Grid.Row="1" Text="{Binding Memo}" Style="{StaticResource GlassSubText}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                                           Visibility="{Binding Memo, Converter={StaticResource NullToVis}}" />
+                                                <Grid Grid.Row="2" Margin="0,6,0,0" Height="4">
+                                                    <Border CornerRadius="2" Background="{DynamicResource Glass.Hover}" />
+                                                    <Border x:Name="Bar" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource Glass.Accent}">
+                                                        <Border.Width>
+                                                            <MultiBinding Converter="{StaticResource FractionWidth}">
+                                                                <Binding Path="Progress" />
+                                                                <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}" />
+                                                            </MultiBinding>
+                                                        </Border.Width>
+                                                    </Border>
+                                                </Grid>
+                                                <DockPanel Grid.Row="3" Margin="0,6,0,0">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource GlassTextButton}" Padding="8,2"
+                                                            Command="{Binding DataContext.CompleteCountdownCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}">
+                                                        <TextBlock x:Name="CompleteLabel" Text="{Binding CompleteText}" FontSize="11" />
+                                                    </Button>
+                                                    <TextBlock Text="{Binding DetailText}" Style="{StaticResource GlassSubText}" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:CountdownSeverity.Warning}">
+                                                <Setter TargetName="Days" Property="Foreground" Value="#FFE8710A" />
+                                                <Setter TargetName="Bar" Property="Background" Value="#FFE8710A" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:CountdownSeverity.Critical}">
+                                                <Setter TargetName="Days" Property="Foreground" Value="#FFE0352B" />
+                                                <Setter TargetName="Bar" Property="Background" Value="#FFE0352B" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                <Setter TargetName="Card" Property="Opacity" Value="0.55" />
+                                                <Setter TargetName="CompleteLabel" Property="Text" Value="{DynamicResource S.Count.Reopen}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Grid x:Name="Grips">
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Left" Width="5" HorizontalAlignment="Left" Margin="0,8" Cursor="SizeWE" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Right" Width="5" HorizontalAlignment="Right" Margin="0,8" Cursor="SizeWE" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Top" Height="4" VerticalAlignment="Top" Margin="8,0" Cursor="SizeNS" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="Bottom" Height="5" VerticalAlignment="Bottom" Margin="8,0" Cursor="SizeNS" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="TopLeft" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="TopRight" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="BottomLeft" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW" MouseLeftButtonDown="OnGripDown" />
+            <Rectangle Style="{StaticResource ResizeGrip}" Tag="BottomRight" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" MouseLeftButtonDown="OnGripDown" />
+        </Grid>
+    </Grid>
+</ctl:DesktopGlassWindow>

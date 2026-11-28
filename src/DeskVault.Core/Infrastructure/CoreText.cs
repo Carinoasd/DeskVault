@@ -116,6 +116,8 @@ public static class CoreText
         ["Msg.BoxLinkFailed"] = new("無法加入收納盒", "无法加入收纳盒", "Could not add to the shelf"),
         ["Msg.SizeMismatch"] = new("複製後大小校驗失敗", "复制后大小校验失败", "Size verification failed after copy"),
         ["Msg.Error"] = new("處理失敗：{0}", "处理失败：{0}", "Failed: {0}"),
+        ["Msg.UnsafeArgs"] = new("檔名含有 % ! ^ 等批次檔特殊字元，為安全起見未傳給此工具", "文件名含有 % ! ^ 等批处理特殊字符，为安全起见未传给此工具",
+            "File names containing batch special characters (% ! ^) are not passed to this tool for safety"),
         ["Suffix.Restored"] = new("復原", "撤销", "restored"),
 
         ["Batch.ManualTidy"] = new("手動大掃除（{0} 個項目）", "手动大扫除（{0} 个项目）", "Manual clean-up ({0} items)"),

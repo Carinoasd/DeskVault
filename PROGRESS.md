@@ -55,3 +55,21 @@
 - `Views/`：`ShelfBoxWindow`（多分頁、拖到分頁標籤停 300ms 自動切換、資料夾鑽入＋麵包屑＋返回、雙向原生拖放：拖進資料夾搬移／Ctrl 複製並寫入歷史、拖給 .exe/.lnk 當參數開啟、拖出為標準 FileDrop（參照項目僅允許複製／連結，保護免安裝工具原檔）、盒子間拖拉、斷鏈 40% 灰階＋斷鏈標記、管理員小盾牌、完整右鍵選單）、`FloatingToastWindow`、`InputDialog`、`CategorizeView` + `CategorizePreviewDialog`（一鍵智慧分類預覽微調後套用）
 - `Strings/Strings.zh-TW.xaml`、`Strings.zh-CN.xaml`、`Strings.en.xaml`
 - `tools/smoke.ps1`（沙盒啟動＋截圖）、`tests/.../SourceAuditTests.cs`
+
+---
+
+## Phase 3：透明便箋與到期倒數提醒盒 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **150 / 150 通過**（含便箋、待辦、週期順延、31 日／閏年、過期多期順延、資料庫持久化，以及新增的命令列安全測試）。沙盒煙霧測試截圖確認橘（≤7 天）／紅（≤3 天）預警正確。
+
+### 新增檔案
+
+- `Views/StickyNoteWindow.xaml(.cs)`：與收納盒一致的玻璃質感、貼底、拖曳縮放磁吸、捲簾折疊、隨 `Alt+H` 隱藏；三段切換「備忘／待辦／到期提醒」
+- `ViewModels/NoteViewModels.cs`：純文字備忘 600ms 防抖自動存檔（髒標記，避免覆蓋）、CheckBox 待辦（勾選後淡化刪除線、一鍵整理已完成）、到期卡片（剩餘天數、進度條、橘紅預警、已完成／已續費自動順延下一期、恢復提醒）
+- `Views/CountdownEditDialog.xaml(.cs)`：標題、金額／備註、目標日期、重複週期（單次／每月固定日／每年）
+- `Services/NoteWindowManager.cs`（含 `NoteCommands`、跨日自動刷新、開機到期提醒浮動通知）
+- `Glass.xaml` 新增 `GlassSegment`、`GlassCheckBox`、`CountToVis`
+
+### 安全修正（自動安全審查回報）
+
+- `ProcessLauncher` 把檔案路徑當參數傳給 `.bat/.cmd/.lnk` 時可能被 cmd.exe 解讀特殊字元。已改由 `Core/Infrastructure/CommandLine.cs` 產生參數：批次檔類目標一律加雙引號，並拒絕含 `% ! ^ "` 的路徑；一般 `.exe` 採 `CommandLineToArgvW` 規則引號。新增 `CommandLineTests` 驗證。

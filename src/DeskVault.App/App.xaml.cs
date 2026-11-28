@@ -80,6 +80,7 @@ public partial class App
         if (host.Repository.GetBoxes().Count == 0) ShelfCommands.CreateBox(CoreText.Get("Box.Default"));
         host.StartServices();
         host.Hotkeys!.SetHandler(HotkeyKind.ToggleDesktop, host.ToggleDesktopWindows);
+        host.Notes!.ShowStartupReminder(null);
     }
 
     private void ListenForActivation()
