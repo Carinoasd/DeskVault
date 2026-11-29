@@ -48,6 +48,12 @@ DeskVault 以 GNU GPL-3.0 授權開源。單一執行檔 DeskVault.exe 內含下
    Copyright (c) 2017 Jay.M.Hu
    https://github.com/hstarorg/TinyPinyin.Net
 
+Weather data (only when the optional dock weather is turned on; it is off by
+default and then nothing is requested): Weather data by Open-Meteo.com,
+licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://open-meteo.com/ - https://creativecommons.org/licenses/by/4.0/
+天氣資料（僅在開啟可選的 Dock 天氣時取得，預設關閉）：Open-Meteo.com，CC BY 4.0。
+
 
 --------------------------------------------------------------------------------
 MIT License (items 1, 2, 3, 4 and 7, with the copyright notices listed above)

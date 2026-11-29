@@ -14,7 +14,7 @@
 
 </div>
 
-DeskVault gathers scattered shortcuts, portable tools, screenshots, documents and renewal reminders into translucent tabbed shelf boxes and sticky notes, and tidies desktop clutter safely with cool-down periods, a suggestion mode, dry runs and one-click undo. Since 1.2 there is also an optional floating glass dock with live window previews and a full-screen launchpad. One portable executable, no network access except the update check, no injection into Explorer.
+DeskVault gathers scattered shortcuts, portable tools, screenshots, documents and renewal reminders into translucent tabbed shelf boxes and sticky notes, and tidies desktop clutter safely with cool-down periods, a suggestion mode, dry runs and one-click undo. Since 1.2 there is also an optional floating glass dock with live window previews, fan stacks, the genie effect, a top bar, dock weather and a full-screen launchpad. One portable executable, no network access except the update check and the weather (off by default), no injection into Explorer.
 
 - **Runs on** Windows 10 IoT Enterprise LTSC 2021, Windows 10 and Windows 11 (x64)
 - **Languages** 繁體中文 / 简体中文 / English, picked from the system language on first start and switchable at any time
@@ -26,16 +26,24 @@ Some screenshots show the Traditional Chinese interface; every text follows the 
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/57-dock-light-wave.png" alt="Floating dock"><br><sub>Floating dock: classic glass and wave magnification</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/58-dock-deep-dark.png" alt="Deep dark glass"><br><sub>Deep dark glass</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/67-topbar-and-dock.png" alt="Top bar and floating dock"><br><sub>Top bar and floating dock (weather, minimised windows)</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/65-dock-fan-stack.png" alt="Fan stack"><br><sub>Fan stack</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/59-dock-stack.png" alt="Folder stack"><br><sub>Folder stack</sub></td>
+    <td align="center"><img src="docs/screenshots/66-dock-minimized-weather.png" alt="Deep dark dock"><br><sub>Deep dark dock: weather and minimised-window thumbnails</sub></td>
+    <td align="center"><img src="docs/screenshots/68-dashboard-dock-v12.png" alt="Floating dock settings"><br><sub>Dashboard: stacks, genie, weather and top bar settings</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/57-dock-light-wave.png" alt="Floating dock"><br><sub>Classic glass and wave magnification</sub></td>
+    <td align="center"><img src="docs/screenshots/58-dock-deep-dark.png" alt="Deep dark glass"><br><sub>Deep dark glass</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/59-dock-stack.png" alt="Folder stack"><br><sub>Folder stack as a grid</sub></td>
     <td align="center"><img src="docs/screenshots/60-launchpad.png" alt="Full-screen launchpad"><br><sub>Full-screen launchpad (<code>Alt+L</code>)</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/61-dashboard-dock.png" alt="Floating dock settings"><br><sub>Dashboard: floating dock page</sub></td>
     <td align="center"><img src="docs/screenshots/63-dock-left-flat-dark.png" alt="Left edge"><br><sub>Left edge, minimal flat capsule</sub></td>
+    <td align="center"><img src="docs/screenshots/64-recycle-confirm.png" alt="Empty the Recycle Bin"><br><sub>Emptying the Recycle Bin: white on red</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/dashboard-shelves-en-dark.png" alt="Dashboard"><br><sub>Dashboard: desktop shelves</sub></td>
@@ -89,7 +97,10 @@ Some screenshots show the Traditional Chinese interface; every text follows the 
 | Quiet mode | Full-screen games, videos and presentations pause the edge strip, wallpaper double-click and notifications; turn it on by hand for an hour or until turned off |
 | Floating dock (1.2) | A glass capsule on the bottom, left or right edge (classic glass, deep dark, minimal flat); cosine wave magnification (1.0×–1.7×) with name bubbles; pinned and running programs (one icon per program, running dots); This PC, launchpad, live calendar, dashboard badge, quick search; drop to pin, drag to reorder, drag out to unpin, drop files on a program to open them, drop on the Recycle Bin; smart auto-hide tied to full-screen quiet mode; main monitor only or follow the mouse |
 | Live window previews | Rest on a running program for live DWM thumbnails of each of its windows; click to focus, `×` closes it with `WM_CLOSE` |
-| Folder stacks | Downloads, the desktop archive, shelf tabs and more pop up their newest 24 entries; `Space` for quick preview |
+| Folder stacks | Downloads, the desktop archive, shelf tabs and more: up to 8 entries fan out along a macOS-style arc (tilted icons, name capsules, "Open in File Explorer" on top), more open as a grid of the newest 24; arrow keys, `Enter`, `Space` for quick preview, `Esc` |
+| Genie effect (1.2) | Clicking the foreground program's dock icon pours its window into the dock along a funnel (or scales it, or no effect); the picture lives in memory only, never on disk. Minimised windows line up on the right of the dock (thumbnail and program badge): click to restore with the reverse genie, right-click to restore or close |
+| Top bar (1.2, off by default) | A 28 DIP macOS-style bar: foreground program, network speed, CPU and memory, search / launchpad / do not disturb / volume, date and time; always show (reserves its room like a docked toolbar), auto-hide, or hide when a window is maximised; hidden for full-screen programs |
+| Dock weather (1.2, off by default) | A live weather tile with a red temperature badge and a detail card, from Open-Meteo (HTTPS, no key, only the city name is sent), every 30 minutes; no network request at all while off |
 | Full-screen launchpad | `Alt+L` or the dock's rocket: every shelf item and pinned program as large icons, tab pills, pinyin search, arrow-key navigation |
 
 See [CHANGELOG.md](CHANGELOG.md) (Traditional Chinese) for every release.
@@ -121,7 +132,8 @@ To uninstall, turn off start-up and the `.deskvault` file association under Sett
 
 - **No Explorer hijacking**: boxes are separate `WS_EX_TOOLWINDOW` windows kept at the bottom with `WM_WINDOWPOSCHANGING`; the desktop icons are only toggled with `ShowWindow` and always restored on exit, including the guarded exit.
 - **Minimal hooks**: an out-of-context `SetWinEventHook`, a `WH_MOUSE_LL` hook on its own thread and `AddClipboardFormatListener`, all released by the exit guard.
-- **The Windows taskbar is left alone**: the floating dock is DeskVault's own topmost tool window; it never hides, changes or injects into `Shell_TrayWnd` or Explorer — pair it with Windows' own "Automatically hide the taskbar". Windows are listed with read-only queries such as `EnumWindows` and closed only with `WM_CLOSE`; live-preview DWM thumbnails and the dock's out-of-context hooks are all released by the exit guard.
+- **The Windows taskbar is left alone**: the floating dock is DeskVault's own topmost tool window; it never hides, changes or injects into `Shell_TrayWnd` or Explorer — pair it with Windows' own "Automatically hide the taskbar". Windows are listed with read-only queries such as `EnumWindows` and closed only with `WM_CLOSE`; live-preview DWM thumbnails and the dock's out-of-context hooks are all released by the exit guard. The top bar's "always show" uses Windows' standard docked-toolbar API on its own window only (`ABM_NEW` / `ABM_QUERYPOS` / `ABM_SETPOS` / `ABM_REMOVE`) and gives the room back however DeskVault ends.
+- **Genie and weather privacy**: the genie draws only the window being minimised from the dock into memory with `PrintWindow` — never the screen, never a file — and lets it go when the animation ends; minimised-window thumbnails stay in memory and go when the window is restored or closed. The weather is off by default (no network connection exists then); when on it talks only to Open-Meteo over HTTPS and sends only the city name or its coordinates. The top bar reads `GetSystemTimes`, `GlobalMemoryStatusEx` and `NetworkInterface` — no WMI, no performance counters.
 - **File safety**: deletions go to the Recycle Bin; moves never overwrite and cross-volume moves verify before removing the source; the public desktop, shortcuts and pinned items are never moved automatically; emptying the Recycle Bin always asks first.
 - **Clipboard privacy**: content marked private by password managers (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`, …) is never read.
 - **Backup and restore**: `.deskvault` files are checked against Zip-Slip, a SHA-256 manifest, size limits and free space; only known tables and columns are imported, and an emergency backup is saved before restoring.

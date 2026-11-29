@@ -237,6 +237,7 @@ public static class DockDemoSteps
         }));
         DiagnosticsCapture.Steps.Add(("shot_minimized", () =>
         {
+            AppHost.Current.Dock?.Popups.DemoDismissStack();
             SampleTopBar(false);
             Style(DockStyle.DeepDark, DockEdge.Bottom, ThemeMode.Light, hover: null);
             ShowSampleMinimized();
