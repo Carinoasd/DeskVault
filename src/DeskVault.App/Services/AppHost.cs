@@ -176,13 +176,13 @@ public sealed class AppHost : IDisposable
         ClipboardHistory.Start();
         Updates.Start();
         Quiet.Start();
+        // Wired before the dock starts, so its first icons already include a working rocket.
+        Dock.LaunchpadRequested += (_, _) => Views.LaunchpadWindow.Toggle();
         Dock.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
         Hotkeys.SetHandler(HotkeyKind.Launchpad, Views.LaunchpadWindow.Toggle);
-        DockService.LaunchpadAvailable = true;
-        Dock.LaunchpadRequested += (_, _) => Views.LaunchpadWindow.Toggle();
         Hotkeys.RegisterFromSettings();
     }
 
@@ -210,6 +210,8 @@ public sealed class AppHost : IDisposable
         DropShelf?.ReloadQueue();
         Shelves?.RequestSync();
         Notes?.Sync();
+        // An open dock shows the restored pins and stacks at once (settings it turns off are applied by its listener).
+        Dock?.ReloadAfterRestore();
         ViewModels.CountdownEvents.RaiseChanged();
     }
 

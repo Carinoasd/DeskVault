@@ -57,7 +57,9 @@ public sealed class DockWindow : Window
     private readonly Canvas _canvas = new() { ClipToBounds = true };
     private readonly TranslateTransform _slide = new();
     private readonly Border _capsule = new() { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), SnapsToDevicePixels = true };
-    private readonly Rectangle _hoverBand = new() { IsHitTestVisible = true };
+    // Collapsed until the pointer is on the dock: while visible (alpha 1) it is solid, so clicks above the capsule
+    // would not reach the window underneath.
+    private readonly Rectangle _hoverBand = new() { IsHitTestVisible = true, Visibility = Visibility.Collapsed };
     private readonly Border _label = new() { CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 4, 10, 5), BorderThickness = new Thickness(1), IsHitTestVisible = false };
     private readonly TextBlock _labelText = new() { FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320 };
     private readonly TranslateTransform _labelMove = new();
@@ -444,6 +446,8 @@ public sealed class DockWindow : Window
         Array.Copy(_targetOffset, _offset, _offset.Length);
         _start = _targetStart;
         _length = _targetLength;
+        // At rest only the capsule is solid: the band above it lets clicks through again.
+        if (!IsPointerInside) _hoverBand.Visibility = Visibility.Collapsed;
     }
 
     private void StartRendering()

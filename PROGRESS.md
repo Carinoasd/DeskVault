@@ -559,7 +559,7 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 
 # 1.2：DeskDock 浮動 Dock、DWM 即時預覽、資料夾堆疊、全螢幕啟動台
 
-> 規格來源：`SPEC_V1_2_DOCK.md`。分支 `feat/v1.2-deskdock`，每個 Phase 皆 `dotnet build` 0 警告 0 錯誤＋`dotnet test` 全過後才 commit。
+> 規格來源：v1.2 DeskDock 規格書（開發用，未收錄於 repo）。分支 `feat/v1.2-deskdock`，每個 Phase 皆 `dotnet build` 0 警告 0 錯誤＋`dotnet test` 全過後才 commit。
 
 ## Phase 1：Core 模型、SQLite Schema v5 無損遷移與波浪數學引擎 ✅
 
@@ -702,3 +702,19 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 ### 新增測試
 
 `DockResourceAuditTests`（6 項：退出清單、視窗事件不讀 SQLite、輕量的智慧隱藏、選單擁有者、截圖像素只取 DeskVault 自己的視窗且僅限沙盒、洩漏檢查涵蓋 Dock、審查發現逐項鎖定）、`DockStorageTests.TabStacks_GoWithTheirTab_OrBox`，並更新 Win32 稽核（不得訂閱 `LOCATIONCHANGE`／`NAMECHANGE`）與啟動台按鍵測試。
+
+## PR #2 審查回饋修正 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **633 / 633 通過**；30 輪沙盒資源洩漏檢查完整跑完；`publish.ps1 -Output publish\v1.2.0` 成功（`SHA256SUMS.txt`：`6BC20DC5AFCC320822E415CEEE892A738F286386946DD8A017EBE38A9AFB851B`）。
+
+| # | 問題（實機操作會遇到） | 修正 |
+|---|---|---|
+| 1 | Dock 剛啟動、滑鼠還沒滑過時，上方放大區的感應底（alpha 1）預設是可見的，`IsSolidAt` 把它當成實心，吃掉 Dock 上方的點擊 | `_hoverBand` 初始化為 `Collapsed`；`ResetToRest()` 在指標不在 Dock 上時維持 `Collapsed` |
+| 2 | 開機時 `Dock.Start()` 先建圖示，之後才設 `LaunchpadAvailable = true` 且沒有重整，火箭圖示缺席 | 移除過渡旗標；`Dock.LaunchpadRequested` 改在 `Dock.Start()` 之前綁定。以發行版 exe 在沙盒以「Dock 已開啟」重新啟動，第一次畫出的圖示就有火箭 |
+| 3 | 預覽窗與堆疊彈窗以 `Hide()`／`Show()` 重用，`SetWindowPos` 帶寬高會讓 WPF 把 `SizeToContent` 變成 `Manual`，下次內容變多時被舊尺寸裁切 | 每次 `ShowFor`（與 `RemoveCard`）後重設 `SizeToContent`、`Measure(∞)` 依內容的 `DesiredSize` 計算新寬高再定位；關掉卡片後重新置中並更新剩餘縮圖位置；只在卡片之間留 `Gap`（最後一張不加）；`OnDpiChanged` 時重新量測、定位，並以視窗實際 DPI 更新縮圖矩形。沙盒走查：先開 1 張預覽再開 2 張、先開空堆疊再開 8 個項目的堆疊，第二次都完整顯示 |
+| 4 | 還原 `.deskvault` 後，開著的 Dock 要等下一次變動才反映還原的釘選與堆疊 | `DockService.ReloadAfterRestore()`（清掉捷徑目標與排序快取，`ReloadData(); Refresh();`），由 `AppHost.ReloadAfterRestore` 呼叫；資料庫還原本身也會發出 `DockChanged` |
+| 5 | repo 根目錄的 `SPEC_V1_2_DOCK.md` 含本機路徑與內部開發提示詞 | 自 repo 移除（`PROGRESS.md` 改為只寫「v1.2 DeskDock 規格書，未收錄於 repo」） |
+
+- **30 輪沙盒資源洩漏檢查**（修正後完整跑完）：GDI 物件固定 113、USER 物件 77–79、控制代碼 898–905（暖機後不再上升）、受控記憶體 12,643–12,764 KB、已關閉的視窗與 ViewModel 存活數固定 3 / 510、DWM 縮圖 0、退出清單固定 5 項。先前 10 輪時的 950 是暖機期間的波動，30 輪內沒有累積。
+- **新增測試**：`DockFieldFixTests`（8 項）：感應底初始與靜止時收起、火箭圖示在第一次就出現、重用彈窗每次重新量測（兩個視窗）與定位不用舊尺寸、關卡片後重新置中、卡片間距、DPI 變更、還原後重讀 Dock、repo 根目錄不含開發規格。
+- 沙盒走查新增 `dock_stack_small`、`dock_preview_one`（先小後大的重用檢查）。

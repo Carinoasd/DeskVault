@@ -109,6 +109,19 @@ public sealed class DockService : IDisposable
         Refresh();
     });
 
+    /// <summary>
+    /// After a .deskvault restore: the pinned programs, stacks, tab names and badge are read again from the restored
+    /// database and the dock is redrawn right away; cached shortcut targets and icon order of the old data are dropped.
+    /// </summary>
+    public void ReloadAfterRestore()
+    {
+        _shortcutTargets.Clear();
+        _runningOrder.Clear();
+        if (_window == null) return;
+        ReloadData();
+        Refresh();
+    }
+
     /// <summary>Pinned items, shelf tabs (names of tab stacks) and the badge count, read once per change.</summary>
     private void ReloadData()
     {
@@ -419,7 +432,7 @@ public sealed class DockService : IDisposable
         var slots = new List<DockSlotData>();
         if (s.DockShowThisPc)
             slots.Add(new DockSlotData { Key = "builtin:thispc", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.ThisPc, Label = Loc.T("S.Dock.ThisPc"), IconPath = VirtualItems.ThisPc });
-        if (s.DockShowLaunchpad && LaunchpadAvailable)
+        if (s.DockShowLaunchpad)
             slots.Add(new DockSlotData { Key = "builtin:launchpad", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Launchpad, Label = Loc.T("S.Dock.Launchpad") });
         if (s.DockShowCalendar)
             slots.Add(new DockSlotData { Key = "builtin:calendar", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Calendar, Label = DateTime.Today.ToString("D", System.Globalization.CultureInfo.CurrentUICulture) });
@@ -477,9 +490,6 @@ public sealed class DockService : IDisposable
     internal static Func<IReadOnlyList<AppWindowInfo>>? DemoWindows { get; set; }
 
     internal static IntPtr DemoForeground { get; set; }
-
-    /// <summary>The launchpad tile shows once the launchpad window exists.</summary>
-    public static bool LaunchpadAvailable { get; set; }
 
     private static string DisplayName(string path)
     {

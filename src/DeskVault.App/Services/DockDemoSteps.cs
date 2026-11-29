@@ -45,7 +45,23 @@ public static class DockDemoSteps
             host.SaveSettings();
         }));
         DiagnosticsCapture.Steps.Add(("dock_wave", () => AppHost.Current.Dock?.Window?.DemoHover(5)));
-        DiagnosticsCapture.Steps.Add(("dock_stack", OpenDownloadsStack));
+        // Reuse checks: a small pop-up first, then a bigger one in the same (hidden and shown again) window.
+        DiagnosticsCapture.Steps.Add(("dock_stack_small", () =>
+        {
+            var archive = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Kind == DockItemKind.FolderStack && !DataPaths.PathEquals(i.Path, DataPaths.Downloads));
+            if (archive != null) AppHost.Current.Dock?.Popups.DemoOpen("stack:" + archive.Id, preview: false);
+        }));
+        DiagnosticsCapture.Steps.Add(("dock_preview_one", () =>
+        {
+            AppHost.Current.Dock?.Popups.DemoDismissStack();
+            var single = AppHost.Current.Dock?.Window?.Slots.FirstOrDefault(s => s.Entry is { Pinned: null, Windows.Count: 1 });
+            if (single != null) AppHost.Current.Dock?.Popups.DemoOpen(single.Key, preview: true);
+        }));
+        DiagnosticsCapture.Steps.Add(("dock_stack", () =>
+        {
+            AppHost.Current.Dock?.Popups.DismissPreview();
+            OpenDownloadsStack();
+        }));
         DiagnosticsCapture.Steps.Add(("dock_preview", () =>
         {
             var notepad = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Path.EndsWith("notepad.exe", StringComparison.OrdinalIgnoreCase));

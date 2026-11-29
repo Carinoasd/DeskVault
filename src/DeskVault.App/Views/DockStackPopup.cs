@@ -45,6 +45,10 @@ public sealed class DockStackPopup : Window
     private DockSlotData? _slot;
     private IntPtr _hwnd;
     private int _selected = -1;
+    // Where the stack was asked to pop up: kept so a DPI change can place it again.
+    private Rect _anchor;
+    private MonitorDescriptor? _monitor;
+    private DockEdge _edge;
 
     public DockStackPopup()
     {
@@ -135,9 +139,11 @@ public sealed class DockStackPopup : Window
         _empty.Text = Loc.T("S.Dock.StackEmpty");
         _selected = paths.Count > 0 ? 0 : -1;
         Highlight();
+        _anchor = anchor;
+        _monitor = monitor;
+        _edge = edge;
         if (!IsVisible) Show();
-        UpdateLayout();
-        Position(anchor, monitor, edge);
+        Relayout();
         Activate();
         Focus();
         var horizontal = DockGeometry.IsHorizontal(edge);
@@ -231,11 +237,32 @@ public sealed class DockStackPopup : Window
         e.Handled = true;
     }
 
-    private void Position(Rect anchor, MonitorDescriptor monitor, DockEdge edge)
+    /// <summary>
+    /// Sizes the pop-up to the entries it shows now and puts it over the stack icon. The window is reused (hidden and
+    /// shown) and placed with SetWindowPos, which leaves WPF's SizeToContent at Manual, so the content is measured
+    /// afresh every time: a fuller stack than last time is never cut off.
+    /// </summary>
+    private void Relayout()
+    {
+        if (_monitor is not { } monitor) return;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        _card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Position(_card.DesiredSize, _anchor, monitor, _edge);
+        UpdateLayout();
+    }
+
+    /// <summary>Moved to a monitor with another scale: placed again once Windows' suggested rectangle has been applied.</summary>
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (IsVisible) Dispatcher.BeginInvoke(Relayout, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void Position(Size content, Rect anchor, MonitorDescriptor monitor, DockEdge edge)
     {
         var dpi = monitor.DpiScale > 0 ? monitor.DpiScale : 1;
-        var w = ActualWidth * dpi;
-        var h = ActualHeight * dpi;
+        var w = Math.Ceiling(content.Width * dpi);
+        var h = Math.Ceiling(content.Height * dpi);
         var work = monitor.WorkArea;
         var gap = 16 * dpi;
         double x, y;
@@ -255,7 +282,7 @@ public sealed class DockStackPopup : Window
                 break;
         }
         if (_hwnd != IntPtr.Zero)
-            DesktopLayerHelper.SetWindowBounds(_hwnd, new PixelRect(Math.Round(x), Math.Round(y), Math.Round(w), Math.Round(h)), keepZOrder: false);
+            DesktopLayerHelper.SetWindowBounds(_hwnd, new PixelRect(Math.Round(x), Math.Round(y), w, h), keepZOrder: false);
     }
 
     public void Dismiss()

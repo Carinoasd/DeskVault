@@ -23,7 +23,10 @@ public sealed class DockPreviewWindow : Window
     private readonly Border _frame;
     private readonly List<Card> _list = new();
     private IntPtr _hwnd;
-    private double _dpi = 1;
+    // Where the cards were asked to appear: kept so a closed card or a DPI change can place them again.
+    private Rect _anchor;
+    private MonitorDescriptor? _monitor;
+    private DockEdge _edge;
 
     public DockPreviewWindow()
     {
@@ -87,13 +90,16 @@ public sealed class DockPreviewWindow : Window
     public void ShowFor(DockSlotData slot, Rect anchor, MonitorDescriptor monitor, DockEdge edge)
     {
         if (slot.Entry is not { IsRunning: true } entry) return;
-        _dpi = monitor.DpiScale > 0 ? monitor.DpiScale : 1;
+        _anchor = anchor;
+        _monitor = monitor;
+        _edge = edge;
         SlotKey = slot.Key;
         ReleaseThumbnails();
         _cards.Children.Clear();
         _list.Clear();
+        var dpi = monitor.DpiScale > 0 ? monitor.DpiScale : 1;
         var horizontal = DockGeometry.IsHorizontal(edge);
-        var available = (horizontal ? monitor.WorkArea.Width : monitor.WorkArea.Width * 0.6) / _dpi;
+        var available = (horizontal ? monitor.WorkArea.Width : monitor.WorkArea.Width * 0.6) / dpi;
         var cardWidth = DockPreviewLayout.CardWidthFor(entry.Windows.Count, available);
         foreach (var w in entry.Windows)
         {
@@ -101,49 +107,91 @@ public sealed class DockPreviewWindow : Window
             _list.Add(card);
             _cards.Children.Add(card.Root);
         }
+        ApplyCardGaps();
         if (!IsVisible) Show();
-        UpdateLayout();
-        Position(anchor, monitor, edge);
+        Relayout();
         RegisterThumbnails();
     }
 
-    private void Position(Rect anchor, MonitorDescriptor monitor, DockEdge edge)
+    /// <summary>A gap after every card but the last, so the row ends on the frame's own padding.</summary>
+    private void ApplyCardGaps()
     {
-        var w = ActualWidth * _dpi;
-        var h = ActualHeight * _dpi;
+        for (var i = 0; i < _list.Count; i++)
+            _list[i].Root.Margin = new Thickness(0, 0, i < _list.Count - 1 ? DockPreviewLayout.Gap : 0, 0);
+    }
+
+    /// <summary>
+    /// Sizes the window to its current cards and puts it over the anchor again. The window is reused (hidden and shown)
+    /// and placed with SetWindowPos, which leaves WPF's SizeToContent at Manual, so the content is measured afresh
+    /// every time: more cards than last time are never cut off, fewer leave no empty space.
+    /// </summary>
+    private void Relayout()
+    {
+        if (_monitor is not { } monitor) return;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        _frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Position(_frame.DesiredSize, monitor);
+        UpdateLayout();
+        foreach (var c in _list) c.UpdateThumbnail(CurrentDpi());
+    }
+
+    /// <summary>The window's DPI right now (it can sit on a monitor other than the one it was placed for).</summary>
+    private double CurrentDpi()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        return dpi > 0 ? dpi : 1;
+    }
+
+    private void Position(Size content, MonitorDescriptor monitor)
+    {
+        var dpi = monitor.DpiScale > 0 ? monitor.DpiScale : 1;
+        var w = Math.Ceiling(content.Width * dpi);
+        var h = Math.Ceiling(content.Height * dpi);
+        var anchor = _anchor;
         var work = monitor.WorkArea;
         const double gapPx = 14;
         double x, y;
-        switch (edge)
+        switch (_edge)
         {
             case DockEdge.Left:
-                x = anchor.Right + gapPx * _dpi;
+                x = anchor.Right + gapPx * dpi;
                 y = DockPreviewLayout.CentredOver(anchor.Top + anchor.Height / 2, h, work.Top, work.Bottom);
                 break;
             case DockEdge.Right:
-                x = anchor.Left - gapPx * _dpi - w;
+                x = anchor.Left - gapPx * dpi - w;
                 y = DockPreviewLayout.CentredOver(anchor.Top + anchor.Height / 2, h, work.Top, work.Bottom);
                 break;
             default:
                 x = DockPreviewLayout.CentredOver(anchor.Left + anchor.Width / 2, w, work.Left, work.Right);
-                y = anchor.Top - gapPx * _dpi - h;
+                y = anchor.Top - gapPx * dpi - h;
                 break;
         }
         if (_hwnd != IntPtr.Zero)
         {
-            DesktopLayerHelper.SetWindowBounds(_hwnd, new PixelRect(Math.Round(x), Math.Round(y), Math.Round(w), Math.Round(h)), keepZOrder: false);
+            DesktopLayerHelper.SetWindowBounds(_hwnd, new PixelRect(Math.Round(x), Math.Round(y), w, h), keepZOrder: false);
             DesktopLayerHelper.BringToTopmost(_hwnd);
         }
+    }
+
+    /// <summary>
+    /// Moved to a monitor with another scale: Windows' suggested rectangle is applied first, then the cards are measured
+    /// and placed again and every thumbnail is drawn at the new DPI.
+    /// </summary>
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (IsVisible) Dispatcher.BeginInvoke(Relayout, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void RegisterThumbnails()
     {
         if (_hwnd == IntPtr.Zero) return;
+        var dpi = CurrentDpi();
         foreach (var card in _list)
         {
             if (card.Window.IsMinimized) continue;
             card.Thumbnail = DwmThumbnail.Register(_hwnd, card.Window.Handle);
-            card.UpdateThumbnail(_dpi);
+            card.UpdateThumbnail(dpi);
         }
     }
 
@@ -176,8 +224,9 @@ public sealed class DockPreviewWindow : Window
             Dismiss();
             return;
         }
-        UpdateLayout();
-        foreach (var c in _list) c.UpdateThumbnail(_dpi);
+        // Narrower now: centred over the icon again, and the remaining thumbnails move with their cards.
+        ApplyCardGaps();
+        Relayout();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -237,7 +286,6 @@ public sealed class DockPreviewWindow : Window
             Root = new Border
             {
                 Width = width,
-                Margin = new Thickness(0, 0, DockPreviewLayout.Gap, 0),
                 Padding = new Thickness(8, 2, 4, 8),
                 CornerRadius = new CornerRadius(6),
                 BorderThickness = new Thickness(1),
