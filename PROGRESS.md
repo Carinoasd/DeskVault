@@ -750,3 +750,18 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 ### 新增測試
 
 `AddonCoreTests`（扇形、神燈、指標、天氣、設定，54 項含資料列）、`AddonAuditTests`（內容自適應對話框 `MinHeight="0"`、回收筒同步）、`SourceAuditTests` 新增 2 項（Danger 白字紅底 WCAG AA、全 App 不再使用 WPF-UI 的 Danger 外觀）。
+
+---
+
+## Phase 8：扇形展開堆疊（`DockFanPopup`） ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **692 / 692 通過**；沙盒走查（`--only wizard_finish,dock_on,dock_fan,dock_fan_close,shot_fan,shot_fan_cap`）日誌「fan: open True, entries 8」、收起後「open False」，截圖確認 8 個下載項目沿弧線由 Dock 圖示升起、名稱膠囊在較寬的左側、頂端深藍圓鈕與「在檔案總管開啟」。
+
+- `Views/DockFanPopup.cs`：透明分層視窗（項目之間 alpha 0，點擊直接穿透到下方視窗，扇形失焦即收起）；每項 48 px 圖示＋名稱膠囊，整列以圖示中心依弧線角度傾斜（0°～±10°）；選取／懸停時膠囊變藍底白字、加邊框並放大 1.08 倍；頂端 40 px 深藍圓鈕（`\uE8A7`）＋「在檔案總管開啟」（分頁堆疊為「開啟收納盒」）。
+- 動畫：展開 200 ms（每項 150 ms，起點錯開 50 ms，`CubicEase` EaseOut，從 Dock 圖示中心位移＋0.35→1 縮放＋角度＋淡入）；收起 120 ms（EaseIn 縮回圖示並淡出），結束後隱藏視窗並釋放所有項目；收起途中再次展開以世代編號避免舊的收起把新扇形關掉。
+- 鍵盤：`↑`／`↓` 切換（往上到頂端按鈕）、`Enter` 開啟、`Space` 以快速預覽開啟（預覽期間扇形不關閉，預覽關閉後重新取得焦點）、`Esc` 收起。
+- 視窗範圍以每列最終傾斜角度與懸停放大後的外框聯集計算，並包含 Dock 圖示中心（展開動畫的起點），不會裁切；換螢幕 DPI 時重新定位。
+- `DockPopupController.ShowStack`：讀取一次項目後依 `DockStackStyle` 決定（Auto ≤ 8 項扇形、> 8 項格狀；Fan 一律扇形，取最新 8 項；Grid 一律格狀）；左右停靠、空堆疊或螢幕太矮（`Fits = false`）自動改用格狀；再點一次同一個堆疊即收起；扇形開啟時不彈即時預覽；`CloseAll` 一併關閉扇形；`DockStackPopup.ShowFor` 可接收已讀取的項目。
+- 配色（`DockTheme`）：`Fan.Label.*`、`Fan.Button.*`，淺色為淺膠囊深字、深色 Dock 或深色主題為深膠囊白字；`DockColours_MeetWcagAA_InBothThemes` 新增三組對比（皆 ≥ 4.5:1，半透明膠囊以黑／白桌面合成計算）。
+- 三語字串 `S.Dock.OpenShelf`；截圖合成納入扇形視窗；沙盒走查新增 `dock_fan`、`dock_fan_close`、`shot_fan`（`65-dock-fan-stack`）；`shot_stack`（59）固定為格狀；`LeakProbe` 每輪以扇形與格狀各開關一次下載堆疊。
+- 測試：`AddonAuditTests.Stacks_OpenAsAFanOrAGrid_AndTheFanIsReleasedLikeTheOtherPopups`、配色對比、引擎參與稽核更新。

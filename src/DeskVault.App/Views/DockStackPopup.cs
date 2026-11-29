@@ -123,7 +123,8 @@ public sealed class DockStackPopup : Window
             .ToList();
     }
 
-    public void ShowFor(DockSlotData slot, Rect anchor, MonitorDescriptor monitor, DockEdge edge)
+    /// <summary>Pops the grid up over the stack icon; <paramref name="entries"/> when the caller has read them already.</summary>
+    public void ShowFor(DockSlotData slot, Rect anchor, MonitorDescriptor monitor, DockEdge edge, IReadOnlyList<string>? entries = null)
     {
         if (slot.Item is not { } item) return;
         _slot = slot;
@@ -131,7 +132,7 @@ public sealed class DockStackPopup : Window
         _openFolder.ToolTip = item.Kind == DockItemKind.FolderStack ? Loc.T("S.Dock.OpenFolder") : Loc.T("S.Dock.OpenShelves");
         _tiles.Clear();
         _grid.Children.Clear();
-        var paths = EntriesOf(item);
+        var paths = entries ?? EntriesOf(item);
         foreach (var path in paths) AddTile(path);
         _grid.Columns = Math.Clamp(paths.Count, 1, Columns);
         _grid.Visibility = paths.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

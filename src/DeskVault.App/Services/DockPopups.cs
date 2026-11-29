@@ -1,13 +1,15 @@
 using System.Windows;
 using System.Windows.Threading;
 using DeskVault.App.Views;
+using DeskVault.Core.Dock;
 
 namespace DeskVault.App.Services;
 
 /// <summary>
 /// The dock's pop-ups: live window previews after the pointer rests 260 ms on a running program (switching straight
 /// to another program while open), closed 350 ms after the pointer has left both the dock and the preview, with every
-/// DWM thumbnail released at once; and the folder stacks a click opens. While either is open the dock stays out.
+/// DWM thumbnail released at once; and the folder stacks a click opens, as a fan or a grid. While any is open the dock
+/// stays out.
 /// </summary>
 public sealed class DockPopupController : IDisposable
 {
@@ -19,6 +21,7 @@ public sealed class DockPopupController : IDisposable
     private readonly DispatcherTimer _close = new() { Interval = CloseDelay };
     private DockPreviewWindow? _preview;
     private DockStackPopup? _stack;
+    private DockFanPopup? _fan;
     private DockSlotData? _pending;
     private Rect _pendingRect;
     private string? _hoverKey;
@@ -42,8 +45,11 @@ public sealed class DockPopupController : IDisposable
         dock.Activity += (_, _) => DismissPreview();
         dock.Stopped += (_, _) => CloseAll();
         dock.OpenStack = ShowStack;
-        dock.ExtraEngagement = () => _preview?.IsVisible == true || _stack?.IsOpen == true;
+        dock.ExtraEngagement = () => _preview?.IsVisible == true || _stack?.IsOpen == true || _fan?.IsOpen == true;
     }
+
+    /// <summary>The fan pop-up, when one has been created (sandbox checks).</summary>
+    internal DockFanPopup? Fan => _fan;
 
     public bool IsPreviewOpen => _preview?.IsVisible == true;
 
@@ -80,7 +86,7 @@ public sealed class DockPopupController : IDisposable
 
     private void ShowPreview(DockSlotData slot, Rect rect)
     {
-        if (_dock.Window?.Monitor is not { } monitor || _stack?.IsOpen == true) return;
+        if (_dock.Window?.Monitor is not { } monitor || _stack?.IsOpen == true || _fan?.IsOpen == true) return;
         if (_preview == null)
         {
             _preview = new DockPreviewWindow();
@@ -106,21 +112,47 @@ public sealed class DockPopupController : IDisposable
         _dock.EngagementEnded();
     }
 
+    /// <summary>
+    /// A click on a stack: folds an open one away (a second click on the same icon), otherwise opens it as a fan
+    /// (Auto: up to 8 entries, Fan: always; bottom dock only) or as the grid (more entries, Grid, side docks, an empty
+    /// stack or a screen too short for the arc).
+    /// </summary>
     private void ShowStack(DockSlotData slot, Rect rect)
     {
-        if (_dock.Window?.Monitor is not { } monitor) return;
+        if (_dock.Window?.Monitor is not { } monitor || slot.Item is not { } item) return;
         DismissPreview();
         if (_stack?.IsOpen == true && _stack.SlotKey == slot.Key)
         {
             _stack.Dismiss();
             return;
         }
+        if (_fan?.IsOpen == true && _fan.SlotKey == slot.Key)
+        {
+            _fan.Dismiss();
+            return;
+        }
+        var settings = AppHost.Current.Settings;
+        var entries = DockStackPopup.EntriesOf(item);
+        if (entries.Count > 0 && DockFanLayout.UseFan(settings.DockStackStyle, entries.Count, settings.DockEdge))
+        {
+            if (_fan == null)
+            {
+                _fan = new DockFanPopup();
+                _fan.Dismissed += (_, _) => _dock.EngagementEnded();
+            }
+            if (_fan.TryShowFor(slot, entries, rect, monitor, settings.DockEdge))
+            {
+                _stack?.Dismiss();
+                return;
+            }
+        }
+        _fan?.Dismiss();
         if (_stack == null)
         {
             _stack = new DockStackPopup();
             _stack.Dismissed += (_, _) => _dock.EngagementEnded();
         }
-        _stack.ShowFor(slot, rect, monitor, AppHost.Current.Settings.DockEdge);
+        _stack.ShowFor(slot, rect, monitor, settings.DockEdge, entries);
     }
 
     /// <summary>Sandbox walkthrough: opens the stack or the preview of the icon with <paramref name="key"/>.</summary>
@@ -137,8 +169,12 @@ public sealed class DockPopupController : IDisposable
         else ShowStack(slot, rect);
     }
 
-    /// <summary>Sandbox resource check: closes the stack pop-up.</summary>
-    internal void DemoDismissStack() => _stack?.Dismiss();
+    /// <summary>Sandbox resource check: closes the stack pop-ups (grid and fan).</summary>
+    internal void DemoDismissStack()
+    {
+        _stack?.Dismiss();
+        _fan?.Dismiss();
+    }
 
     /// <summary>Closes both pop-ups and releases every thumbnail (dock turned off, DeskVault exiting).</summary>
     public void CloseAll()
@@ -150,6 +186,8 @@ public sealed class DockPopupController : IDisposable
         _preview = null;
         _stack?.Close();
         _stack = null;
+        _fan?.Close();
+        _fan = null;
     }
 
     public void Dispose() => CloseAll();

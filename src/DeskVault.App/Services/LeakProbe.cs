@@ -72,7 +72,8 @@ internal static class LeakProbe
 
     /// <summary>
     /// The dock turned off and on again (every window, edge strip, timer and hook released and created anew), a live
-    /// DWM preview of one of DeskVault's own windows opened and dismissed, the launchpad and a stack pop-up.
+    /// DWM preview of one of DeskVault's own windows opened and dismissed, the launchpad, and a stack popped up as the
+    /// grid and as a fan.
     /// </summary>
     private static async Task DockRound(List<WeakReference> closed)
     {
@@ -117,6 +118,19 @@ internal static class LeakProbe
             dock.Popups.DemoOpen(stack.Key, preview: false);
             await Task.Delay(150);
             dock.Popups.DemoDismissStack();
+        }
+        // 1.2 add-on: the eight sample downloads as a fan and as a grid (unfold, fold back, entries released).
+        if (DockDemoSteps.SampleDownloadsStack() is { } downloads)
+        {
+            foreach (var style in new[] { DockStackStyle.Fan, DockStackStyle.Grid })
+            {
+                host.Settings.DockStackStyle = style;
+                dock.Popups.DemoOpen(downloads, preview: false);
+                await Task.Delay(300);
+                dock.Popups.DemoDismissStack();
+                await Task.Delay(200);
+            }
+            host.Settings.DockStackStyle = DockStackStyle.Auto;
         }
     }
 

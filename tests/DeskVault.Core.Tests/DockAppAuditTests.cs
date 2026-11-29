@@ -94,6 +94,10 @@ public class DockAppAuditTests
             Pair("Preview.Text", surface);
             Pair("Preview.Close", surface);
         }
+        // 1.2 add-on: fan stack capsules and the round button on top.
+        Pair("Fan.Label.Text", "Fan.Label.Background");
+        Pair("Fan.Label.SelectedText", "Fan.Label.Selected");
+        Pair("Fan.Button.Glyph", "Fan.Button.Background");
         Assert.True(failures.Count == 0, string.Join("\n", failures));
         // The preview window is not layered: its colours must be opaque.
         foreach (var key in p.Keys.Where(k => k.StartsWith("Preview.", StringComparison.Ordinal)))

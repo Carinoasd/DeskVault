@@ -60,7 +60,21 @@ public static class DockDemoSteps
         DiagnosticsCapture.Steps.Add(("dock_stack", () =>
         {
             AppHost.Current.Dock?.Popups.DismissPreview();
-            OpenDownloadsStack();
+            OpenDownloadsStack(DockStackStyle.Grid);
+        }));
+        // 1.2 add-on: the same eight downloads as a fan (Auto, up to 8 entries), then the grid again for more.
+        DiagnosticsCapture.Steps.Add(("dock_fan", () =>
+        {
+            AppHost.Current.Dock?.Popups.DemoDismissStack();
+            OpenDownloadsStack(DockStackStyle.Auto);
+            var fan = AppHost.Current.Dock?.Popups.Fan;
+            AppLogger.Info($"fan: open {fan?.IsOpen == true}, entries {fan?.EntryCount ?? 0}");
+        }));
+        DiagnosticsCapture.Steps.Add(("dock_fan_close", () =>
+        {
+            AppHost.Current.Dock?.Popups.DemoDismissStack();
+            var fan = AppHost.Current.Dock?.Popups.Fan;
+            AppLogger.Info($"fan: closing, open {fan?.IsOpen == true}");
         }));
         DiagnosticsCapture.Steps.Add(("dock_preview", () =>
         {
@@ -131,9 +145,16 @@ public static class DockDemoSteps
         DiagnosticsCapture.Steps.Add(("shot_stack", () =>
         {
             Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: null);
-            OpenDownloadsStack();
+            OpenDownloadsStack(DockStackStyle.Grid);
         }));
         DiagnosticsCapture.Steps.Add(("shot_stack_cap", () => DiagnosticsCapture.CaptureComposite("59-dock-stack")));
+        DiagnosticsCapture.Steps.Add(("shot_fan", () =>
+        {
+            AppHost.Current.Dock?.Popups.DemoDismissStack();
+            Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: null);
+            OpenDownloadsStack(DockStackStyle.Auto);
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_fan_cap", () => DiagnosticsCapture.CaptureComposite("65-dock-fan-stack")));
         DiagnosticsCapture.Steps.Add(("shot_launchpad", () =>
         {
             AppHost.Current.Dock?.Popups.DemoDismissStack();
@@ -186,9 +207,20 @@ public static class DockDemoSteps
         else AppHost.Current.Dock?.Window?.DemoRest();
     }
 
-    /// <summary>Sample downloads (sandbox folder) and the Downloads stack popped up.</summary>
-    private static void OpenDownloadsStack()
+    /// <summary>Sample downloads (sandbox folder) and the Downloads stack popped up as <paramref name="style"/>.</summary>
+    private static void OpenDownloadsStack(DockStackStyle style)
     {
+        AppHost.Current.Settings.DockStackStyle = style;
+        if (SampleDownloadsStack() is { } key) AppHost.Current.Dock?.Popups.DemoOpen(key, preview: false);
+    }
+
+    /// <summary>
+    /// Eight sample files in the sandbox Downloads folder (newest first); the key of the Downloads stack icon, or null
+    /// when the dock has none. Sandbox only (the walkthrough and the leak check).
+    /// </summary>
+    internal static string? SampleDownloadsStack()
+    {
+        if (!DataPaths.IsSandboxed) return null;
         var downloads = DataPaths.Downloads;
         Directory.CreateDirectory(downloads);
         var names = new[] { "報價單_2026Q4.pdf", "setup-tool-v3.2.zip", "screenshot-0412.png", "notes.txt", "firmware.bin", "會議紀錄.docx", "backup.7z", "logo.svg" };
@@ -200,6 +232,6 @@ public static class DockDemoSteps
             File.SetLastWriteTime(p, t.AddMinutes(-i * 7));
         }
         var stack = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Kind == DockItemKind.FolderStack && DataPaths.PathEquals(i.Path, downloads));
-        if (stack != null) AppHost.Current.Dock?.Popups.DemoOpen("stack:" + stack.Id, preview: false);
+        return stack == null ? null : "stack:" + stack.Id;
     }
 }

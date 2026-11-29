@@ -62,6 +62,17 @@ public static class DockTheme
         P("Launchpad.PillSelectedText", "#FFFFFF", "#FFFFFF");
         P("Launchpad.Selection", "#33005FB8", "#3A4CC2FF");
 
+        // Fan stacks: name capsules over the desktop (dark ones on a dark dock), the selected one lit in blue, and the
+        // round "open the folder" button on top.
+        P("Fan.Label.Background", "#EBF7F8FA", "#E61F2430");
+        P("Fan.Label.Text", "#14161B", "#FFFFFF");
+        P("Fan.Label.Border", "#26000000", "#40FFFFFF");
+        P("Fan.Label.Selected", "#FF005FB8", "#FF1B75D0");
+        P("Fan.Label.SelectedText", "#FFFFFF", "#FFFFFF");
+        P("Fan.Label.SelectedBorder", "#FF7FB4E8", "#FF99CCFF");
+        P("Fan.Button.Background", "#FF1F3A6E", "#FF1F3A6E");
+        P("Fan.Button.Glyph", "#FFFFFF", "#FFFFFF");
+
         // Window preview cards: an ordinary (non-layered) window, so every colour is opaque.
         P("Preview.Background", "#FFF4F6F9", "#FF1F232B");
         P("Preview.Border", "#FFC9CED6", "#FF4A505C");

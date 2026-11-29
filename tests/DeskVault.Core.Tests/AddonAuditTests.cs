@@ -54,4 +54,59 @@ public class AddonAuditTests
         Assert.Contains("m.Item(\"S.Virtual.EmptyRecycleBin\", \"\\uE74D\", () => ShelfCommands.EmptyRecycleBin(null), IconService.RecycleBinFull);", dock);
         Assert.Contains("public void RefreshRecycleBin()", dock);
     }
+
+    /// <summary>
+    /// Phase 8: a stack opens as a fan (Auto up to 8 entries, Fan always, bottom dock only) or as the grid; the fan
+    /// unfolds in 200 ms and folds back in 120 ms, keeps the keyboard and quick preview of the grid, is transparent
+    /// between its entries, and is closed with the other pop-ups.
+    /// </summary>
+    [Fact]
+    public void Stacks_OpenAsAFanOrAGrid_AndTheFanIsReleasedLikeTheOtherPopups()
+    {
+        var c = App("Services", "DockPopups.cs");
+        var show = DockAppAuditTests.MethodBody(c, "private void ShowStack(");
+        Assert.Contains("var entries = DockStackPopup.EntriesOf(item);", show);
+        Assert.Contains("entries.Count > 0 && DockFanLayout.UseFan(settings.DockStackStyle, entries.Count, settings.DockEdge)", show);
+        Assert.Contains("if (_fan.TryShowFor(slot, entries, rect, monitor, settings.DockEdge))", show);
+        // The grid gets the entries already read: the folder is read once per click.
+        Assert.Contains("_stack.ShowFor(slot, rect, monitor, settings.DockEdge, entries);", show);
+        // A second click on the open stack folds it away.
+        Assert.Contains("if (_fan?.IsOpen == true && _fan.SlotKey == slot.Key)", show);
+        Assert.Contains("_fan.Dismissed += (_, _) => _dock.EngagementEnded();", show);
+        var closeAll = DockAppAuditTests.MethodBody(c, "public void CloseAll()");
+        Assert.Contains("_fan?.Close();", closeAll);
+        Assert.Contains("_fan = null;", closeAll);
+        Assert.Contains("_fan?.Dismiss();", DockAppAuditTests.MethodBody(c, "internal void DemoDismissStack()"));
+        // No live preview pops up over an open fan.
+        Assert.Contains("_stack?.IsOpen == true || _fan?.IsOpen == true) return;", DockAppAuditTests.MethodBody(c, "private void ShowPreview("));
+
+        var fan = App("Views", "DockFanPopup.cs");
+        Assert.Contains("AllowsTransparency = true;", fan);
+        Assert.Contains("Background = Brushes.Transparent;", fan);
+        Assert.Contains("TimeSpan.FromMilliseconds(200)", fan);
+        Assert.Contains("TimeSpan.FromMilliseconds(120)", fan);
+        Assert.Contains("EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }", DockAppAuditTests.MethodBody(fan, "private void Unfold()"));
+        Assert.Contains("entry.Root.BeginAnimation(OpacityProperty, To(1));", DockAppAuditTests.MethodBody(fan, "private void Unfold()"));
+        Assert.Contains("fade.Completed += (_, _) => Finish(generation);", DockAppAuditTests.MethodBody(fan, "public void Dismiss()"));
+        Assert.Contains("entries.Take(DockFanLayout.MaxItems)", fan);
+        Assert.Contains("if (!layout.Fits) return false;", fan);
+        Assert.Contains("edge != DockEdge.Bottom", fan);
+        foreach (var key in new[] { "case Key.Escape:", "case Key.Enter:", "case Key.Space when _selected >= 0 && _selected < _paths.Count:", "case Key.Up:", "case Key.Down:" })
+            Assert.Contains(key, fan);
+        Assert.Contains("QuickPreviewWindow.ShowFor(_paths, _selected,", fan);
+        Assert.Contains("if (!QuickPreviewWindow.IsOpen) Dismiss();", fan);
+        Assert.Contains("DockService.OpenStackFolder(slot);", fan);
+        Assert.Contains("\"S.Dock.OpenFolder\" : \"S.Dock.OpenShelf\"", fan);
+        Assert.Contains("Text = \"\\uE8A7\",", fan);
+        // Released: the theme subscription, the running animations and the entries (their icons).
+        var closed = DockAppAuditTests.MethodBody(fan, "protected override void OnClosed(EventArgs e)");
+        foreach (var expected in new[] { "ThemeService.ThemeChanged -= OnThemeChanged;", "StopAnimations();", "_canvas.Children.Clear();" })
+            Assert.Contains(expected, closed);
+        var finish = DockAppAuditTests.MethodBody(fan, "private void Finish(int generation)");
+        Assert.Contains("if (generation != _generation) return;", finish);
+        Assert.Contains("_canvas.Children.Clear();", finish);
+        Assert.Contains("Dismissed?.Invoke(this, EventArgs.Empty);", finish);
+        // Smooth: transforms and opacity only, no live shadow or blur.
+        Assert.DoesNotMatch(@"DropShadowEffect|BlurEffect|\.Effect\s*=", fan);
+    }
 }
