@@ -45,7 +45,7 @@ public class DockPopupTests
         Assert.Contains("TimeSpan.FromMilliseconds(350)", c);
         Assert.Contains("_preview?.ReleaseThumbnails();", DockAppAuditTests.MethodBody(c, "public void CloseAll()"));
         Assert.Contains("dock.Stopped += (_, _) => CloseAll();", c);
-        Assert.Contains("dock.ExtraEngagement = () => _preview?.IsVisible == true || _stack?.IsOpen == true || _fan?.IsOpen == true;", c);
+        Assert.Contains("dock.ExtraEngagement = () => _preview?.IsVisible == true || _stack?.IsOpen == true || _fan?.IsOpen == true || _weather?.IsOpen == true;", c);
         Assert.Contains("Popups.Dispose();", DockAppAuditTests.App("Services", "DockService.cs"));
     }
 

@@ -55,10 +55,46 @@ public class DockWin32AuditTests
     {
         var forbidden = new Regex(@"SHAppBarMessage|ABM_SETSTATE|ABM_SETAUTOHIDEBAR|FindWindow(?:Ex)?\([^)]*Shell_(?:Secondary)?TrayWnd|TerminateProcess|\.Kill\(");
         foreach (var file in Shipping())
-            Assert.False(forbidden.IsMatch(File.ReadAllText(file)), Path.GetFileName(file) + " touches the taskbar or ends a process");
+        {
+            var text = File.ReadAllText(file);
+            // The top bar's own reserved strip is the one use of the docked-toolbar API (four messages only, see below).
+            if (Path.GetFileName(file) == "TopBarReservation.cs") text = text.Replace("SHAppBarMessage", "");
+            Assert.False(forbidden.IsMatch(text), Path.GetFileName(file) + " touches the taskbar or ends a process");
+        }
         // Shell_TrayWnd is only ever compared against (to leave the taskbar out of lists), never looked up or changed.
         var mentions = Shipping().Where(f => File.ReadAllText(f).Contains("Shell_TrayWnd")).Select(Path.GetFileName).OrderBy(n => n).ToList();
         Assert.Equal(new[] { "FullScreenDetector.cs", "WindowEnumerator.cs" }, mentions);
+    }
+
+    /// <summary>
+    /// 1.2 add-on: the top bar reserves its own strip like any docked toolbar (ABM_NEW, ABM_QUERYPOS, ABM_SETPOS,
+    /// ABM_REMOVE on its own window) and nothing more: it never looks up, hides or changes the taskbar, never sets the
+    /// taskbar's state or auto-hide, and gives the space back on close, when turned off and on every exit path.
+    /// </summary>
+    [Fact]
+    public void TopBar_ReservesOnlyItsOwnStrip_AndGivesItBack()
+    {
+        var reservation = Win32("TopBarReservation.cs");
+        var messages = Regex.Matches(reservation, @"\bABM_[A-Z]+\b").Select(m => m.Value).Distinct().OrderBy(m => m, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { "ABM_NEW", "ABM_QUERYPOS", "ABM_REMOVE", "ABM_SETPOS" }, messages);
+        Assert.DoesNotMatch(@"Shell_(?:Secondary)?TrayWnd|FindWindow|ABM_SETSTATE|ABM_SETAUTOHIDEBAR|ShowWindow|SetWindowPos|SetWindowLong", reservation);
+        Assert.Contains("hWnd = _hwnd", reservation);
+        Assert.Contains("data.uEdge = ABE_TOP;", reservation);
+        Assert.Contains("if (Interlocked.Exchange(ref _registered, 0) != 1) return;", reservation);
+        Assert.Contains("SHAppBarMessage(ABM_REMOVE, ref data);", reservation);
+        Assert.Equal(new[] { "TopBarReservation.cs" },
+            Shipping().Where(f => File.ReadAllText(f).Contains("SHAppBarMessage", StringComparison.Ordinal)).Select(Path.GetFileName).ToArray());
+
+        var window = DockAppAuditTests.App("Views", "TopBarWindow.cs");
+        Assert.Contains("if (Reserves && !NoReservation) _reservation = new TopBarReservation(_hwnd);", window);
+        Assert.Contains("_reservation?.Dispose();", DockAppAuditTests.MethodBody(window, "protected override void OnClosed(EventArgs e)"));
+        Assert.Contains("case TopBarReservation.ABN_FULLSCREENAPP:", window);
+        var service = DockAppAuditTests.App("Services", "TopBarService.cs");
+        Assert.Contains("foreach (var bar in _bars.ToList()) bar.ReleaseReservation();", DockAppAuditTests.MethodBody(service, "private void ReleaseOnExit()"));
+        Assert.Contains("var reserve = TopBarLayout.ReservesSpace(s.TopBarVisibility);", service);
+        Assert.True(TopBarLayout.ReservesSpace(TopBarVisibility.AlwaysShow));
+        Assert.False(TopBarLayout.ReservesSpace(TopBarVisibility.AutoHide));
+        Assert.False(TopBarLayout.ReservesSpace(TopBarVisibility.HideWhenMaximized));
     }
 
     [Fact]

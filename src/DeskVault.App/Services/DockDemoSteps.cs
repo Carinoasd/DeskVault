@@ -45,7 +45,10 @@ public static class DockDemoSteps
             };
             host.Settings.DockEnabled = true;
             host.Settings.DockVisibility = DockVisibility.AlwaysShow;
+            // The sandbox walkthrough never steps aside for whatever happens to be full screen on this computer.
+            host.Settings.QuietOnFullScreen = false;
             host.SaveSettings();
+            host.Quiet?.Evaluate();
         }));
         DiagnosticsCapture.Steps.Add(("dock_wave", () => AppHost.Current.Dock?.Window?.DemoHover(5)));
         // Reuse checks: a small pop-up first, then a bigger one in the same (hidden and shown again) window.
@@ -206,6 +209,92 @@ public static class DockDemoSteps
         }));
         DiagnosticsCapture.Steps.Add(("shot_left_cap", () => DiagnosticsCapture.CaptureComposite("63-dock-left-flat-dark")));
         DiagnosticsCapture.Steps.Add(("shot_reset", () => Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: null)));
+
+        // 1.2 add-on (64–68): the weather from a sample report (no request), the top bar without taking room from the
+        // real screen and with a stand-in program name, the recycle-bin confirmation that is never answered.
+        DiagnosticsCapture.Steps.Add(("weather_on", () => SampleWeather(true)));
+        DiagnosticsCapture.Steps.Add(("weather_card", () => AppHost.Current.Dock?.Popups.DemoOpenWeather()));
+        DiagnosticsCapture.Steps.Add(("weather_card_close", () => AppHost.Current.Dock?.Popups.DemoDismissWeather()));
+        DiagnosticsCapture.Steps.Add(("topbar_on", () => SampleTopBar(true)));
+        DiagnosticsCapture.Steps.Add(("topbar_check", () =>
+        {
+            var bars = AppHost.Current.TopBar?.Bars ?? Array.Empty<Views.TopBarWindow>();
+            AppLogger.Info($"topbar: {bars.Count} bar(s), shown {bars.Count(b => b.IsShown)}, name \"{bars.FirstOrDefault()?.AppName}\", sampling {AppHost.Current.TopBar?.IsSampling == true}");
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_recycle", () =>
+        {
+            SampleTopBar(false);
+            var detail = Loc.F("S.Virtual.EmptyDetail", 12, Core.Cleaners.LargeFileScanner.FormatSize(48L * 1024 * 1024));
+            Views.InputDialog.DemoConfirm(Loc.T("S.Virtual.EmptyConfirm"), detail, Loc.T("S.Virtual.EmptyRecycleBin"));
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_recycle_cap", () =>
+        {
+            if (System.Windows.Application.Current.Windows.OfType<Views.InputDialog>().FirstOrDefault() is { } d) DiagnosticsCapture.CaptureWindow(d, "64-recycle-confirm");
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_recycle_close", () =>
+        {
+            foreach (var d in System.Windows.Application.Current.Windows.OfType<Views.InputDialog>().ToList()) d.Close();
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_minimized", () =>
+        {
+            SampleTopBar(false);
+            Style(DockStyle.DeepDark, DockEdge.Bottom, ThemeMode.Light, hover: null);
+            ShowSampleMinimized();
+            SampleWeather(true);
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_minimized_cap", () => DiagnosticsCapture.CaptureComposite("66-dock-minimized-weather")));
+        DiagnosticsCapture.Steps.Add(("shot_topbar", () =>
+        {
+            Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: null);
+            SampleTopBar(true);
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_topbar_cap", () => DiagnosticsCapture.CaptureComposite("67-topbar-and-dock")));
+        DiagnosticsCapture.Steps.Add(("shot_page_v12", () => Views.DashboardLauncher.DemoShowScrolled(Views.DashboardPage.Dock, 930)));
+        DiagnosticsCapture.Steps.Add(("shot_page_v12_cap", () =>
+        {
+            if (Views.DashboardLauncher.Window is { } w) DiagnosticsCapture.CaptureWindow(w, "68-dashboard-dock-v12");
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_addon_reset", () =>
+        {
+            Views.DashboardLauncher.Window?.Close();
+            SampleTopBar(false);
+            SampleWeather(false);
+            DockService.DemoWindows = null;
+            MinimizedThumbnails.Clear();
+            Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: null);
+        }));
+    }
+
+    /// <summary>
+    /// The dock's weather on (sample report for Taipei, never a request: the weather service is kept off the network
+    /// in the sandbox) or off again.
+    /// </summary>
+    internal static void SampleWeather(bool on)
+    {
+        if (!DataPaths.IsSandboxed) return;
+        WeatherService.DemoNoNetwork = true;
+        var s = AppHost.Current.Settings;
+        s.DockShowWeather = on;
+        s.DockWeatherCity = on ? "Taipei" : "";
+        AppHost.Current.SaveSettings();
+        if (!on) return;
+        // After the settings have been applied (queued), the sample report.
+        System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
+                AppHost.Current.Weather?.DemoShow(Loc.Current == "en" ? "Taipei" : "臺北", new Core.Dock.WeatherReport(21.3, 22.6, 70, 2, true, 25.1, 18.2, DateTime.Now)),
+            System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>The top bar on or off; in the sandbox it reserves nothing and shows a stand-in program name.</summary>
+    internal static void SampleTopBar(bool on)
+    {
+        if (!DataPaths.IsSandboxed) return;
+        Views.TopBarWindow.NoReservation = true;
+        TopBarService.DemoAppName = Loc.Current == "en" ? "Notepad" : "記事本";
+        var s = AppHost.Current.Settings;
+        s.QuietOnFullScreen = false;
+        s.TopBarEnabled = on;
+        s.TopBarVisibility = TopBarVisibility.AlwaysShow;
+        AppHost.Current.SaveSettings();
     }
 
     /// <summary>Applies a dock style, edge and theme, then rests the pointer over icon <paramref name="hover"/> once laid out.</summary>

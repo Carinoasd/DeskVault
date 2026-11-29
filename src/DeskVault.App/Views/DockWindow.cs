@@ -14,7 +14,7 @@ namespace DeskVault.App.Views;
 
 public enum DockSlotKind { BuiltIn, App, Stack, RecycleBin, Separator, MinimizedWindow }
 
-public enum DockBuiltIn { None, ThisPc, Launchpad, Calendar, Dashboard, Search }
+public enum DockBuiltIn { None, ThisPc, Launchpad, Calendar, Dashboard, Search, Weather }
 
 /// <summary>One icon of the dock as the window draws it.</summary>
 public sealed class DockSlotData
@@ -70,6 +70,7 @@ public sealed class DockWindow : Window
     private readonly List<SlotVisual> _slots = new();
     private readonly Dictionary<string, ImageSource> _icons = new(StringComparer.OrdinalIgnoreCase);
     private readonly DockIcons.Calendar _calendar = new();
+    private readonly DockIcons.Weather _weather = new();
 
     private double[] _base = Array.Empty<double>();
     private bool[] _grows = Array.Empty<bool>();
@@ -297,6 +298,9 @@ public sealed class DockWindow : Window
 
     /// <summary>The calendar tile turned to a new day (or the language changed).</summary>
     public void RefreshCalendar() => _calendar.Update(DateTime.Now);
+
+    /// <summary>The weather tile shows <paramref name="kind"/> (null: no report) with its word.</summary>
+    public void RefreshWeather(WeatherKind? kind, bool isDay, string word) => _weather.Update(kind, isDay, word);
 
     /// <summary>A shell icon changed (the Recycle Bin filled up or was emptied).</summary>
     public void RefreshIcon(string path)
@@ -1001,6 +1005,8 @@ public sealed class DockWindow : Window
                     return DockIcons.Launchpad();
                 case DockBuiltIn.Calendar:
                     return owner._calendar.Element.Parent is Panel p ? Detached(p, owner._calendar.Element) : owner._calendar.Element;
+                case DockBuiltIn.Weather:
+                    return owner._weather.Element.Parent is Panel w ? Detached(w, owner._weather.Element) : owner._weather.Element;
                 case DockBuiltIn.Search:
                     return DockIcons.Glyph("\uE721", "Dock.Tile.Search");
                 case DockBuiltIn.Dashboard:

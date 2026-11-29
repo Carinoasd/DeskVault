@@ -78,6 +78,11 @@ public sealed class TrayService : IDisposable
                 s.DockEnabled = !s.DockEnabled;
                 host.SaveSettings();
             })
+            .Check("S.Tray.TopBar", s.TopBarEnabled, () =>
+            {
+                s.TopBarEnabled = !s.TopBarEnabled;
+                host.SaveSettings();
+            })
             .Item("S.Tidy.Preview", "\uE8B3", DryRunPreviewDialog.ShowSuggested)
             .Sub("S.Nav.Workspaces", "\uE7C4", WorkspaceMenu)
             .Separator()

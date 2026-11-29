@@ -22,6 +22,7 @@ public sealed class DockPopupController : IDisposable
     private DockPreviewWindow? _preview;
     private DockStackPopup? _stack;
     private DockFanPopup? _fan;
+    private DockWeatherPopup? _weather;
     private DockSlotData? _pending;
     private Rect _pendingRect;
     private string? _hoverKey;
@@ -45,8 +46,36 @@ public sealed class DockPopupController : IDisposable
         dock.Activity += (_, _) => DismissPreview();
         dock.Stopped += (_, _) => CloseAll();
         dock.OpenStack = ShowStack;
-        dock.ExtraEngagement = () => _preview?.IsVisible == true || _stack?.IsOpen == true || _fan?.IsOpen == true;
+        dock.OpenWeather = ShowWeather;
+        dock.ExtraEngagement = () => _preview?.IsVisible == true || _stack?.IsOpen == true || _fan?.IsOpen == true || _weather?.IsOpen == true;
     }
+
+    /// <summary>The weather card above the weather tile (a second click closes it).</summary>
+    private void ShowWeather(DockSlotData slot, Rect rect)
+    {
+        if (_dock.Window?.Monitor is not { } monitor) return;
+        DismissPreview();
+        if (_weather?.IsOpen == true)
+        {
+            _weather.Dismiss();
+            return;
+        }
+        if (_weather == null)
+        {
+            _weather = new DockWeatherPopup();
+            _weather.Dismissed += (_, _) => _dock.EngagementEnded();
+        }
+        _weather.ShowFor(rect, monitor, AppHost.Current.Settings.DockEdge);
+    }
+
+    /// <summary>Sandbox walkthrough: the weather card (when the weather tile is on the dock).</summary>
+    internal void DemoOpenWeather()
+    {
+        if (_dock.Window is not { } w || w.Slots.FirstOrDefault(s => s.BuiltIn == DockBuiltIn.Weather) is not { } slot) return;
+        ShowWeather(slot, w.ScreenRectOf(slot));
+    }
+
+    internal void DemoDismissWeather() => _weather?.Dismiss();
 
     /// <summary>The fan pop-up, when one has been created (sandbox checks).</summary>
     internal DockFanPopup? Fan => _fan;
@@ -188,6 +217,8 @@ public sealed class DockPopupController : IDisposable
         _stack = null;
         _fan?.Close();
         _fan = null;
+        _weather?.Close();
+        _weather = null;
     }
 
     public void Dispose() => CloseAll();

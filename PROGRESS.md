@@ -795,3 +795,35 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 - 三語字串 `S.Dock.RestoreWindow`、`S.Dock.CloseWindow`；配色 `Dock.Min.*`、`Genie.Card*`（無文字）。
 - 沙盒：截圖合成納入神燈疊層；走查以程式繪製的範例縮圖代表最小化視窗（從不顯示真實視窗）、對 DeskVault 自己的便箋播放神燈；`LeakProbe` 每輪加入最小化圖磚＋縮圖、神燈下收與還原，日誌新增 `genie=`、`thumbnails=`。
 - 測試：`GenieScaleAndTextureTests`、`MinimizedAreaTests`（排序、上限、黑畫面判定、縮放尺寸）、`AddonAuditTests` 三項（零磁碟寫入與 GDI 釋放、疊層穿透與釋放、下收／還原／選單流程）、`SandboxResourceCheck_CyclesTheDock` 更新。
+
+---
+
+## Phase 10：頂部狀態列＋Dock 天氣＋主控台設定擴充 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **717 / 717 通過**；沙盒走查日誌「Top bar started (1 monitor(s), AlwaysShow)」「topbar: 1 bar(s), shown 1, name "記事本", sampling True」「Top bar stopped」，截圖確認頂部狀態列三段排版、Dock 天氣圖磚（多雲＋紅色 21° 徽章）、天氣詳情卡、白字紅底確認框（按鈕下無空白）與主控台新區段。
+
+### 頂部狀態列（預設關閉）
+
+- `Win32/SystemMetricsReader.cs`：`GetSystemTimes`（CPU）、`GlobalMemoryStatusEx`（記憶體負載）、`NetworkInterface`（啟用中的介面，排除 Loopback／Tunnel）位元組計數；全 repo 稽核不得出現 WMI 或 `PerformanceCounter`。
+- `Views/TopBarWindow.cs`：28 DIP、Topmost、不搶焦點（`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`）、跟隨 Dock 樣式（經典玻璃／深邃暗黑／極簡平貼）與深淺主題、1 px 底邊框。左：DeskVault 圖示（選單：開啟主控台、啟動台、極速搜尋、整理桌面、免打擾、關閉頂部狀態列）＋前景程式名稱（粗體，取程式版本資訊的描述，如「記事本」「Google Chrome」；桌面顯示「桌面」）。右（各自可關）：雙行網速、CPU／MEM、搜尋／啟動台／免打擾（啟用時亮藍）／音量（`ms-settings:sound`）、日期時間（點擊開啟便箋與到期提醒頁）。
+- 顯示方式 `TopBarVisibility`：**永遠顯示**時以 Windows 標準「桌面工具列」API 保留自己的頂端空間（`Win32/TopBarReservation.cs` 只用 `ABM_NEW`／`ABM_QUERYPOS`／`ABM_SETPOS`／`ABM_REMOVE`，最大化視窗從狀態列下方開始，不再被蓋住標題列）；**自動隱藏**與**視窗最大化時隱藏**不保留空間，滑鼠停在螢幕頂端 2 DIP 感應條（避開兩側角落，最大化視窗的關閉鈕照常可按）120 ms 滑下，離開 400 ms 後收回。
+- 免打擾聯動：全螢幕遊戲／影片／簡報（`QuietModeService`）或系統通知的全螢幕程式（`ABN_FULLSCREENAPP`）時完全隱藏。
+- `Services/TopBarService.cs`：每秒讀數只在狀態列顯示中且網速或 CPU／MEM 開啟時進行；時鐘在整分鐘翻頁；前景程式以 out-of-context `EVENT_SYSTEM_FOREGROUND` 追蹤；視窗、保留空間、計時器、前景 Hook、選單錨點全部在關閉時釋放，退出清單在任何結束路徑立即歸還保留空間（任何執行緒皆可）。
+- 原有稽核 `Dock_NeverTouchesTheTaskbar_NorKillsAProcess` 收斂為：`SHAppBarMessage` 只能出現在 `TopBarReservation.cs`、只能用上述四個訊息；仍禁止尋找／隱藏／修改 `Shell_TrayWnd`、`ABM_SETSTATE`、`ABM_SETAUTOHIDEBAR`。
+
+### Dock 天氣（預設關閉）
+
+- `Services/WeatherService.cs`：關閉或未設定城市時**不建立 HttpClient、不發任何請求**；開啟並有城市後才連 Open-Meteo（HTTPS、免 Key）：第一次查城市座標（存入設定，之後不再查）、每 30 分鐘取目前天氣與今日高低溫；只傳城市名或座標，不帶 Cookie、不跟隨轉址、只允許兩個 Open-Meteo 主機（`WeatherModel.IsAllowed`）、每次 8 秒逾時；離線或查無城市不跳錯誤視窗，保留最後結果並在 Dock 標示「目前離線」。關閉時取消進行中的請求、停止計時器並釋放連線；退出清單亦會釋放。
+- `DockIcons.Weather`：向量天氣圖磚（晴天藍天金色太陽、晴夜月亮、多雲、陰天、霧、毛毛雨、雨、雪、雷雨），底部顯示精簡天氣字，溫度放在 Dock 的紅色徽章（如 `21°`）；位置在日曆圖磚之後。
+- `Views/DockWeatherPopup.cs`：點擊圖磚彈出詳情卡（地點、大字溫度、天氣描述、體感、濕度、今日高低溫、更新時間、「重新整理」「切換城市」）；未設定城市／查無城市／離線時顯示對應狀態。
+
+### 主控台與托盤
+
+- 「浮動 Dock」頁新增：內建圖示「最小化視窗縮圖」；「動畫與堆疊」（堆疊展開方式：自動／扇形／格狀；最小化效果：神燈／縮放／無）；「天氣」（顯示天氣圖示、城市＋套用、°C／°F）；頁面最底部「頂部狀態列」（開關、顯示方式、每個螢幕都顯示、網速／CPU 與記憶體／快捷按鈕／日期與時間）。
+- 系統托盤新增「頂部狀態列」勾選項；三語字串同步新增 42 個鍵。
+
+### 沙盒與測試
+
+- 沙盒走查中頂部狀態列不保留真實螢幕的空間（`TopBarWindow.NoReservation`，不推動使用者的視窗）、程式名稱以示範名稱代替；天氣使用示範資料完全不連網（`WeatherService.DemoNoNetwork`）；回收筒確認框以非模態示範並直接關閉（不會真的清空回收筒）；走查關閉「全螢幕自動免打擾」，避免本機正在全螢幕的程式讓 Dock 與狀態列在截圖時隱藏。
+- `LeakProbe` 每輪加入天氣圖磚與詳情卡、頂部狀態列開關，日誌新增 `topBars=`、`weatherClient=`。
+- 測試：`TopBarLayoutTests`（三種顯示方式、免打擾、感應條避開角落、程式名稱）、`AddonAuditTests` 四項（零 WMI 與狀態列釋放、天氣預設關閉零連線與主機白名單、狀態列與天氣字 WCAG AA、主控台設定綁定）、`TopBar_ReservesOnlyItsOwnStrip_AndGivesItBack`。

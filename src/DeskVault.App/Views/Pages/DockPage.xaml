@@ -102,7 +102,64 @@
                 <CheckBox Content="{DynamicResource S.Dock.SearchTile}" IsChecked="{Binding ShowSearch}" Margin="0,4,24,4" />
                 <CheckBox Content="{DynamicResource S.Virtual.RecycleBin}" IsChecked="{Binding ShowRecycleBin}" Margin="0,4,24,4" />
                 <CheckBox Content="{DynamicResource S.Dock.ShowRunning}" IsChecked="{Binding ShowRunning}" Margin="0,4,24,4" />
+                <CheckBox Content="{DynamicResource S.Dock.ShowMinimized}" IsChecked="{Binding ShowMinimized}" Margin="0,4,24,4" />
             </WrapPanel>
+        </Border>
+
+        <TextBlock Text="{DynamicResource S.Dock.Effects}" Style="{StaticResource DV.SectionTitle}" />
+        <Border Style="{StaticResource DV.Card}" Padding="16,4">
+            <StackPanel>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="200" SelectedIndex="{Binding StackStyleIndex}">
+                            <ComboBoxItem Content="{DynamicResource S.Dock.StackStyle.Auto}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.StackStyle.Fan}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.StackStyle.Grid}" />
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource S.Dock.StackStyle}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}" BorderThickness="0">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="200" SelectedIndex="{Binding MinimizeEffectIndex}">
+                            <ComboBoxItem Content="{DynamicResource S.Dock.MinimizeEffect.Genie}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.MinimizeEffect.Scale}" />
+                            <ComboBoxItem Content="{DynamicResource S.Dock.MinimizeEffect.None}" />
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource S.Dock.MinimizeEffect}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="{DynamicResource S.Dock.Weather}" Style="{StaticResource DV.SectionTitle}" />
+        <Border Style="{StaticResource DV.Card}" Padding="16,4">
+            <StackPanel>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowWeather}" />
+                        <TextBlock Text="{DynamicResource S.Dock.ShowWeather}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <ui:TextBox Width="200" Text="{Binding WeatherCity, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                            <ui:Button Content="{DynamicResource S.Common.Apply}" Command="{Binding ApplyWeatherCityCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{DynamicResource S.Dock.WeatherCity}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}" BorderThickness="0">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="200" SelectedIndex="{Binding WeatherUnitIndex}">
+                            <ComboBoxItem Content="°C" />
+                            <ComboBoxItem Content="°F" />
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource S.Dock.WeatherUnit}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+            </StackPanel>
         </Border>
 
         <DockPanel Margin="0,18,0,8">
@@ -141,6 +198,42 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+        </Border>
+
+        <TextBlock Text="{DynamicResource S.Dock.TopBar}" Style="{StaticResource DV.SectionTitle}" />
+        <Border Style="{StaticResource DV.Card}" Padding="16,4">
+            <StackPanel>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding TopBarEnabled}" />
+                        <TextBlock Text="{DynamicResource S.Dock.TopBarEnabled}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Right" Width="200" SelectedIndex="{Binding TopBarVisibilityIndex}">
+                            <ComboBoxItem Content="{DynamicResource S.TopBar.Always}" />
+                            <ComboBoxItem Content="{DynamicResource S.TopBar.AutoHide}" />
+                            <ComboBoxItem Content="{DynamicResource S.TopBar.HideMaximized}" />
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource S.Dock.Visibility}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding TopBarAllMonitors}" />
+                        <TextBlock Text="{DynamicResource S.Dock.TopBarAllMonitors}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource DV.Row}" BorderThickness="0">
+                    <WrapPanel Margin="0,4">
+                        <CheckBox Content="{DynamicResource S.TopBar.Network}" IsChecked="{Binding TopBarShowNetwork}" Margin="0,4,24,4" />
+                        <CheckBox Content="{DynamicResource S.TopBar.System}" IsChecked="{Binding TopBarShowSystem}" Margin="0,4,24,4" />
+                        <CheckBox Content="{DynamicResource S.TopBar.Shortcuts}" IsChecked="{Binding TopBarShowShortcuts}" Margin="0,4,24,4" />
+                        <CheckBox Content="{DynamicResource S.TopBar.Clock}" IsChecked="{Binding TopBarShowClock}" Margin="0,4,24,4" />
+                    </WrapPanel>
+                </Border>
+            </StackPanel>
         </Border>
     </StackPanel>
 </Page>

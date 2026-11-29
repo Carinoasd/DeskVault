@@ -54,6 +54,20 @@ public sealed partial class DockPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showRecycleBin;
     [ObservableProperty] private bool _showRunning;
     [ObservableProperty] private DockTabChoice? _selectedTab;
+    // 1.2 add-on: stacks, minimising, weather and the top bar.
+    [ObservableProperty] private int _stackStyleIndex;
+    [ObservableProperty] private int _minimizeEffectIndex;
+    [ObservableProperty] private bool _showMinimized;
+    [ObservableProperty] private bool _showWeather;
+    [ObservableProperty] private string _weatherCity = "";
+    [ObservableProperty] private int _weatherUnitIndex;
+    [ObservableProperty] private bool _topBarEnabled;
+    [ObservableProperty] private int _topBarVisibilityIndex;
+    [ObservableProperty] private bool _topBarAllMonitors;
+    [ObservableProperty] private bool _topBarShowNetwork;
+    [ObservableProperty] private bool _topBarShowSystem;
+    [ObservableProperty] private bool _topBarShowShortcuts;
+    [ObservableProperty] private bool _topBarShowClock;
 
     public string MagnificationText => Magnification <= 1.001 ? Loc.T("S.Common.Off") : $"{Magnification:0.00}×";
 
@@ -79,6 +93,20 @@ public sealed partial class DockPageViewModel : ObservableObject, IDisposable
             ShowSearch = s.DockShowSearch;
             ShowRecycleBin = s.DockShowRecycleBin;
             ShowRunning = s.DockShowRunning;
+            StackStyleIndex = (int)s.DockStackStyle;
+            MinimizeEffectIndex = (int)s.DockMinimizeEffect;
+            ShowMinimized = s.DockShowMinimized;
+            ShowWeather = s.DockShowWeather;
+            // The city box keeps what is being typed until "Apply".
+            if (!_editingCity) WeatherCity = s.DockWeatherCity;
+            WeatherUnitIndex = s.DockWeatherUseFahrenheit ? 1 : 0;
+            TopBarEnabled = s.TopBarEnabled;
+            TopBarVisibilityIndex = (int)s.TopBarVisibility;
+            TopBarAllMonitors = s.TopBarAllMonitors;
+            TopBarShowNetwork = s.TopBarShowNetwork;
+            TopBarShowSystem = s.TopBarShowSystem;
+            TopBarShowShortcuts = s.TopBarShowShortcuts;
+            TopBarShowClock = s.TopBarShowClock;
         }
         finally
         {
@@ -142,6 +170,35 @@ public sealed partial class DockPageViewModel : ObservableObject, IDisposable
     partial void OnShowSearchChanged(bool value) => Save(s => s.DockShowSearch = value);
     partial void OnShowRecycleBinChanged(bool value) => Save(s => s.DockShowRecycleBin = value);
     partial void OnShowRunningChanged(bool value) => Save(s => s.DockShowRunning = value);
+    partial void OnStackStyleIndexChanged(int value) { if (value >= 0) Save(s => s.DockStackStyle = (DockStackStyle)value); }
+    partial void OnMinimizeEffectIndexChanged(int value) { if (value >= 0) Save(s => s.DockMinimizeEffect = (DockMinimizeEffect)value); }
+    partial void OnShowMinimizedChanged(bool value) => Save(s => s.DockShowMinimized = value);
+    partial void OnShowWeatherChanged(bool value) => Save(s => s.DockShowWeather = value);
+    partial void OnWeatherUnitIndexChanged(int value) { if (value >= 0) Save(s => s.DockWeatherUseFahrenheit = value == 1); }
+    partial void OnTopBarEnabledChanged(bool value) => Save(s => s.TopBarEnabled = value);
+    partial void OnTopBarVisibilityIndexChanged(int value) { if (value >= 0) Save(s => s.TopBarVisibility = (TopBarVisibility)value); }
+    partial void OnTopBarAllMonitorsChanged(bool value) => Save(s => s.TopBarAllMonitors = value);
+    partial void OnTopBarShowNetworkChanged(bool value) => Save(s => s.TopBarShowNetwork = value);
+    partial void OnTopBarShowSystemChanged(bool value) => Save(s => s.TopBarShowSystem = value);
+    partial void OnTopBarShowShortcutsChanged(bool value) => Save(s => s.TopBarShowShortcuts = value);
+    partial void OnTopBarShowClockChanged(bool value) => Save(s => s.TopBarShowClock = value);
+
+    private bool _editingCity;
+
+    partial void OnWeatherCityChanged(string value)
+    {
+        if (!_loading) _editingCity = true;
+    }
+
+    /// <summary>The city typed in the box (looked up on Open-Meteo only while the weather is on).</summary>
+    [RelayCommand]
+    private void ApplyWeatherCity()
+    {
+        var city = Core.Dock.WeatherModel.CleanCity(WeatherCity);
+        WeatherCity = city;
+        _editingCity = false;
+        Save(s => s.DockWeatherCity = city);
+    }
 
     [RelayCommand]
     private static void OpenTaskbarSettings() => ProcessLauncher.Open("ms-settings:taskbar");

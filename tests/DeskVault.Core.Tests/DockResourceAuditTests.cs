@@ -126,6 +126,9 @@ public class DockResourceAuditTests
         Assert.Contains("Views.LaunchpadWindow.Toggle();", probe);
         Assert.Contains("dwm={Win32.DwmThumbnail.LiveCount}, genie={Views.GenieOverlayWindow.LiveCount}, thumbnails={MinimizedThumbnails.Count}, ", probe);
         Assert.Contains("exitList={ExitResources.Shared.Count}", probe);
+        Assert.Contains("DockDemoSteps.SampleTopBar(true);", probe);
+        Assert.Contains("DockDemoSteps.SampleWeather(true);", probe);
+        Assert.Contains("topBars={AppHost.Current.TopBar?.Bars.Count ?? 0}, weatherClient={AppHost.Current.Weather?.HasClient == true}", probe);
         // 1.2 add-on: the fan, the minimised-window tiles and the genie take part in every round.
         Assert.Contains("foreach (var style in new[] { DockStackStyle.Fan, DockStackStyle.Grid })", probe);
         Assert.Contains("DockDemoSteps.ShowSampleMinimized();", probe);

@@ -460,3 +460,51 @@ public class MinimizedAreaTests
         Assert.Equal((1, 400), GenieFrameCheck.FitWithin(2, 4000, 400));
     }
 }
+
+public class TopBarLayoutTests
+{
+    [Theory]
+    // mode, quiet, maximised, revealed → shown
+    [InlineData(TopBarVisibility.AlwaysShow, false, true, false, true)]
+    [InlineData(TopBarVisibility.AlwaysShow, true, false, true, false)]
+    [InlineData(TopBarVisibility.AutoHide, false, false, false, false)]
+    [InlineData(TopBarVisibility.AutoHide, false, false, true, true)]
+    [InlineData(TopBarVisibility.AutoHide, true, false, true, false)]
+    [InlineData(TopBarVisibility.HideWhenMaximized, false, false, false, true)]
+    [InlineData(TopBarVisibility.HideWhenMaximized, false, true, false, false)]
+    [InlineData(TopBarVisibility.HideWhenMaximized, false, true, true, true)]
+    [InlineData(TopBarVisibility.HideWhenMaximized, true, false, false, false)]
+    public void TheBar_FollowsItsMode_AndStepsAsideWhenQuiet(TopBarVisibility mode, bool quiet, bool maximized, bool revealed, bool shown) =>
+        Assert.Equal(shown, TopBarLayout.IsShown(mode, quiet, maximized, revealed));
+
+    [Fact]
+    public void TheRevealStrip_IsOutOnlyWhenTheBarIsAway_AndLeavesTheCornersFree()
+    {
+        Assert.False(TopBarLayout.ArmsStrip(TopBarVisibility.AlwaysShow, false, false));
+        Assert.True(TopBarLayout.ArmsStrip(TopBarVisibility.AutoHide, false, false));
+        Assert.False(TopBarLayout.ArmsStrip(TopBarVisibility.AutoHide, false, true));
+        Assert.False(TopBarLayout.ArmsStrip(TopBarVisibility.HideWhenMaximized, true, false));
+        var monitor = new PixelRect(-1920, 0, 1920, 1080);
+        Assert.Equal(new PixelRect(-1920, 0, 1920, 42), TopBarLayout.BarRect(monitor, 1.5));
+        Assert.Equal(new PixelRect(-1920, 0, 1920, 28), TopBarLayout.BarRect(monitor, double.NaN));
+        var strip = TopBarLayout.RevealStrip(monitor, 1.5);
+        Assert.Equal(-1920 + 108, strip.X);
+        Assert.Equal(1920 - 216, strip.Width);
+        Assert.Equal(0, strip.Y);
+        Assert.Equal(3, strip.Height);
+        Assert.Equal(28, TopBarLayout.Height);
+    }
+
+    [Fact]
+    public void ProgramNames_AreWhatPeopleCallThem()
+    {
+        Assert.Equal("Google Chrome", TopBarLayout.AppName(" Google Chrome ", "Google Chrome", @"C:\Program Files\Google\Chrome\Application\chrome.exe"));
+        Assert.Equal("記事本", TopBarLayout.AppName("記事本", "Microsoft® Windows® Operating System", @"C:\Windows\notepad.exe"));
+        Assert.Equal("Tool Suite", TopBarLayout.AppName("  ", "Tool Suite", @"D:\Tools\suite.exe"));
+        Assert.Equal("putty", TopBarLayout.AppName(null, null, @"D:\Tools\putty.exe"));
+        Assert.Equal("", TopBarLayout.AppName(null, "", null));
+        var longName = TopBarLayout.AppName(new string('A', 80), null, null);
+        Assert.Equal(TopBarLayout.MaxNameLength + 1, longName.Length);
+        Assert.EndsWith("…", longName);
+    }
+}

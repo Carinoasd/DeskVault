@@ -1,3 +1,5 @@
+using DeskVault.Core.Models;
+
 namespace DeskVault.Core.Tests;
 
 /// <summary>
@@ -211,5 +213,151 @@ public class AddonAuditTests
         var window = App("Views", "DockWindow.cs");
         Assert.Contains("if (data.Kind == DockSlotKind.MinimizedWindow) return CreateMinimizedTile(owner, data);", window);
         Assert.Contains("Width = 18,", DockAppAuditTests.MethodBody(window, "        private FrameworkElement CreateMinimizedTile(DockWindow owner, DockSlotData data)"));
+    }
+
+    private static IEnumerable<string> ShippingSources() =>
+        Directory.EnumerateFiles(Path.GetDirectoryName(DockAppAuditTests.AppPath())!, "*.*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                        && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+
+    /// <summary>
+    /// Phase 10: the top bar's readings are read-only Win32 / .NET queries once a second (no WMI, no performance
+    /// counters anywhere in DeskVault), taken only while a bar shows them; the bar is off by default, 28 DIP, topmost,
+    /// never activated, steps aside in quiet mode and for full-screen programs, and everything it creates is released.
+    /// </summary>
+    [Fact]
+    public void TopBar_IsLight_OffByDefault_AndReleased()
+    {
+        foreach (var file in ShippingSources())
+            Assert.DoesNotMatch(@"System\.Management|ManagementObject|PerformanceCounter|Win32_PerfFormatted|Win32_Processor|\bwmic\b", File.ReadAllText(file));
+        var reader = Win32("SystemMetricsReader.cs");
+        foreach (var expected in new[] { "GetSystemTimes(out var idle, out var kernel, out var user)", "GlobalMemoryStatusEx(ref status)", "NetworkInterface.GetAllNetworkInterfaces()", "NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel" })
+            Assert.Contains(expected, reader);
+        Assert.False(new AppSettings().TopBarEnabled);
+
+        var window = App("Views", "TopBarWindow.cs");
+        foreach (var expected in new[]
+                 {
+                     "Topmost = true;", "ShowActivated = false;", "ShowInTaskbar = false;", "DesktopLayerHelper.ApplyToolWindowStyle(_hwnd, noActivate: true);",
+                     "BorderThickness = new Thickness(0, 0, 0, 1)", "TimeSpan.FromMilliseconds(120)", "TopBarLayout.Height",
+                 })
+            Assert.Contains(expected, window);
+        var service = App("Services", "TopBarService.cs");
+        Assert.Contains("Interval = TimeSpan.FromSeconds(1)", service);
+        var evaluate = DockAppAuditTests.MethodBody(service, "private void Evaluate()");
+        Assert.Contains("var quiet = AppHost.Current.Quiet?.IsQuiet == true || _fullScreenApp;", evaluate);
+        Assert.Contains("var sample = anyShown && (s.TopBarShowNetwork || s.TopBarShowSystem);", evaluate);
+        Assert.Contains("quiet.Changed += OnQuietChanged;", service);
+        Assert.Contains("ExitResources.Shared.Register(\"Top bar windows, reserved space, timers and foreground hook\", ReleaseOnExit);", service);
+        var stop = DockAppAuditTests.MethodBody(service, "private void Stop()");
+        foreach (var expected in new[] { "_metrics.Stop();", "_clock.Stop();", "_hideGrace.Stop();", "_foreground?.Dispose();", "bar.Close();", "strip.Close();", "_menuAnchor?.Close();", "quiet.Changed -= OnQuietChanged;", "token?.Dispose();" })
+            Assert.Contains(expected, stop);
+        // The menu: dashboard, launchpad, search, tidy, quiet, turn off.
+        var menu = DockAppAuditTests.MethodBody(service, "private void ShowMenu()");
+        foreach (var key in new[] { "S.Tray.OpenDashboard", "S.Tray.Launchpad", "S.Tray.Search", "S.Tidy.Preview", "S.TopBar.Quiet", "S.TopBar.TurnOff" })
+            Assert.Contains($"\"{key}\"", menu);
+        Assert.Contains("ProcessLauncher.Open(\"ms-settings:sound\");", service);
+        Assert.Contains("DashboardLauncher.Show(DashboardPage.Notes);", service);
+
+        var host = App("Services", "AppHost.cs");
+        Assert.Contains("TopBar = new TopBarService();", host);
+        Assert.Contains("TopBar.Start();", host);
+        Assert.Contains("TopBar?.Dispose();", DockAppAuditTests.MethodBody(host, "public void Dispose()"));
+        Assert.Contains(".Check(\"S.Tray.TopBar\", s.TopBarEnabled,", App("Services", "TrayService.cs"));
+    }
+
+    /// <summary>
+    /// Phase 10: the weather is off by default and then makes no request at all (no network client exists until it is
+    /// on and has a city); when on it talks only to Open-Meteo over HTTPS, without cookies or redirects, 8 seconds per
+    /// request, every 30 minutes, and lets the client go when turned off or on exit.
+    /// </summary>
+    [Fact]
+    public void Weather_IsOffByDefault_AndOnlyEverAsksOpenMeteo()
+    {
+        var s = new AppSettings();
+        Assert.False(s.DockShowWeather);
+        Assert.Equal("", s.DockWeatherCity);
+        var weather = App("Services", "WeatherService.cs");
+        // One place creates the client, and only RefreshAsync (weather on, a city set) asks for it.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(weather, @"new HttpClient\("));
+        Assert.Contains("new HttpClient(", DockAppAuditTests.MethodBody(weather, "private HttpClient EnsureClient()"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(weather, @"EnsureClient\(\)").Count);
+        var refresh = DockAppAuditTests.MethodBody(weather, "public async Task RefreshAsync()");
+        Assert.True(refresh.IndexOf("if (!s.DockShowWeather || s.DockWeatherCity.Length == 0 || _busy) return;", StringComparison.Ordinal)
+                    < refresh.IndexOf("EnsureClient()", StringComparison.Ordinal));
+        Assert.Contains("if (uri == null || !WeatherModel.IsAllowed(uri)) return null;", weather);
+        foreach (var expected in new[] { "AllowAutoRedirect = false,", "UseCookies = false,", "Timeout = WeatherModel.RequestTimeout", "Interval = WeatherModel.RefreshInterval" })
+            Assert.Contains(expected, weather);
+        var apply = DockAppAuditTests.MethodBody(weather, "private void Apply()");
+        Assert.True(apply.IndexOf("if (!s.DockShowWeather)", StringComparison.Ordinal) < apply.IndexOf("RefreshAsync()", StringComparison.Ordinal));
+        var release = DockAppAuditTests.MethodBody(weather, "private void Release()");
+        foreach (var expected in new[] { "_refresh.Stop();", "_cancel?.Cancel();", "_http?.Dispose();", "_http = null;", "token?.Dispose();" })
+            Assert.Contains(expected, release);
+        Assert.Contains("ExitResources.Shared.Register(\"Weather network client and refresh timer\", ReleaseOnExit);", weather);
+        // No other DeskVault code talks to a weather service.
+        foreach (var file in ShippingSources().Where(f => !f.EndsWith("WeatherService.cs", StringComparison.Ordinal) && !f.EndsWith("WeatherModel.cs", StringComparison.Ordinal)))
+            Assert.DoesNotContain("open-meteo.com", File.ReadAllText(file), StringComparison.OrdinalIgnoreCase);
+
+        var dock = App("Services", "DockService.cs");
+        Assert.Contains("if (s.DockShowWeather)", DockAppAuditTests.MethodBody(dock, "private List<DockSlotData> BuildSlots()"));
+        var popups = App("Services", "DockPopups.cs");
+        Assert.Contains("_weather?.Close();", DockAppAuditTests.MethodBody(popups, "public void CloseAll()"));
+        Assert.Contains("_weather.Dismissed += (_, _) => _dock.EngagementEnded();", popups);
+        var card = App("Views", "DockWeatherPopup.cs");
+        var closed = DockAppAuditTests.MethodBody(card, "protected override void OnClosed(EventArgs e)");
+        Assert.Contains("ThemeService.ThemeChanged -= OnThemeChanged;", closed);
+        Assert.Contains("weather.Changed -= OnWeatherChanged;", closed);
+        Assert.Contains("if (Deactivated", card.Replace("Deactivated += (_, _) => Dismiss();", "if (Deactivated"));
+    }
+
+    /// <summary>The top bar's text, the quiet glyph and the weather tile's word meet WCAG AA on their surfaces.</summary>
+    [Fact]
+    public void TopBarAndWeather_MeetWcagAA()
+    {
+        var p = DockAppAuditTests.Palette();
+        var failures = new List<string>();
+        void Check(string text, string surface, bool darkText, bool darkSurface)
+        {
+            var t = darkText ? p[text].Dark : p[text].Light;
+            var b = darkSurface ? p[surface].Dark : p[surface].Light;
+            var ratio = DockAppAuditTests.WorstContrast(t, b);
+            if (ratio < 4.5) failures.Add($"{text} ({(darkText ? "dark" : "light")}) on {surface} ({(darkSurface ? "dark" : "light")}): {ratio:0.00}:1");
+        }
+        foreach (var key in new[] { "TopBar.Text", "TopBar.SubText", "TopBar.Active" })
+        {
+            foreach (var style in new[] { "Glass", "Flat" })
+            {
+                Check(key, $"TopBar.{style}.Background", false, false);
+                Check(key, $"TopBar.{style}.Background", true, true);
+            }
+            // The deep-dark style is dark in both themes: its text is always the light-on-dark kind.
+            Check(key, "TopBar.DeepDark.Background", true, false);
+            Check(key, "TopBar.DeepDark.Background", true, true);
+        }
+        foreach (var sky in new[] { "ClearDay", "ClearNight", "PartlyCloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunder", "None" })
+            Check("Weather.Text", $"Weather.{sky}.Bottom", false, false);
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+        // Every kind of weather has its sky (and a clear night its own).
+        foreach (var kind in Enum.GetNames<Core.Dock.WeatherKind>().Where(k => k != "Clear").Concat(new[] { "ClearDay", "ClearNight", "None" }))
+            Assert.True(p.ContainsKey($"Weather.{kind}.Top") && p.ContainsKey($"Weather.{kind}.Bottom"), kind);
+    }
+
+    [Fact]
+    public void DockPage_OffersTheAddOnSettings()
+    {
+        var page = App("Views", "Pages", "DockPage.xaml");
+        foreach (var binding in new[]
+                 {
+                     "StackStyleIndex", "MinimizeEffectIndex", "ShowMinimized", "ShowWeather", "WeatherCity, UpdateSourceTrigger=PropertyChanged",
+                     "ApplyWeatherCityCommand", "WeatherUnitIndex", "TopBarEnabled", "TopBarVisibilityIndex", "TopBarAllMonitors",
+                     "TopBarShowNetwork", "TopBarShowSystem", "TopBarShowShortcuts", "TopBarShowClock",
+                 })
+            Assert.Contains("{Binding " + binding, page);
+        // The top bar is the last section of the page.
+        Assert.True(page.LastIndexOf("S.Dock.TopBar}", StringComparison.Ordinal) > page.LastIndexOf("S.Dock.Stacks}", StringComparison.Ordinal));
+        var vm = App("ViewModels", "Dashboard", "DockPageViewModel.cs");
+        Assert.Contains("Save(s => s.DockWeatherCity = city);", vm);
+        Assert.Contains("Core.Dock.WeatherModel.CleanCity(WeatherCity)", vm);
     }
 }

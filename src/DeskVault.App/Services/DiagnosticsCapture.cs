@@ -55,13 +55,13 @@ public static class DiagnosticsCapture
         {
             Views.LaunchpadWindow => 1,
             Views.DockWindow => 2,
-            Views.DockStackPopup or Views.DockPreviewWindow or Views.DockFanPopup => 3,
+            Views.DockStackPopup or Views.DockPreviewWindow or Views.DockFanPopup or Views.DockWeatherPopup or Views.TopBarWindow => 3,
             Views.GenieOverlayWindow => 4,
             _ => 0,
         };
         var windows = Application.Current.Windows.OfType<Window>()
             .Where(w => w.IsVisible && w.ActualWidth >= 4 && w.ActualHeight >= 4)
-            .Where(w => w is Views.ShelfBoxWindow or Views.StickyNoteWindow or Views.LaunchpadWindow or Views.DockWindow or Views.DockStackPopup or Views.DockPreviewWindow or Views.DockFanPopup or Views.GenieOverlayWindow)
+            .Where(w => w is Views.ShelfBoxWindow or Views.StickyNoteWindow or Views.LaunchpadWindow or Views.DockWindow or Views.DockStackPopup or Views.DockPreviewWindow or Views.DockFanPopup or Views.GenieOverlayWindow or Views.DockWeatherPopup or Views.TopBarWindow)
             .OrderBy(Rank)
             .ToList();
         Rect Place(Window w)

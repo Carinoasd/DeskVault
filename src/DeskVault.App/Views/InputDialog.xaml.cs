@@ -67,6 +67,17 @@ public partial class InputDialog
         return d.ShowDialog() == true;
     }
 
+    /// <summary>
+    /// Sandbox walkthrough: a danger confirmation on screen without waiting for an answer (for its screenshot; the
+    /// walkthrough closes it, nothing is ever confirmed).
+    /// </summary>
+    internal static InputDialog DemoConfirm(string prompt, string? message, string? okText)
+    {
+        var d = new InputDialog("DeskVault", prompt, message, null, true, okText, true);
+        d.Show();
+        return d;
+    }
+
     public static string? PickFolder(string? initial = null)
     {
         var dlg = new OpenFolderDialog { Title = Loc.T("S.Dialog.PickFolder") };

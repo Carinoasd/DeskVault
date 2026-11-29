@@ -102,7 +102,46 @@ public sealed class DockService : IDisposable
         Loc.LanguageChanged += OnLanguageChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         ViewModels.CountdownEvents.Changed += OnBadgeSourceChanged;
+        if (host.Weather is { } weather) weather.Changed += OnWeatherChanged;
         ApplyEnabled();
+    }
+
+    private void OnWeatherChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        if (_window == null) return;
+        UpdateWeatherTile();
+        Refresh();
+    });
+
+    /// <summary>The weather tile's sky, word, hover text and temperature badge from the weather service.</summary>
+    private static (string Label, string? Badge, WeatherKind? Kind, bool IsDay, string Word) WeatherView()
+    {
+        var s = AppHost.Current.Settings;
+        var weather = AppHost.Current.Weather;
+        var place = weather?.PlaceName is { Length: > 0 } p ? p : s.DockWeatherCity;
+        if (weather?.Report is { } report)
+        {
+            var degrees = WeatherModel.Degrees(report.TemperatureC, s.DockWeatherUseFahrenheit);
+            var word = WeatherModel.Label(report.Kind, report.IsDay, Loc.Current);
+            var label = $"{place} {degrees} {word}".Trim();
+            if (weather.State == WeatherState.Offline) label += " · " + Loc.T("S.Weather.Offline");
+            return (label, degrees, report.Kind, report.IsDay, word);
+        }
+        var status = weather?.State switch
+        {
+            WeatherState.NoCity => Loc.T("S.Weather.NoCity"),
+            WeatherState.NotFound => Loc.F("S.Weather.NotFound", s.DockWeatherCity),
+            WeatherState.Loading => Loc.T("S.Weather.Loading"),
+            WeatherState.Offline => Loc.T("S.Weather.Offline"),
+            _ => Loc.T("S.Weather.Title"),
+        };
+        return (status, null, null, true, "--");
+    }
+
+    private void UpdateWeatherTile()
+    {
+        var view = WeatherView();
+        _window?.RefreshWeather(view.Kind, view.IsDay, view.Word);
     }
 
     private void OnSettingsChanged(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(ApplyEnabled);
@@ -147,6 +186,7 @@ public sealed class DockService : IDisposable
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         _window?.RefreshCalendar();
+        UpdateWeatherTile();
         Refresh();
     }
 
@@ -237,6 +277,7 @@ public sealed class DockService : IDisposable
         // Every exit path (also the guarded one) closes the dock windows and stops its timers and the wave on the UI thread.
         _exitToken = ExitResources.Shared.Register("Dock windows, edge strips, timers and wave animation", ReleaseOnExit);
         ReloadData();
+        UpdateWeatherTile();
         PlaceOn(PickMonitor(null));
         Refresh();
         _window.Show();
@@ -300,6 +341,9 @@ public sealed class DockService : IDisposable
 
     /// <summary>A stack icon was clicked (the stack pop-up opens it).</summary>
     public Action<DockSlotData, Rect>? OpenStack { get; set; }
+
+    /// <summary>The weather tile was clicked (the weather card opens above it).</summary>
+    public Action<DockSlotData, Rect>? OpenWeather { get; set; }
 
     private void OnQuietChanged(object? sender, EventArgs e) => EvaluateVisibility();
 
@@ -443,6 +487,12 @@ public sealed class DockService : IDisposable
             slots.Add(new DockSlotData { Key = "builtin:launchpad", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Launchpad, Label = Loc.T("S.Dock.Launchpad") });
         if (s.DockShowCalendar)
             slots.Add(new DockSlotData { Key = "builtin:calendar", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Calendar, Label = DateTime.Today.ToString("D", System.Globalization.CultureInfo.CurrentUICulture) });
+        // The weather (off by default): the temperature rides in the red badge.
+        if (s.DockShowWeather)
+        {
+            var weather = WeatherView();
+            slots.Add(new DockSlotData { Key = "builtin:weather", Kind = DockSlotKind.BuiltIn, BuiltIn = DockBuiltIn.Weather, Label = weather.Label, Badge = weather.Badge });
+        }
         foreach (var e in entries)
         {
             var label = e.Pinned?.Alias is { Length: > 0 } alias ? alias
@@ -590,6 +640,9 @@ public sealed class DockService : IDisposable
     {
         switch (slot.Kind)
         {
+            case DockSlotKind.BuiltIn when slot.BuiltIn == DockBuiltIn.Weather:
+                if (OpenWeather != null && _window != null) OpenWeather(slot, _window.ScreenRectOf(slot));
+                return;
             case DockSlotKind.BuiltIn:
                 InvokeBuiltIn(slot.BuiltIn);
                 return;
@@ -982,5 +1035,6 @@ public sealed class DockService : IDisposable
         Loc.LanguageChanged -= OnLanguageChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         ViewModels.CountdownEvents.Changed -= OnBadgeSourceChanged;
+        if (host.Weather is { } weather) weather.Changed -= OnWeatherChanged;
     }
 }

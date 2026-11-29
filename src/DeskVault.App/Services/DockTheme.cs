@@ -82,6 +82,46 @@ public static class DockTheme
         P("Genie.CardBar", "#FFDCE1E8", "#FF3E4451");
         P("Genie.CardBorder", "#40000000", "#55FFFFFF");
 
+        // Top bar: the dock's three styles (translucent glass, deep dark, flat) with text for light and dark surfaces.
+        P("TopBar.Glass.Background", "#E6F3F5F9", "#E61D212B");
+        P("TopBar.DeepDark.Background", "#F20C1733", "#F20A1229");
+        P("TopBar.Flat.Background", "#FFF4F5F7", "#FF2B2F38");
+        P("TopBar.Text", "#14161B", "#F3F4F6");
+        P("TopBar.SubText", "#3D4450", "#C9CED8");
+        P("TopBar.Active", "#005FB8", "#8FC3FF");
+        P("TopBar.Border", "#26000000", "#33FFFFFF");
+        P("TopBar.Hover", "#1A000000", "#26FFFFFF");
+
+        // Weather tile: a sky per kind of weather (its deep colour under the white word), sun, moon, clouds, rain.
+        P("Weather.ClearDay.Top", "#FF4FA3F7", "#FF4FA3F7");
+        P("Weather.ClearDay.Bottom", "#FF1F6FD1", "#FF1F6FD1");
+        P("Weather.ClearNight.Top", "#FF2A3F6B", "#FF2A3F6B");
+        P("Weather.ClearNight.Bottom", "#FF101A36", "#FF101A36");
+        P("Weather.PartlyCloudy.Top", "#FF6AA8E8", "#FF6AA8E8");
+        P("Weather.PartlyCloudy.Bottom", "#FF2E6DB8", "#FF2E6DB8");
+        P("Weather.Cloudy.Top", "#FF8C99AB", "#FF8C99AB");
+        P("Weather.Cloudy.Bottom", "#FF556274", "#FF556274");
+        P("Weather.Fog.Top", "#FFA7B0BC", "#FFA7B0BC");
+        P("Weather.Fog.Bottom", "#FF5E6875", "#FF5E6875");
+        P("Weather.Drizzle.Top", "#FF6C8EB3", "#FF6C8EB3");
+        P("Weather.Drizzle.Bottom", "#FF3C5A7D", "#FF3C5A7D");
+        P("Weather.Rain.Top", "#FF4E6E96", "#FF4E6E96");
+        P("Weather.Rain.Bottom", "#FF2C4466", "#FF2C4466");
+        P("Weather.Snow.Top", "#FFB9D3EE", "#FFB9D3EE");
+        P("Weather.Snow.Bottom", "#FF4A6D94", "#FF4A6D94");
+        P("Weather.Thunder.Top", "#FF4B4F6B", "#FF4B4F6B");
+        P("Weather.Thunder.Bottom", "#FF2A2D44", "#FF2A2D44");
+        P("Weather.None.Top", "#FF9AA3AF", "#FF9AA3AF");
+        P("Weather.None.Bottom", "#FF5F6874", "#FF5F6874");
+        P("Weather.Text", "#FFFFFF", "#FFFFFF");
+        P("Weather.Sun", "#FFFFC83D", "#FFFFC83D");
+        P("Weather.Moon", "#FFF2E6B8", "#FFF2E6B8");
+        P("Weather.Cloud", "#FFF7FAFF", "#FFF7FAFF");
+        P("Weather.CloudFar", "#FFDCE3EC", "#FFDCE3EC");
+        P("Weather.CloudDark", "#FFB8BFCC", "#FFB8BFCC");
+        P("Weather.Rain", "#FFA9D6FF", "#FFA9D6FF");
+        P("Weather.Fog", "#FFE9EEF5", "#FFE9EEF5");
+
         // Window preview cards: an ordinary (non-layered) window, so every colour is opaque.
         P("Preview.Background", "#FFF4F6F9", "#FF1F232B");
         P("Preview.Border", "#FFC9CED6", "#FF4A505C");

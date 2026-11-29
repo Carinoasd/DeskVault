@@ -26,7 +26,10 @@ internal static class LeakProbe
         settings.OnboardingCompleted = true;
         settings.DockEnabled = true;
         settings.DockVisibility = DockVisibility.AlwaysShow;
+        // Whatever happens to be full screen on this computer does not hide the dock or the top bar during the check.
+        settings.QuietOnFullScreen = false;
         AppHost.Current.SaveSettings();
+        AppHost.Current.Quiet?.Evaluate();
         await Task.Delay(1500);
         Log(0, closed);
         for (var round = 1; round <= rounds; round++)
@@ -144,6 +147,19 @@ internal static class LeakProbe
         DockService.DemoWindows = null;
         MinimizedThumbnails.Clear();
         dock.Refresh();
+
+        // 1.2 add-on: the weather tile and card (sample report, never a request), and the top bar on and off
+        // (windows, timers and foreground hook created and released; no reserved strip in the sandbox).
+        DockDemoSteps.SampleWeather(true);
+        await Task.Delay(200);
+        dock.Popups.DemoOpenWeather();
+        await Task.Delay(150);
+        dock.Popups.DemoDismissWeather();
+        DockDemoSteps.SampleWeather(false);
+        DockDemoSteps.SampleTopBar(true);
+        await Task.Delay(1300);
+        DockDemoSteps.SampleTopBar(false);
+        await Task.Delay(150);
     }
 
     private static void Log(int round, List<WeakReference> closed)
@@ -157,6 +173,7 @@ internal static class LeakProbe
         AppLogger.Info($"leakcheck {round}: managed={GC.GetTotalMemory(true) / 1024} KB, gdi={Win32.ProcessResources.GdiObjects()}, " +
                        $"user={Win32.ProcessResources.UserObjects()}, handles={process.HandleCount}, alive={closed.Count(w => w.IsAlive)}/{closed.Count}, " +
                        $"dwm={Win32.DwmThumbnail.LiveCount}, genie={Views.GenieOverlayWindow.LiveCount}, thumbnails={MinimizedThumbnails.Count}, " +
+                       $"topBars={AppHost.Current.TopBar?.Bars.Count ?? 0}, weatherClient={AppHost.Current.Weather?.HasClient == true}, " +
                        $"exitList={ExitResources.Shared.Count}");
     }
 }
