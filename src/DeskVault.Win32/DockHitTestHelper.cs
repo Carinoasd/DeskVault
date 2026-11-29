@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using DeskVault.Core.Infrastructure;
+using DeskVault.Core.Models;
 
 namespace DeskVault.Win32;
 
@@ -91,4 +92,41 @@ public static class DockHitTestHelper
     public static bool IsMinimized(IntPtr hwnd) => hwnd != IntPtr.Zero && IsIconic(hwnd);
 
     public static bool IsMaximized(IntPtr hwnd) => hwnd != IntPtr.Zero && IsZoomed(hwnd);
+
+    private const int WPF_RESTORETOMAXIMIZED = 0x0002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPLACEMENT
+    {
+        public int length, flags, showCmd;
+        public NativeMethods.POINT ptMinPosition, ptMaxPosition;
+        public NativeMethods.RECT rcNormalPosition;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
+
+    /// <summary>
+    /// Where a minimised window comes back when restored (physical pixels): the work area of its monitor when it was
+    /// maximised, otherwise its normal rectangle (stored in workspace coordinates, so shifted by the work area's offset
+    /// when the taskbar is at the top or on the left). Null when unknown. Read-only.
+    /// </summary>
+    public static PixelRect? RestoredBounds(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return null;
+        var placement = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+        if (!GetWindowPlacement(hwnd, ref placement)) return null;
+        var monitor = NativeMethods.MonitorFromWindow(hwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        var info = new NativeMethods.MONITORINFOEX { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFOEX>() };
+        if (monitor == IntPtr.Zero || !NativeMethods.GetMonitorInfo(monitor, ref info)) return null;
+        var work = info.rcWork;
+        if ((placement.flags & WPF_RESTORETOMAXIMIZED) != 0)
+            return new PixelRect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
+        var r = placement.rcNormalPosition;
+        if (r.Right <= r.Left || r.Bottom <= r.Top) return null;
+        var dx = work.Left - info.rcMonitor.Left;
+        var dy = work.Top - info.rcMonitor.Top;
+        return new PixelRect(r.Left + dx, r.Top + dy, r.Right - r.Left, r.Bottom - r.Top);
+    }
 }

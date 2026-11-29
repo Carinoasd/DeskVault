@@ -1,4 +1,7 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using DeskVault.Core.Infrastructure;
 using DeskVault.Core.Models;
 
@@ -76,6 +79,23 @@ public static class DockDemoSteps
             var fan = AppHost.Current.Dock?.Popups.Fan;
             AppLogger.Info($"fan: closing, open {fan?.IsOpen == true}");
         }));
+        // 1.2 add-on: minimised windows (sample pictures drawn here, never a real window) and the genie played on one
+        // of DeskVault's own windows: once held half way for a picture, once at full speed.
+        DiagnosticsCapture.Steps.Add(("dock_minimized", ShowSampleMinimized));
+        DiagnosticsCapture.Steps.Add(("dock_genie_hold", () =>
+        {
+            Views.GenieOverlayWindow.DemoHold = 0.55;
+            PlayGenieOnOwnWindow(restore: false);
+        }));
+        DiagnosticsCapture.Steps.Add(("dock_genie_hold_cap", () => DiagnosticsCapture.CaptureComposite("genie-half-way")));
+        DiagnosticsCapture.Steps.Add(("dock_genie_run", () =>
+        {
+            Views.GenieOverlayWindow.DemoRelease();
+            PlayGenieOnOwnWindow(restore: false);
+        }));
+        DiagnosticsCapture.Steps.Add(("dock_genie_restore", () => PlayGenieOnOwnWindow(restore: true)));
+        DiagnosticsCapture.Steps.Add(("dock_genie_check", () =>
+            AppLogger.Info($"genie: live {Views.GenieOverlayWindow.LiveCount}, thumbnails {MinimizedThumbnails.Count}")));
         DiagnosticsCapture.Steps.Add(("dock_preview", () =>
         {
             var notepad = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Path.EndsWith("notepad.exe", StringComparison.OrdinalIgnoreCase));
@@ -205,6 +225,74 @@ public static class DockDemoSteps
         w.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
         if (hover is { } index) AppHost.Current.Dock?.Window?.DemoHover(index);
         else AppHost.Current.Dock?.Window?.DemoRest();
+    }
+
+    /// <summary>Stand-in minimised windows: two with sample thumbnails, one without (the frosted placeholder).</summary>
+    internal static void ShowSampleMinimized()
+    {
+        if (!DataPaths.IsSandboxed) return;
+        var sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var far = new PixelRect(-30000, -30000, 800, 600);
+        var others = DockService.DemoWindows?.Invoke() ?? Array.Empty<Win32.AppWindowInfo>();
+        var minimized = new[]
+        {
+            new Win32.AppWindowInfo(new IntPtr(0x7101), "會議紀錄.txt - Notepad", Path.Combine(sys, "notepad.exe"), far, null, true, 0),
+            new Win32.AppWindowInfo(new IntPtr(0x7102), "Paint", Path.Combine(sys, "mspaint.exe"), far, null, true, 0),
+            new Win32.AppWindowInfo(new IntPtr(0x7103), "Command Prompt", Path.Combine(sys, "cmd.exe"), far, null, true, 0),
+        };
+        var all = others.Where(w => w.Handle.ToInt64() < 0x7100).Concat(minimized).ToArray();
+        DockService.DemoWindows = () => all;
+        MinimizedThumbnails.Set(minimized[0].Handle, GenieEffects.Thumbnail(SamplePicture(dark: false, lines: 9)));
+        MinimizedThumbnails.Set(minimized[1].Handle, GenieEffects.Thumbnail(SamplePicture(dark: true, lines: 0)));
+        AppHost.Current.Dock?.Refresh();
+    }
+
+    /// <summary>A made-up window picture (title bar, text lines or a canvas): no real window is ever shown.</summary>
+    internal static BitmapSource SamplePicture(bool dark, int lines)
+    {
+        const double w = 640, h = 420;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var back = new SolidColorBrush(dark ? Color.FromRgb(0x20, 0x24, 0x2C) : Color.FromRgb(0xFB, 0xFB, 0xFC));
+            var bar = new SolidColorBrush(dark ? Color.FromRgb(0x2E, 0x34, 0x40) : Color.FromRgb(0xE6, 0xE9, 0xEE));
+            var ink = new SolidColorBrush(dark ? Color.FromRgb(0x8F, 0xB8, 0xFF) : Color.FromRgb(0x9A, 0xA3, 0xAF));
+            dc.DrawRectangle(back, null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(bar, null, new Rect(0, 0, w, 44));
+            for (var i = 0; i < lines; i++) dc.DrawRoundedRectangle(ink, null, new Rect(32, 76 + i * 34, 220 + (i * 97 % 300), 12), 6, 6);
+            if (lines == 0)
+            {
+                dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xF2, 0x9D, 0x38)), null, new Point(250, 230), 110, 110);
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x3A, 0x8D, 0xDE)), null, new Rect(330, 170, 200, 160));
+            }
+        }
+        var bitmap = new RenderTargetBitmap((int)w, (int)h, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    /// <summary>
+    /// The genie on one of DeskVault's own windows (a sticky note or a shelf), into the Recycle Bin's place or back
+    /// out of it; the window itself is left as it is.
+    /// </summary>
+    internal static void PlayGenieOnOwnWindow(bool restore)
+    {
+        var host = AppHost.Current;
+        if (!DataPaths.IsSandboxed || host.Dock?.Window is not { } dock) return;
+        var own = System.Windows.Application.Current.Windows.OfType<System.Windows.Window>()
+            .FirstOrDefault(w => w.IsVisible && w is Views.StickyNoteWindow or Views.ShelfBoxWindow);
+        if (own == null) return;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(own).Handle;
+        var frame = Win32.GenieFrameCapture.TryCapture(hwnd, GenieEffects.AnimationSize);
+        var bounds = Win32.GenieFrameCapture.VisibleBounds(hwnd);
+        var picture = frame != null ? GenieEffects.ToBitmap(frame) : GenieEffects.GlassCard(null, bounds.Width, bounds.Height, false);
+        var slots = dock.Slots;
+        var into = slots.FirstOrDefault(s => s.Kind == Views.DockSlotKind.RecycleBin) ?? slots.Last();
+        var rect = dock.ScreenRectOf(into);
+        AppLogger.Info($"genie: {(restore ? "restore" : "minimise")} picture {(frame != null ? $"{frame.Width}x{frame.Height}" : "card")}");
+        Views.GenieOverlayWindow.Play(picture, bounds, new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2), host.Settings.DockEdge, restore,
+            host.Settings.DockMinimizeEffect, () => AppLogger.Info("genie: finished"));
     }
 
     /// <summary>Sample downloads (sandbox folder) and the Downloads stack popped up as <paramref name="style"/>.</summary>

@@ -359,3 +359,104 @@ public class AddonSettingsTests
         Assert.Equal((25.05, 121.53, "Taipei"), (ok.DockWeatherLatitude!.Value, ok.DockWeatherLongitude!.Value, ok.DockWeatherResolvedFor));
     }
 }
+
+public class GenieScaleAndTextureTests
+{
+    private const int N = GenieMeshMath.VertexCount;
+    private static readonly PixelRect Window = new(400, 120, 800, 600);
+
+    [Fact]
+    public void ScaleEffect_StartsAsTheWindow_EndsAtTheTarget_KeepingItsShape()
+    {
+        var xs = new double[N];
+        var ys = new double[N];
+        GenieMeshMath.ComputeScale(Window, 1500, 1050, 0, xs, ys);
+        Assert.Equal(400, xs[0], 6);
+        Assert.Equal(120, ys[0], 6);
+        Assert.Equal(1200, xs[GenieMeshMath.Columns], 6);
+        Assert.Equal(720, ys[N - 1], 6);
+        GenieMeshMath.ComputeScale(Window, 1500, 1050, 1, xs, ys);
+        Assert.All(xs, x => Assert.Equal(1500, x, 6));
+        Assert.All(ys, y => Assert.Equal(1050, y, 6));
+        // Half way: still a rectangle in the window's proportions.
+        GenieMeshMath.ComputeScale(Window, 1500, 1050, 0.5, xs, ys);
+        var width = xs[GenieMeshMath.Columns] - xs[0];
+        var height = ys[N - 1] - ys[0];
+        Assert.Equal(800.0 / 600, width / height, 6);
+        Assert.Equal(xs[0], xs[N - 1 - GenieMeshMath.Columns], 6);
+        foreach (var t in new[] { double.NaN, -1, 2 })
+        {
+            GenieMeshMath.ComputeScale(new PixelRect(double.NaN, 0, -5, 10), double.NaN, 3, t, xs, ys);
+            Assert.All(xs, x => Assert.True(double.IsFinite(x)));
+        }
+        Assert.Throws<ArgumentException>(() => GenieMeshMath.ComputeScale(Window, 0, 0, 0, new double[2], new double[2]));
+    }
+
+    [Theory]
+    [InlineData(DockEdge.Bottom)]
+    [InlineData(DockEdge.Left)]
+    [InlineData(DockEdge.Right)]
+    public void TheTexture_LinesUpWithTheWindowAtTheStart(DockEdge edge)
+    {
+        var xs = new double[N];
+        var ys = new double[N];
+        GenieMeshMath.Compute(Window, 960, 1050, edge, 0, xs, ys);
+        for (var r = 0; r <= GenieMeshMath.Rows; r++)
+            for (var c = 0; c <= GenieMeshMath.Columns; c++)
+            {
+                var i = r * (GenieMeshMath.Columns + 1) + c;
+                var (u, v) = GenieMeshMath.TextureAt(r, c, edge);
+                Assert.Equal((xs[i] - Window.X) / Window.Width, u, 6);
+                Assert.Equal((ys[i] - Window.Y) / Window.Height, v, 6);
+            }
+    }
+}
+
+public class MinimizedAreaTests
+{
+    [Fact]
+    public void TheMostRecentlyMinimised_SitsLast_AtMostSix()
+    {
+        var order = new MinimizedWindowOrder();
+        Assert.Equal(new long[] { 10, 20 }, order.Update(new long[] { 10, 20 }));
+        // 30 minimised next: listed first by the system or not, it is newer.
+        Assert.Equal(new long[] { 10, 20, 30 }, order.Update(new long[] { 30, 10, 20 }));
+        // 10 restored, then minimised again: it moves to the end.
+        Assert.Equal(new long[] { 20, 30 }, order.Update(new long[] { 20, 30 }));
+        Assert.Equal(new long[] { 20, 30, 10 }, order.Update(new long[] { 20, 30, 10 }));
+        order.Forget(30);
+        Assert.Equal(new long[] { 20, 10 }, order.Update(new long[] { 20, 10 }));
+        var many = order.Update(new long[] { 20, 10, 1, 2, 3, 4, 5, 6, 0, 6 });
+        Assert.Equal(MinimizedWindowOrder.MaxShown, many.Count);
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6 }, many);
+        Assert.Equal(8, order.Count);
+        Assert.Empty(order.Update(Array.Empty<long>()));
+        Assert.Equal(0, order.Count);
+    }
+
+    [Fact]
+    public void BlackPictures_AreRefused_AndSizesFit()
+    {
+        Assert.True(GenieFrameCheck.IsNearlyBlack(new byte[400 * 300 * 4]));
+        Assert.True(GenieFrameCheck.IsNearlyBlack(ReadOnlySpan<byte>.Empty));
+        var dim = Enumerable.Repeat((byte)6, 200 * 4).ToArray();
+        Assert.True(GenieFrameCheck.IsNearlyBlack(dim));
+        var page = new byte[400 * 300 * 4];
+        for (var i = 0; i < page.Length; i += 4) page[i] = page[i + 1] = page[i + 2] = 240;
+        Assert.False(GenieFrameCheck.IsNearlyBlack(page));
+        // A dark editor with some light text is a real picture.
+        var editor = new byte[400 * 300 * 4];
+        for (var i = 0; i < editor.Length; i += 4 * 9) editor[i] = editor[i + 1] = editor[i + 2] = 200;
+        Assert.False(GenieFrameCheck.IsNearlyBlack(editor));
+        // The alpha byte does not count.
+        var alphaOnly = new byte[100 * 4];
+        for (var i = 3; i < alphaOnly.Length; i += 4) alphaOnly[i] = 255;
+        Assert.True(GenieFrameCheck.IsNearlyBlack(alphaOnly));
+
+        Assert.Equal((1280, 800), GenieFrameCheck.FitWithin(2560, 1600, 1280));
+        Assert.Equal((400, 225), GenieFrameCheck.FitWithin(1920, 1080, 400));
+        Assert.Equal((300, 200), GenieFrameCheck.FitWithin(300, 200, 400));
+        Assert.Equal((1, 1), GenieFrameCheck.FitWithin(0, 50, 400));
+        Assert.Equal((1, 400), GenieFrameCheck.FitWithin(2, 4000, 400));
+    }
+}

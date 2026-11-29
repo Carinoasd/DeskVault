@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using DeskVault.App.Controls;
 using DeskVault.App.Views;
@@ -42,6 +43,10 @@ public sealed class DockService : IDisposable
     private int _badgeCount;
     // Smart auto-hide: the foreground window's geometry, polled cheaply (no system-wide location hook).
     private readonly DispatcherTimer _smartPoll = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    // Minimised windows in the order they were minimised (the dock's minimised area).
+    private readonly MinimizedWindowOrder _minimizedOrder = new();
+    // A program that does not draw its window within this time is minimised with its icon card instead.
+    private static readonly TimeSpan CaptureTimeout = TimeSpan.FromMilliseconds(160);
     private bool? _foregroundCovers;
     private IDisposable? _exitToken;
     private Window? _menuAnchor;
@@ -275,6 +280,8 @@ public sealed class DockService : IDisposable
         _foregroundCovers = null;
         _menuAnchor?.Close();
         _menuAnchor = null;
+        // No dock, no minimised area: the thumbnails go now.
+        MinimizedThumbnails.Clear();
         // Last: the window is gone, so the exit-list release this runs finds nothing left to do.
         var token = _exitToken;
         _exitToken = null;
@@ -473,6 +480,23 @@ public sealed class DockService : IDisposable
             }
             right.Add(new DockSlotData { Key = "stack:" + item.Id, Kind = DockSlotKind.Stack, Label = label, IconPath = icon, Item = item });
         }
+        // Minimised windows between the stacks and the Recycle Bin, the most recently minimised last (at most 6).
+        var minimized = _windows.Where(w => w.IsMinimized).ToList();
+        MinimizedThumbnails.Prune(minimized.Select(w => w.Handle));
+        if (s.DockShowMinimized)
+        {
+            var byHandle = new Dictionary<long, AppWindowInfo>();
+            foreach (var w in minimized) byHandle.TryAdd(w.Handle.ToInt64(), w);
+            foreach (var handle in _minimizedOrder.Update(minimized.Select(w => w.Handle.ToInt64())))
+            {
+                if (!byHandle.TryGetValue(handle, out var w)) continue;
+                right.Add(new DockSlotData
+                {
+                    Key = "min:" + handle, Kind = DockSlotKind.MinimizedWindow, Label = w.Title, IconPath = w.ExePath,
+                    WindowHandle = w.Handle, Thumbnail = MinimizedThumbnails.TryGet(w.Handle),
+                });
+            }
+        }
         if (s.DockShowRecycleBin)
             right.Add(new DockSlotData { Key = "builtin:recycle", Kind = DockSlotKind.RecycleBin, Label = Loc.T("S.Virtual.RecycleBin"), IconPath = VirtualItems.RecycleBin });
         if (right.Count > 0)
@@ -576,6 +600,9 @@ public sealed class DockService : IDisposable
                 if (OpenStack != null && _window != null) OpenStack(slot, _window.ScreenRectOf(slot));
                 else OpenStackFolder(slot);
                 return;
+            case DockSlotKind.MinimizedWindow:
+                RestoreMinimized(slot);
+                return;
             case DockSlotKind.App when slot.Entry is { } entry:
                 if (button == MouseButton.Middle)
                 {
@@ -594,7 +621,7 @@ public sealed class DockService : IDisposable
                         DockHitTestHelper.Activate(entry.Windows[0].Handle);
                         break;
                     case DockClickAction.Minimize:
-                        DockHitTestHelper.Minimize(entry.Windows[0].Handle);
+                        MinimizeWithEffect(slot, entry.Windows[0].Handle);
                         break;
                     case DockClickAction.CycleNext:
                         if (DockModel.NextWindow(entry.Windows, DockHitTestHelper.Foreground()) is { } next) DockHitTestHelper.Activate(next.Handle);
@@ -602,6 +629,90 @@ public sealed class DockService : IDisposable
                 }
                 return;
         }
+    }
+
+    /// <summary>
+    /// The foreground program's icon was clicked: its window's picture (captured in memory only) flies into the dock
+    /// with the chosen effect while the window itself is minimised underneath, and a small copy stays as the tile's
+    /// thumbnail. Without a picture (a program that does not answer, protected video) its icon on a glass card flies
+    /// instead; with the None effect the window is simply minimised.
+    /// </summary>
+    private async void MinimizeWithEffect(DockSlotData slot, IntPtr hwnd)
+    {
+        var s = AppHost.Current.Settings;
+        if (s.DockMinimizeEffect == DockMinimizeEffect.None || _window?.Monitor == null || DockHitTestHelper.IsMinimized(hwnd))
+        {
+            DockHitTestHelper.Minimize(hwnd);
+            return;
+        }
+        try
+        {
+            var bounds = GenieFrameCapture.VisibleBounds(hwnd);
+            var frame = await GenieFrameCapture.CaptureAsync(hwnd, GenieEffects.AnimationSize, CaptureTimeout);
+            if (_window == null || DockHitTestHelper.IsMinimized(hwnd) || bounds.Width < 8 || bounds.Height < 8)
+            {
+                DockHitTestHelper.Minimize(hwnd);
+                return;
+            }
+            var picture = frame != null
+                ? GenieEffects.ToBitmap(frame)
+                : GenieEffects.GlassCard(CachedIcon(slot.IconPath), bounds.Width, bounds.Height, DockTheme.IsDarkSurface(s.DockStyle));
+            GenieOverlayWindow.Play(picture, bounds, MinimizeTarget(slot), s.DockEdge, restore: false, s.DockMinimizeEffect, finished: null);
+            DockHitTestHelper.Minimize(hwnd);
+            if (frame != null && s.DockShowMinimized) MinimizedThumbnails.Set(hwnd, GenieEffects.Thumbnail(picture));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
+        {
+            AppLogger.Warn("Genie minimise failed; minimised without it", ex);
+            DockHitTestHelper.Minimize(hwnd);
+        }
+    }
+
+    /// <summary>
+    /// Where a window minimised from the dock goes (physical pixels): the place its tile is about to take in the
+    /// minimised area (next to the Recycle Bin), or the program's own icon when that area is turned off.
+    /// </summary>
+    private Point MinimizeTarget(DockSlotData appSlot)
+    {
+        if (_window is not { } w) return new Point(double.NaN, double.NaN);
+        var slots = w.Slots;
+        var into = AppHost.Current.Settings.DockShowMinimized
+            ? slots.FirstOrDefault(x => x.Kind == DockSlotKind.RecycleBin) ?? slots.LastOrDefault(x => x.Kind != DockSlotKind.Separator) ?? appSlot
+            : appSlot;
+        var rect = w.ScreenRectOf(into);
+        return rect.IsEmpty ? new Point(double.NaN, double.NaN) : new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+    }
+
+    /// <summary>A minimised window's tile: its picture flies out of the dock (240 ms), then the window is restored.</summary>
+    private void RestoreMinimized(DockSlotData slot)
+    {
+        var hwnd = slot.WindowHandle;
+        var s = AppHost.Current.Settings;
+        _minimizedOrder.Forget(hwnd.ToInt64());
+        var thumbnail = MinimizedThumbnails.TryGet(hwnd);
+        MinimizedThumbnails.Remove(hwnd);
+        if (s.DockMinimizeEffect == DockMinimizeEffect.None || _window is not { } w || DockHitTestHelper.RestoredBounds(hwnd) is not { } bounds)
+        {
+            DockHitTestHelper.Activate(hwnd);
+            return;
+        }
+        var rect = w.ScreenRectOf(slot);
+        var from = rect.IsEmpty ? new Point(double.NaN, double.NaN) : new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+        var picture = thumbnail ?? (ImageSource)GenieEffects.GlassCard(CachedIcon(slot.IconPath), bounds.Width, bounds.Height, DockTheme.IsDarkSurface(s.DockStyle));
+        GenieOverlayWindow.Play(picture, bounds, from, s.DockEdge, restore: true, s.DockMinimizeEffect, () => DockHitTestHelper.Activate(hwnd));
+    }
+
+    /// <summary>A program's icon when it is already in memory (for the genie's glass card); null otherwise.</summary>
+    private static ImageSource? CachedIcon(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        ImageSource? icon = null;
+        foreach (var size in new[] { 64, 96, 128, 48 })
+        {
+            AppHost.Current.Icons.Request(path, size, img => icon ??= img);
+            if (icon != null) break;
+        }
+        return icon;
     }
 
     private void LaunchNew(DockSlotData slot, DockEntry entry, bool admin)
@@ -748,6 +859,12 @@ public sealed class DockService : IDisposable
                 return;
             case DockSlotKind.BuiltIn when slot.BuiltIn == DockBuiltIn.Calendar:
                 m.Item("S.Dock.DateSettings", "\uE787", () => ProcessLauncher.Open("ms-settings:dateandtime"));
+                m.Separator();
+                return;
+            case DockSlotKind.MinimizedWindow:
+                m.Item("S.Dock.RestoreWindow", "\uE923", () => RestoreMinimized(slot));
+                // Asks the window to close (WM_CLOSE, like its own close button); the program is never ended.
+                m.Item("S.Dock.CloseWindow", "\uE8BB", () => DockHitTestHelper.GentleClose(slot.WindowHandle));
                 m.Separator();
                 return;
         }

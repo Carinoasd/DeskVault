@@ -765,3 +765,33 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 - 配色（`DockTheme`）：`Fan.Label.*`、`Fan.Button.*`，淺色為淺膠囊深字、深色 Dock 或深色主題為深膠囊白字；`DockColours_MeetWcagAA_InBothThemes` 新增三組對比（皆 ≥ 4.5:1，半透明膠囊以黑／白桌面合成計算）。
 - 三語字串 `S.Dock.OpenShelf`；截圖合成納入扇形視窗；沙盒走查新增 `dock_fan`、`dock_fan_close`、`shot_fan`（`65-dock-fan-stack`）；`shot_stack`（59）固定為格狀；`LeakProbe` 每輪以扇形與格狀各開關一次下載堆疊。
 - 測試：`AddonAuditTests.Stacks_OpenAsAFanOrAGrid_AndTheFanIsReleasedLikeTheOtherPopups`、配色對比、引擎參與稽核更新。
+
+---
+
+## Phase 9：神燈下收動畫＋右段最小化視窗停靠區 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **701 / 701 通過**；沙盒走查（`--only wizard_finish,dock_on,dock_minimized,dock_genie_hold,dock_genie_hold_cap,dock_genie_run,dock_genie_restore,dock_genie_check`）日誌「genie: minimise picture 320x380 → finished」「restore → finished」「genie: live 0」，半途凍結截圖確認視窗底部先被拉進漏斗頸部、頂部隨後跟上的弧形曲面，Dock 右段出現 4 個最小化圖磚（2 張範例縮圖＋2 個毛玻璃佔位，右下角 18 px 程式徽章）。
+
+### 純記憶體擷取（`Win32/GenieFrameCapture.cs`）
+
+- 只讀取「正從 Dock 最小化的那一個視窗」：`PrintWindow(PW_RENDERFULLCONTENT)` 畫進記憶體 DIB，裁成 DWM 可見外框，再以 GDI halftone 縮到長邊 1280 px，複製成受控記憶體的 Bgr32 像素；`finally` 釋放兩個 DIB、兩個記憶體 DC 與螢幕 DC。
+- **零磁碟寫入**：不使用任何檔案、資料流、剪貼簿或編碼器（稽核測試鎖定）；不擷取螢幕；不注入任何程式。既有 `WindowSnapshot.cs`（只拍 DeskVault 自己的視窗、僅限沙盒）完全不動。
+- 失敗即降級：視窗最小化中、程式無回應（`IsHungAppWindow`）、`PrintWindow` 失敗或畫面近乎全黑（受保護影片）→ 回傳 null，改用「程式圖示＋毛玻璃卡片」跑同樣的動畫；擷取在背景執行緒進行，160 ms 內沒完成就放棄，點擊永不卡住。
+- 新增 `DockHitTestHelper.RestoredBounds`（`GetWindowPlacement` 唯讀查詢還原位置；最大化視窗為工作區，一般視窗由工作區座標換回螢幕座標）。
+
+### 神燈疊層（`Views/GenieOverlayWindow.cs`）
+
+- 無邊框透明、Topmost、`ShowActivated = false`，`ApplyClickThroughStyle` 設定 `WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED`，滑鼠完全穿透；視窗只涵蓋「原視窗＋Dock 插槽」的範圍。
+- `Viewport3D`＋`OrthographicCamera`＋13 × 17 頂點 `MeshGeometry3D`＋`ImageBrush` 材質（正反面同材質）；`CompositionTarget.Rendering` 每幀只把 `GenieMeshMath` 的結果寫進預先配置的陣列，兩個 `Point3DCollection` 交替指派給 `Positions`，並更新不透明度。下收 280 ms、還原 240 ms（反向播放）。
+- 結束、安全逾時（時長＋600 ms）或程式結束（退出清單）時：停止影格迴圈、清空頂點／索引／材質／場景、關閉視窗、移除退出清單登記；`LiveCount` 供沙盒檢查歸零。
+- `GenieMeshMath` 調整：靠近 Dock 的列先開始滑動（0.25→0.7），最遠的一列最後（0.55→1），視窗被拉長後經漏斗頸部「倒進」Dock；新增 `ComputeScale`（簡約縮放效果）與 `TextureAt`（各停靠方向的材質座標）。
+
+### 最小化視窗停靠區（`DockSlotKind.MinimizedWindow`）
+
+- `DockShowMinimized`（預設開）：Dock 右段在資料夾堆疊與資源回收筒之間，列出最小化的一般程式視窗，最近最小化的排最後（緊鄰回收筒），最多 6 個（`Core/Dock/DockMinimized.cs` 的 `MinimizedWindowOrder`）。
+- 圖磚：有從 Dock 下收時留下的記憶體縮圖（長邊 ≤ 400 px，`MinimizedThumbnails`）就顯示圓角縮圖，否則是深／淺毛玻璃小視窗框；右下角 18 px 程式圖示徽章；懸停顯示視窗標題；左鍵播放反向神燈後 `DockHitTestHelper.Activate`；右鍵「還原視窗」「關閉視窗」（`WM_CLOSE`，不結束程式）。
+- 縮圖在視窗還原、關閉（下次重新整理時，2 秒緩衝避免與最小化本身競速）、Dock 關閉時立即釋放；保留期間在退出清單登記一項，清空即移除。
+- 觸發：點擊 Dock 上目前前景程式的圖示 → 擷取＋疊層覆蓋視窗 → 視窗在下方最小化（`DockMinimizeEffect`：Genie 預設、Scale、None 直接最小化）；最小化區關閉時飛進該程式自己的圖示。
+- 三語字串 `S.Dock.RestoreWindow`、`S.Dock.CloseWindow`；配色 `Dock.Min.*`、`Genie.Card*`（無文字）。
+- 沙盒：截圖合成納入神燈疊層；走查以程式繪製的範例縮圖代表最小化視窗（從不顯示真實視窗）、對 DeskVault 自己的便箋播放神燈；`LeakProbe` 每輪加入最小化圖磚＋縮圖、神燈下收與還原，日誌新增 `genie=`、`thumbnails=`。
+- 測試：`GenieScaleAndTextureTests`、`MinimizedAreaTests`（排序、上限、黑畫面判定、縮放尺寸）、`AddonAuditTests` 三項（零磁碟寫入與 GDI 釋放、疊層穿透與釋放、下收／還原／選單流程）、`SandboxResourceCheck_CyclesTheDock` 更新。

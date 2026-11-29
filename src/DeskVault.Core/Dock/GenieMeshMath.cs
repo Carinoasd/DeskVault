@@ -5,7 +5,8 @@ namespace DeskVault.Core.Dock;
 /// <summary>
 /// The genie minimise curve: a window drawn as a grid of (<see cref="Rows"/>+1) × (<see cref="Columns"/>+1) vertices
 /// that first narrows into a funnel towards the dock (phase 1, progress 0 → 0.5) and then slides down that funnel into
-/// the target point (phase 2, 0.25 → 1). Progress 0 is the window as it is; 1 is the window gone into the dock; a
+/// the target point (phase 2, 0.25 → 1; the side nearest the dock leads, the far side follows, so the window is drawn
+/// out and poured through the funnel's neck). Progress 0 is the window as it is; 1 is the window gone into the dock; a
 /// restore simply runs the progress backwards. Pure arithmetic on caller-owned spans: no allocation per frame.
 /// </summary>
 public static class GenieMeshMath
@@ -32,8 +33,16 @@ public static class GenieMeshMath
     /// <summary>Phase 1 (the funnel forming): 0 → 1 while the progress goes 0 → 0.5.</summary>
     public static double FunnelProgress(double t) => Ease(t / 0.5);
 
-    /// <summary>Phase 2 (sliding into the dock): 0 → 1 while the progress goes 0.25 → 1.</summary>
-    public static double SlideProgress(double t) => Ease((t - 0.25) / 0.75);
+    /// <summary>How much later the far side of the window starts sliding than the side nearest the dock.</summary>
+    public const double Lag = 0.3;
+
+    /// <summary>
+    /// Phase 2 (sliding into the dock) for the row at <paramref name="v"/> (0 = the side away from the dock, 1 = the
+    /// side nearest it): the nearest side slides while the progress goes 0.25 → 0.7, the far side 0.55 → 1, so the
+    /// window is drawn out into the funnel and poured through it rather than moved as one piece.
+    /// </summary>
+    public static double SlideProgress(double t, double v = 1) =>
+        Ease((t - 0.25 - (1 - Math.Clamp(double.IsFinite(v) ? v : 1, 0, 1)) * Lag) / (0.75 - Lag));
 
     /// <summary>
     /// Writes the vertex positions for progress <paramref name="t"/> into <paramref name="xs"/> / <paramref name="ys"/>
@@ -92,14 +101,15 @@ public static class GenieMeshMath
         var span = targetAlong - farAlong;
         if (Math.Abs(span) < 1) span = span < 0 ? -1 : 1;
         var funnel = FunnelProgress(t);
-        var slide = SlideProgress(t);
         var crossCentre = crossStart + crossLength / 2;
         var neck = Math.Min(NeckWidth, crossLength);
 
         for (var r = 0; r <= rows; r++)
         {
             var v = (double)r / rows;
-            // Where this row starts (the window) and where it ends (the target); the slide moves it along.
+            // Where this row starts (the window) and where it ends (the target); the slide moves it along, the rows
+            // nearest the dock first.
+            var slide = SlideProgress(t, v);
             var rowStart = farAlong + v * (nearAlong - farAlong);
             var along = rowStart + (targetAlong - rowStart) * slide;
             // How far down the funnel this row is (0 at the far side, 1 at the dock), and how much the funnel has formed.
@@ -135,4 +145,57 @@ public static class GenieMeshMath
 
     /// <summary>Opacity of the moving picture: fully visible until the last stretch, then fading out at the dock.</summary>
     public static double Opacity(double t) => 1 - Ease((Math.Clamp(double.IsFinite(t) ? t : 0, 0, 1) - 0.8) / 0.2);
+
+    /// <summary>
+    /// The plainer "scale" effect in the same grid: the window keeps its shape and shrinks into the dock slot while
+    /// sliding there (progress 0 = the window, 1 = a point at the target). Rows run from the top of the picture, columns
+    /// from its left, whatever the dock edge.
+    /// </summary>
+    public static void ComputeScale(PixelRect source, double targetX, double targetY, double t, Span<double> xs, Span<double> ys,
+        int rows = Rows, int columns = Columns)
+    {
+        rows = Math.Max(1, rows);
+        columns = Math.Max(1, columns);
+        var count = (rows + 1) * (columns + 1);
+        if (xs.Length < count || ys.Length < count) throw new ArgumentException("The vertex spans are too short for the grid.");
+        if (!double.IsFinite(t)) t = 0;
+        var e = Ease(t);
+        var w = double.IsFinite(source.Width) ? Math.Max(0, source.Width) : 0;
+        var h = double.IsFinite(source.Height) ? Math.Max(0, source.Height) : 0;
+        if (!double.IsFinite(targetX)) targetX = double.IsFinite(source.X) ? source.X + w / 2 : 0;
+        if (!double.IsFinite(targetY)) targetY = double.IsFinite(source.Y) ? source.Y + h / 2 : 0;
+        var cx = double.IsFinite(source.X) ? source.X + w / 2 : targetX;
+        var cy = double.IsFinite(source.Y) ? source.Y + h / 2 : targetY;
+        cx += (targetX - cx) * e;
+        cy += (targetY - cy) * e;
+        w *= 1 - e;
+        h *= 1 - e;
+        for (var r = 0; r <= rows; r++)
+        {
+            var y = cy - h / 2 + h * r / rows;
+            for (var c = 0; c <= columns; c++)
+            {
+                var i = r * (columns + 1) + c;
+                xs[i] = cx - w / 2 + w * c / columns;
+                ys[i] = y;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Where vertex (<paramref name="row"/>, <paramref name="column"/>) of <see cref="Compute"/> takes its colour from
+    /// the window's picture (0–1 from its left / top). The rows start on the side away from the dock: the top for a
+    /// bottom dock, the right side for a left dock, the left side for a right dock.
+    /// </summary>
+    public static (double U, double V) TextureAt(int row, int column, DockEdge edge, int rows = Rows, int columns = Columns)
+    {
+        var along = (double)row / Math.Max(1, rows);
+        var across = (double)column / Math.Max(1, columns);
+        return edge switch
+        {
+            DockEdge.Left => (1 - along, across),
+            DockEdge.Right => (along, across),
+            _ => (across, along),
+        };
+    }
 }

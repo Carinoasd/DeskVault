@@ -124,6 +124,13 @@ public class DockResourceAuditTests
         Assert.Contains("host.Settings.DockEnabled = false;", probe);
         Assert.Contains("dock.Popups.DemoOpen(slot.Key, preview: true);", probe);
         Assert.Contains("Views.LaunchpadWindow.Toggle();", probe);
-        Assert.Contains("dwm={Win32.DwmThumbnail.LiveCount}, exitList={ExitResources.Shared.Count}", probe);
+        Assert.Contains("dwm={Win32.DwmThumbnail.LiveCount}, genie={Views.GenieOverlayWindow.LiveCount}, thumbnails={MinimizedThumbnails.Count}, ", probe);
+        Assert.Contains("exitList={ExitResources.Shared.Count}", probe);
+        // 1.2 add-on: the fan, the minimised-window tiles and the genie take part in every round.
+        Assert.Contains("foreach (var style in new[] { DockStackStyle.Fan, DockStackStyle.Grid })", probe);
+        Assert.Contains("DockDemoSteps.ShowSampleMinimized();", probe);
+        Assert.Contains("DockDemoSteps.PlayGenieOnOwnWindow(restore: false);", probe);
+        Assert.Contains("DockDemoSteps.PlayGenieOnOwnWindow(restore: true);", probe);
+        Assert.Contains("MinimizedThumbnails.Clear();", probe);
     }
 }

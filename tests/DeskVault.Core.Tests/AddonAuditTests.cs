@@ -109,4 +109,107 @@ public class AddonAuditTests
         // Smooth: transforms and opacity only, no live shadow or blur.
         Assert.DoesNotMatch(@"DropShadowEffect|BlurEffect|\.Effect\s*=", fan);
     }
+
+    private static string Win32(string file) =>
+        File.ReadAllText(Path.Combine(Path.GetDirectoryName(DockAppAuditTests.AppPath())!, "DeskVault.Win32", file)).Replace("\r\n", "\n");
+
+    private static readonly System.Text.RegularExpressions.Regex DiskOrClipboard = new(
+        @"System\.IO|\bFile\.|FileStream|\bStream\b|\.Save\(|Encoder|Clipboard|Directory\.|Path\.|WriteAllBytes|Isolated");
+
+    /// <summary>
+    /// Phase 9: the genie's picture of a window lives in memory only. The capture reads the one window being
+    /// minimised (PrintWindow into its own DIB, never the screen), releases every GDI object, and writes nothing
+    /// anywhere; the sandbox-only WindowSnapshot keeps its own-process lock; the pictures, cards and thumbnails are
+    /// built in memory, and the thumbnails go when their window is restored or closed, the dock stops, or DeskVault exits.
+    /// </summary>
+    [Fact]
+    public void GeniePictures_NeverTouchTheDisk_AndAreReleased()
+    {
+        var capture = Win32("GenieFrameCapture.cs");
+        Assert.DoesNotMatch(DiskOrClipboard, capture);
+        Assert.DoesNotMatch(@"GetDesktopWindow|CopyFromScreen|\bBitBlt\(|GetWindowDC", capture);
+        Assert.Contains("PrintWindow(hwnd, fullDc, PW_RENDERFULLCONTENT)", capture);
+        Assert.Contains("IsHungAppWindow(hwnd)", capture);
+        Assert.Contains("if (GenieFrameCheck.IsNearlyBlack(pixels)) return null;", capture);
+        var release = capture[capture.IndexOf("finally", StringComparison.Ordinal)..];
+        foreach (var expected in new[] { "NativeMethods.DeleteObject(full);", "NativeMethods.DeleteObject(small);", "DeleteDC(fullDc);", "DeleteDC(smallDc);", "ReleaseDC(IntPtr.Zero, screen);" })
+            Assert.Contains(expected, release);
+        Assert.Contains("work.WaitAsync(timeout)", capture);
+        // The diagnostics snapshot is untouched: DeskVault's own windows only.
+        Assert.Contains("if (processId != (uint)Environment.ProcessId) return null;", Win32("WindowSnapshot.cs"));
+
+        var effects = App("Services", "GenieEffects.cs");
+        Assert.DoesNotMatch(DiskOrClipboard, effects);
+        Assert.Contains("ExitResources.Shared.Register(\"Dock minimised-window thumbnails\", ReleaseOnExit);", effects);
+        Assert.Contains("public const int ThumbnailSize = 400;", effects);
+        Assert.Contains("new WriteableBitmap(source)", effects);
+        var service = App("Services", "DockService.cs");
+        Assert.Contains("MinimizedThumbnails.Prune(minimized.Select(w => w.Handle));", DockAppAuditTests.MethodBody(service, "private List<DockSlotData> BuildSlots()"));
+        Assert.Contains("MinimizedThumbnails.Clear();", DockAppAuditTests.MethodBody(service, "private void Stop()"));
+        Assert.Contains("MinimizedThumbnails.Remove(hwnd);", DockAppAuditTests.MethodBody(service, "private void RestoreMinimized(DockSlotData slot)"));
+        Assert.DoesNotMatch(DiskOrClipboard, App("Views", "GenieOverlayWindow.cs"));
+    }
+
+    /// <summary>
+    /// The genie overlay: never activated, clicks go through, only as large as the path of the picture, frame loop
+    /// only while animating (vertex positions and opacity, nothing allocated but value types), everything released and
+    /// closed at the end, after a safety timeout, or by the exit list.
+    /// </summary>
+    [Fact]
+    public void GenieOverlay_IsClickThrough_AndGoneWhenTheAnimationEnds()
+    {
+        var w = App("Views", "GenieOverlayWindow.cs");
+        foreach (var expected in new[]
+                 {
+                     "AllowsTransparency = true;", "ShowActivated = false;", "Topmost = true;", "ShowInTaskbar = false;",
+                     "DesktopLayerHelper.ApplyClickThroughStyle(_hwnd);", "TimeSpan.FromMilliseconds(280)", "TimeSpan.FromMilliseconds(240)",
+                     "new OrthographicCamera(", "_model.BackMaterial = material;", "CompositionTarget.Rendering += OnRendering;",
+                     "ExitResources.Shared.Register(\"Genie animation overlay\"",
+                 })
+            Assert.Contains(expected, w);
+        var layer = Win32("DesktopLayerHelper.cs");
+        Assert.Contains("ex |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED;", DockAppAuditTests.MethodBody(layer, "public static void ApplyClickThroughStyle(IntPtr hwnd)"));
+        var draw = DockAppAuditTests.MethodBody(w, "private void Draw(double t)");
+        Assert.DoesNotMatch(@"new (?!Point3D\()|\.Select\(|\.ToList\(|\.ToArray\(|=>", draw);
+        Assert.Contains("_mesh.Positions = next;", draw);
+        Assert.Contains("CompositionTarget.Rendering -= OnRendering;", DockAppAuditTests.MethodBody(w, "private void StopRendering()"));
+        var closed = DockAppAuditTests.MethodBody(w, "protected override void OnClosed(EventArgs e)");
+        foreach (var expected in new[] { "StopRendering();", "_mesh.Positions = null;", "_model.Material = null;", "_viewport.Children.Clear();", "_exitToken?.Dispose();", "Interlocked.Decrement(ref _live);" })
+            Assert.Contains(expected, closed);
+        Assert.Contains("Close();", DockAppAuditTests.MethodBody(w, "private void Finish()"));
+        Assert.Contains("_safety.Tick += (_, _) => Finish();", w);
+    }
+
+    /// <summary>
+    /// Clicking the foreground program's icon minimises it with the chosen effect (Genie / Scale / None); a minimised
+    /// window's tile restores it with the reverse animation and then activates it; its menu restores or asks it to close.
+    /// </summary>
+    [Fact]
+    public void MinimiseAndRestore_FromTheDock()
+    {
+        var service = App("Services", "DockService.cs");
+        Assert.Contains("MinimizeWithEffect(slot, entry.Windows[0].Handle);", service);
+        var minimise = DockAppAuditTests.MethodBody(service, "private async void MinimizeWithEffect(DockSlotData slot, IntPtr hwnd)");
+        Assert.Contains("s.DockMinimizeEffect == DockMinimizeEffect.None", minimise);
+        Assert.Contains("GenieFrameCapture.CaptureAsync(hwnd, GenieEffects.AnimationSize, CaptureTimeout)", minimise);
+        Assert.Contains("GenieEffects.GlassCard(", minimise);
+        // The picture covers the window first, then the window is minimised underneath it.
+        Assert.True(minimise.IndexOf("GenieOverlayWindow.Play(", StringComparison.Ordinal) < minimise.LastIndexOf("DockHitTestHelper.Minimize(hwnd);", StringComparison.Ordinal));
+        var restore = DockAppAuditTests.MethodBody(service, "private void RestoreMinimized(DockSlotData slot)");
+        Assert.Contains("restore: true, s.DockMinimizeEffect, () => DockHitTestHelper.Activate(hwnd));", restore);
+        Assert.Contains("DockHitTestHelper.RestoredBounds(hwnd)", restore);
+        Assert.Contains("case DockSlotKind.MinimizedWindow:\n                RestoreMinimized(slot);", service);
+        var menu = DockAppAuditTests.MethodBody(service, "private void BuildMenu(MenuBuilder m, DockSlotData slot)");
+        Assert.Contains("m.Item(\"S.Dock.RestoreWindow\"", menu);
+        Assert.Contains("DockHitTestHelper.GentleClose(slot.WindowHandle)", menu);
+        var slots = DockAppAuditTests.MethodBody(service, "private List<DockSlotData> BuildSlots()");
+        Assert.Contains("if (s.DockShowMinimized)", slots);
+        Assert.Contains("Kind = DockSlotKind.MinimizedWindow", slots);
+        // Between the stacks and the Recycle Bin.
+        Assert.True(slots.IndexOf("Kind = DockSlotKind.Stack", StringComparison.Ordinal) < slots.IndexOf("Kind = DockSlotKind.MinimizedWindow", StringComparison.Ordinal));
+        Assert.True(slots.IndexOf("Kind = DockSlotKind.MinimizedWindow", StringComparison.Ordinal) < slots.IndexOf("Kind = DockSlotKind.RecycleBin", StringComparison.Ordinal));
+        var window = App("Views", "DockWindow.cs");
+        Assert.Contains("if (data.Kind == DockSlotKind.MinimizedWindow) return CreateMinimizedTile(owner, data);", window);
+        Assert.Contains("Width = 18,", DockAppAuditTests.MethodBody(window, "        private FrameworkElement CreateMinimizedTile(DockWindow owner, DockSlotData data)"));
+    }
 }

@@ -72,8 +72,8 @@ internal static class LeakProbe
 
     /// <summary>
     /// The dock turned off and on again (every window, edge strip, timer and hook released and created anew), a live
-    /// DWM preview of one of DeskVault's own windows opened and dismissed, the launchpad, and a stack popped up as the
-    /// grid and as a fan.
+    /// DWM preview of one of DeskVault's own windows opened and dismissed, the launchpad, a stack popped up as the grid
+    /// and as a fan, minimised-window tiles with thumbnails, and the genie into the dock and back out.
     /// </summary>
     private static async Task DockRound(List<WeakReference> closed)
     {
@@ -132,6 +132,18 @@ internal static class LeakProbe
             }
             host.Settings.DockStackStyle = DockStackStyle.Auto;
         }
+
+        // 1.2 add-on: minimised-window tiles with in-memory thumbnails, then the genie out of a DeskVault window into
+        // the dock and back (capture, overlay, mesh and texture created and released every round).
+        DockDemoSteps.ShowSampleMinimized();
+        await Task.Delay(200);
+        DockDemoSteps.PlayGenieOnOwnWindow(restore: false);
+        await Task.Delay(450);
+        DockDemoSteps.PlayGenieOnOwnWindow(restore: true);
+        await Task.Delay(450);
+        DockService.DemoWindows = null;
+        MinimizedThumbnails.Clear();
+        dock.Refresh();
     }
 
     private static void Log(int round, List<WeakReference> closed)
@@ -144,6 +156,7 @@ internal static class LeakProbe
         using var process = Process.GetCurrentProcess();
         AppLogger.Info($"leakcheck {round}: managed={GC.GetTotalMemory(true) / 1024} KB, gdi={Win32.ProcessResources.GdiObjects()}, " +
                        $"user={Win32.ProcessResources.UserObjects()}, handles={process.HandleCount}, alive={closed.Count(w => w.IsAlive)}/{closed.Count}, " +
-                       $"dwm={Win32.DwmThumbnail.LiveCount}, exitList={ExitResources.Shared.Count}");
+                       $"dwm={Win32.DwmThumbnail.LiveCount}, genie={Views.GenieOverlayWindow.LiveCount}, thumbnails={MinimizedThumbnails.Count}, " +
+                       $"exitList={ExitResources.Shared.Count}");
     }
 }

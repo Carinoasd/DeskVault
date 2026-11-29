@@ -709,6 +709,8 @@
     <sys:String x:Key="S.Dock.OpenFolder">在文件资源管理器中打开</sys:String>
     <sys:String x:Key="S.Dock.OpenShelves">打开桌面收纳盒设置</sys:String>
     <sys:String x:Key="S.Dock.OpenShelf">打开收纳盒</sys:String>
+    <sys:String x:Key="S.Dock.RestoreWindow">还原窗口</sys:String>
+    <sys:String x:Key="S.Dock.CloseWindow">关闭窗口</sys:String>
     <sys:String x:Key="S.Dock.RemoveStack">从 Dock 移除堆叠</sys:String>
     <sys:String x:Key="S.Dock.DateSettings">日期和时间设置</sys:String>
     <sys:String x:Key="S.Dock.NotPinnable">只能固定程序、快捷方式与文件夹</sys:String>

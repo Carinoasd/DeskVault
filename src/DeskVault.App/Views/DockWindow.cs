@@ -12,7 +12,7 @@ using DeskVault.Win32;
 
 namespace DeskVault.App.Views;
 
-public enum DockSlotKind { BuiltIn, App, Stack, RecycleBin, Separator }
+public enum DockSlotKind { BuiltIn, App, Stack, RecycleBin, Separator, MinimizedWindow }
 
 public enum DockBuiltIn { None, ThisPc, Launchpad, Calendar, Dashboard, Search }
 
@@ -28,6 +28,9 @@ public sealed class DockSlotData
     public DockEntry? Entry { get; init; }
     public DockItem? Item { get; init; }
     public string? Badge { get; init; }
+    /// <summary>A minimised window's tile: the window, and its in-memory thumbnail when it was minimised from the dock.</summary>
+    public IntPtr WindowHandle { get; init; }
+    public ImageSource? Thumbnail { get; init; }
 
     public bool IsRunning => Entry?.IsRunning == true;
     public bool IsActive => Entry?.IsActive == true;
@@ -268,6 +271,7 @@ public sealed class DockWindow : Window
         {
             if (s.Separator != null) s.Separator.Fill = separator;
             if (s.Dot != null) s.Dot.Background = dot;
+            s.RefreshWindowPicture();
         }
     }
 
@@ -1008,6 +1012,7 @@ public sealed class DockWindow : Window
             }
             if (data.Kind == DockSlotKind.Stack && data.Item?.Kind == DockItemKind.TabStack)
                 return DockIcons.Glyph("\uE8F1", "Dock.Tile.Stack");
+            if (data.Kind == DockSlotKind.MinimizedWindow) return CreateMinimizedTile(owner, data);
             Image = new Image { Stretch = Stretch.Uniform };
             RenderOptions.SetBitmapScalingMode(Image, BitmapScalingMode.HighQuality);
             return Image;
@@ -1019,10 +1024,69 @@ public sealed class DockWindow : Window
             return element;
         }
 
+        private Viewbox? _window;
+        private ImageSource? _thumbnail;
+
+        /// <summary>
+        /// A minimised window: its thumbnail with rounded corners (or a small frosted window when it has none), and
+        /// the program's icon as an 18 px badge in the bottom-right corner (loaded like any dock icon).
+        /// </summary>
+        private FrameworkElement CreateMinimizedTile(DockWindow owner, DockSlotData data)
+        {
+            var grid = new Grid();
+            _window = new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(2, 4, 2, 4) };
+            grid.Children.Add(_window);
+            Image = new Image
+            {
+                Width = 18,
+                Height = 18,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, -2, -1),
+            };
+            RenderOptions.SetBitmapScalingMode(Image, BitmapScalingMode.HighQuality);
+            grid.Children.Add(Image);
+            ShowWindowPicture(owner, data.Thumbnail);
+            return grid;
+        }
+
+        /// <summary>The theme or dock style changed: a minimised window's frame and placeholder take the new colours.</summary>
+        public void RefreshWindowPicture()
+        {
+            if (_window != null) ShowWindowPicture(_owner, _thumbnail);
+        }
+
+        private void ShowWindowPicture(DockWindow owner, ImageSource? thumbnail)
+        {
+            if (_window == null) return;
+            _thumbnail = thumbnail;
+            var dark = DockTheme.IsDarkSurface(owner._style);
+            var border = DockTheme.Brush("Dock.Min.Border", dark);
+            if (thumbnail is { Width: > 0, Height: > 0 })
+            {
+                var aspect = Math.Clamp(thumbnail.Width / thumbnail.Height, 0.5, 2.5);
+                _window.Child = new Border
+                {
+                    Width = 100,
+                    Height = 100 / aspect,
+                    CornerRadius = new CornerRadius(9),
+                    BorderThickness = new Thickness(1.5),
+                    BorderBrush = border,
+                    Background = new ImageBrush(thumbnail) { Stretch = Stretch.UniformToFill },
+                };
+                return;
+            }
+            var card = new Grid { Width = 100, Height = 68 };
+            card.Children.Add(new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1.5), BorderBrush = border, Background = DockTheme.Brush("Dock.Min.Card", dark) });
+            card.Children.Add(new Border { Height = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(1.5, 1.5, 1.5, 0), CornerRadius = new CornerRadius(8, 8, 0, 0), Background = DockTheme.Brush("Dock.Min.Bar", dark) });
+            _window.Child = card;
+        }
+
         public void Update(DockSlotData data)
         {
             var iconChanged = !string.Equals(data.IconPath, Data.IconPath, StringComparison.OrdinalIgnoreCase);
             Data = data;
+            if (_window != null && !ReferenceEquals(data.Thumbnail, _thumbnail)) ShowWindowPicture(_owner, data.Thumbnail);
             if (_badge != null && _badgeText != null)
             {
                 _badge.Visibility = data.Badge == null ? Visibility.Collapsed : Visibility.Visible;

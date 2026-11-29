@@ -709,6 +709,8 @@
     <sys:String x:Key="S.Dock.OpenFolder">在檔案總管開啟</sys:String>
     <sys:String x:Key="S.Dock.OpenShelves">開啟桌面收納盒設定</sys:String>
     <sys:String x:Key="S.Dock.OpenShelf">開啟收納盒</sys:String>
+    <sys:String x:Key="S.Dock.RestoreWindow">還原視窗</sys:String>
+    <sys:String x:Key="S.Dock.CloseWindow">關閉視窗</sys:String>
     <sys:String x:Key="S.Dock.RemoveStack">從 Dock 移除堆疊</sys:String>
     <sys:String x:Key="S.Dock.DateSettings">日期和時間設定</sys:String>
     <sys:String x:Key="S.Dock.NotPinnable">只能釘選程式、捷徑與資料夾</sys:String>

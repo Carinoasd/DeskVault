@@ -73,6 +73,15 @@ public static class DockTheme
         P("Fan.Button.Background", "#FF1F3A6E", "#FF1F3A6E");
         P("Fan.Button.Glyph", "#FFFFFF", "#FFFFFF");
 
+        // Minimised windows: the tile of a window without a thumbnail (a small frosted window), and the genie's card
+        // with the program's icon when a window cannot be pictured. No text on either.
+        P("Dock.Min.Card", "#FFF7F8FA", "#FF2B2F38");
+        P("Dock.Min.Bar", "#FFDCE1E8", "#FF3E4451");
+        P("Dock.Min.Border", "#40000000", "#55FFFFFF");
+        P("Genie.Card", "#F0F7F8FA", "#F02B2F38");
+        P("Genie.CardBar", "#FFDCE1E8", "#FF3E4451");
+        P("Genie.CardBorder", "#40000000", "#55FFFFFF");
+
         // Window preview cards: an ordinary (non-layered) window, so every colour is opaque.
         P("Preview.Background", "#FFF4F6F9", "#FF1F232B");
         P("Preview.Border", "#FFC9CED6", "#FF4A505C");

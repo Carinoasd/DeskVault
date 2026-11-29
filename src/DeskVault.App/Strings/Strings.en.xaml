@@ -709,6 +709,8 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Dock.OpenFolder">Open in File Explorer</sys:String>
     <sys:String x:Key="S.Dock.OpenShelves">Open desktop shelves</sys:String>
     <sys:String x:Key="S.Dock.OpenShelf">Open shelves</sys:String>
+    <sys:String x:Key="S.Dock.RestoreWindow">Restore window</sys:String>
+    <sys:String x:Key="S.Dock.CloseWindow">Close window</sys:String>
     <sys:String x:Key="S.Dock.RemoveStack">Remove stack from the dock</sys:String>
     <sys:String x:Key="S.Dock.DateSettings">Date and time settings</sys:String>
     <sys:String x:Key="S.Dock.NotPinnable">Only programs, shortcuts and folders can be pinned</sys:String>
