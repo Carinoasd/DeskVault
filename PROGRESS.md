@@ -827,3 +827,39 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 - 沙盒走查中頂部狀態列不保留真實螢幕的空間（`TopBarWindow.NoReservation`，不推動使用者的視窗）、程式名稱以示範名稱代替；天氣使用示範資料完全不連網（`WeatherService.DemoNoNetwork`）；回收筒確認框以非模態示範並直接關閉（不會真的清空回收筒）；走查關閉「全螢幕自動免打擾」，避免本機正在全螢幕的程式讓 Dock 與狀態列在截圖時隱藏。
 - `LeakProbe` 每輪加入天氣圖磚與詳情卡、頂部狀態列開關，日誌新增 `topBars=`、`weatherClient=`。
 - 測試：`TopBarLayoutTests`（三種顯示方式、免打擾、感應條避開角落、程式名稱）、`AddonAuditTests` 四項（零 WMI 與狀態列釋放、天氣預設關閉零連線與主機白名單、狀態列與天氣字 WCAG AA、主控台設定綁定）、`TopBar_ReservesOnlyItsOwnStrip_AndGivesItBack`。
+
+---
+
+## Phase 11：稽核、截圖、文件、資源洩漏檢查與發布 ✅
+
+**自檢閘門**：Debug 與 Release `dotnet build` 皆 0 警告 0 錯誤；`dotnet test` **717 / 717 通過**（加值前 633 項）。
+
+### 稽核（Phase 7–10 已加入，於此彙整）
+
+- Danger 按鈕白字紅底 WCAG AA、全 App 不再使用 WPF-UI 的 Danger 外觀（`SourceAuditTests`）；內容自適應對話框 `MinHeight="0"`；回收筒圖示同步。
+- 神燈：擷取零磁碟寫入、只畫正被最小化的那個視窗、`finally` 釋放所有 GDI 物件；疊層 `WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`、每幀只寫頂點、結束即釋放；`WindowSnapshot.cs` 沙盒鎖不變。
+- 頂部狀態列：全 repo 零 WMI／`PerformanceCounter`、預設關閉、只在顯示時讀數、退出清單釋放；`SHAppBarMessage` 只在 `TopBarReservation.cs` 且只用四個訊息。
+- 天氣：預設關閉零連線（關閉時不建立 `HttpClient`）、只允許兩個 Open-Meteo HTTPS 主機、無 Cookie、無轉址、8 秒逾時、退出清單釋放。
+- 新配色（扇形膠囊、頂部狀態列、天氣字）在黑／白桌面上皆達 WCAG AA。
+
+### 截圖與文件
+
+- `%TEMP%` 沙盒（以 `subst` 對應磁碟機，路徑不含使用者名稱）拍攝 `64-recycle-confirm`、`65-dock-fan-stack`、`66-dock-minimized-weather`、`67-topbar-and-dock`、`68-dashboard-dock-v12`，存入 `docs/screenshots/`（未覆蓋既有截圖）。畫面中的執行中程式、最小化縮圖、狀態列程式名稱與天氣都是示範資料；確認框從未按下確認。
+- 三語 README（截圖、功能表、安全設計：停駐工具列空間、神燈與天氣隱私）、`CHANGELOG.md` 1.2.0（新增與修正）、`THIRD-PARTY-NOTICES.txt`（Open-Meteo 天氣資料 CC BY 4.0，僅在開啟天氣時使用）。
+
+### 資源洩漏檢查（`tools\leakcheck.ps1`）
+
+每輪除原有項目外，加入扇形與格狀堆疊開關、最小化圖磚與縮圖、神燈下收與還原、天氣圖磚與詳情卡、頂部狀態列開關（沙盒中不保留真實螢幕空間、天氣不連網）。
+
+| 檢查 | GDI 物件 | USER 物件 | 控制代碼 | 受控記憶體 | 已關閉視窗／ViewModel 存活 | DWM／神燈／縮圖／狀態列／天氣連線 | 退出清單 |
+|---|---|---|---|---|---|---|---|
+| 30 輪 | 137 → 145（第 5→10 輪 +3、第 20→25 輪 +5，其餘持平） | 82–88 | 921–931 | 13.87–13.99 MB | 3 / 510 | 皆 0／關閉 | 固定 5 |
+| 60 輪（確認） | **第 5 輪起固定 140，直到第 60 輪** | 84–89 | 921–931 | 13.73–13.96 MB | 2–3 / 1020 | 皆 0／關閉 | 固定 5 |
+
+30 輪時 GDI 的兩次階梯是暖機期間的快取成長；60 輪的確認檢查中 55 輪完全沒有增加，全部指標走平。
+
+### 發布
+
+- `publish.ps1 -Output publish\v1.2.0`：自封裝單一 `DeskVault.exe`（68.2 MB），`SHA256SUMS.txt`：`847A7B8E38D9655997BF4710644663FBE38951685633BB012781482F372AF31C`。
+- 以 ISO-8859-1 逐位元組比對 UTF-8 與 UTF-16 兩種編碼，確認 exe 與 `SHA256SUMS.txt` 不含使用者資料夾名稱、`C:\Users\` 路徑或 Email。
+- `publish\win-x64` 未變動；未建立 Release、未合併。
