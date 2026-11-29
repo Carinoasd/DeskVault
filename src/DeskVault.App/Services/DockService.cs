@@ -742,11 +742,8 @@ public sealed class DockService : IDisposable
                 return;
             case DockSlotKind.RecycleBin:
                 m.Item("S.Common.Open", "\uE8A7", () => ShellActions.Launch(VirtualItems.RecycleBin));
-                m.Item("S.Virtual.EmptyRecycleBin", "\uE74D", () =>
-                {
-                    ShelfCommands.EmptyRecycleBin(null);
-                    RefreshRecycleBin();
-                });
+                // Like the shelf tile: nothing to empty, nothing to click (EmptyRecycleBin refreshes every bin icon).
+                m.Item("S.Virtual.EmptyRecycleBin", "\uE74D", () => ShelfCommands.EmptyRecycleBin(null), IconService.RecycleBinFull);
                 m.Separator();
                 return;
             case DockSlotKind.BuiltIn when slot.BuiltIn == DockBuiltIn.Calendar:
@@ -780,7 +777,6 @@ public sealed class DockService : IDisposable
         {
             case DockSlotKind.RecycleBin:
                 ShelfCommands.RecycleDropped(files, Array.Empty<long>());
-                RefreshRecycleBin();
                 return;
             case DockSlotKind.App when target.Entry is { } entry && !Directory.Exists(entry.LaunchPath)
                                        && DockModel.IsPinnable(entry.LaunchPath, false):

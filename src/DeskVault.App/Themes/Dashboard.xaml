@@ -38,6 +38,19 @@
         <Setter Property="Margin" Value="0,0,6,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- Destructive actions: white text on a deep red, also on hover and when pressed (Appearance stays Secondary so
+         WPF-UI's own Danger trigger, black text on bright red, never applies). -->
+    <Style x:Key="DV.DangerButton" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+        <Setter Property="Appearance" Value="Secondary" />
+        <Setter Property="Background" Value="{DynamicResource DV.DangerFill}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DV.DangerFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource DV.OnDanger}" />
+        <Setter Property="MouseOverBackground" Value="{DynamicResource DV.DangerFillHover}" />
+        <Setter Property="MouseOverBorderBrush" Value="{DynamicResource DV.DangerFillHover}" />
+        <Setter Property="PressedBackground" Value="{DynamicResource DV.DangerFillPressed}" />
+        <Setter Property="PressedBorderBrush" Value="{DynamicResource DV.DangerFillPressed}" />
+        <Setter Property="PressedForeground" Value="{DynamicResource DV.OnDanger}" />
+    </Style>
     <Style x:Key="DV.LinkButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource DV.Accent}" />

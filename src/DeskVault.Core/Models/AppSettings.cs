@@ -109,6 +109,32 @@ public sealed class AppSettings
     public bool DockShowRunning { get; set; } = true;
     public string HotkeyLaunchpad { get; set; } = "Alt+L";
 
+    // ---- 1.2 (add-on): fan stacks, genie minimise, minimised windows, top bar, weather
+    public DockStackStyle DockStackStyle { get; set; } = DockStackStyle.Auto;
+    public DockMinimizeEffect DockMinimizeEffect { get; set; } = DockMinimizeEffect.Genie;
+    /// <summary>Minimised windows get small tiles on the right of the dock.</summary>
+    public bool DockShowMinimized { get; set; } = true;
+    /// <summary>The macOS-style status bar along the top of the screen (off until turned on).</summary>
+    public bool TopBarEnabled { get; set; }
+    public TopBarVisibility TopBarVisibility { get; set; } = TopBarVisibility.AlwaysShow;
+    /// <summary>One bar on every monitor instead of the main one only.</summary>
+    public bool TopBarAllMonitors { get; set; }
+    public bool TopBarShowNetwork { get; set; } = true;
+    /// <summary>CPU and memory use.</summary>
+    public bool TopBarShowSystem { get; set; } = true;
+    public bool TopBarShowShortcuts { get; set; } = true;
+    public bool TopBarShowClock { get; set; } = true;
+    /// <summary>Off by default: while off DeskVault makes no weather request at all.</summary>
+    public bool DockShowWeather { get; set; }
+    /// <summary>The city typed in the settings (sent to Open-Meteo's geocoding, nothing else is).</summary>
+    public string DockWeatherCity { get; set; } = "";
+    public bool DockWeatherUseFahrenheit { get; set; }
+    /// <summary>Coordinates found for <see cref="DockWeatherResolvedFor"/>, kept so the city is not looked up again.</summary>
+    public double? DockWeatherLatitude { get; set; }
+    public double? DockWeatherLongitude { get; set; }
+    public string DockWeatherResolvedName { get; set; } = "";
+    public string DockWeatherResolvedFor { get; set; } = "";
+
     public bool IsTidyPaused(DateTime now) => TidyPausedUntil is { } until && until > now;
 
     /// <summary>
@@ -134,6 +160,20 @@ public sealed class AppSettings
         DockIconSize = InRange(DockIconSize, d.DockIconSize, 36, 64);
         DockMagnification = InRange(DockMagnification, d.DockMagnification, 1.0, 1.7);
         DockOpacity = InRange(DockOpacity, d.DockOpacity, 0.4, 1.0);
+        if (!Enum.IsDefined(DockStackStyle)) DockStackStyle = d.DockStackStyle;
+        if (!Enum.IsDefined(DockMinimizeEffect)) DockMinimizeEffect = d.DockMinimizeEffect;
+        if (!Enum.IsDefined(TopBarVisibility)) TopBarVisibility = d.TopBarVisibility;
+        DockWeatherCity = Dock.WeatherModel.CleanCity(DockWeatherCity);
+        DockWeatherResolvedName ??= "";
+        DockWeatherResolvedFor ??= "";
+        // Coordinates only as a pair and only on the globe; otherwise the city is looked up again.
+        if (DockWeatherLatitude is not { } lat || DockWeatherLongitude is not { } lon
+            || !double.IsFinite(lat) || !double.IsFinite(lon) || Math.Abs(lat) > 90 || Math.Abs(lon) > 180)
+        {
+            DockWeatherLatitude = null;
+            DockWeatherLongitude = null;
+            DockWeatherResolvedFor = "";
+        }
         BoxOpacity = InRange(BoxOpacity, d.BoxOpacity, 0.3, 1.0);
         BoxFontSize = InRange(BoxFontSize, d.BoxFontSize, 11, 16);
         BoxCornerRadius = InRange(BoxCornerRadius, d.BoxCornerRadius, 0, 16);

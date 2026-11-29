@@ -104,6 +104,12 @@ public static class ThemeService
         Set("DV.WireAccent", "#7FA8D6", "#4C8FD6");
         Set("DV.WireDesk", "#B9CFE6", "#3B4C61");
         Set("DV.Danger", "#C42B1C", "#FF99A4");
+        // Danger buttons (empty the Recycle Bin, delete duplicates): white text on a deep red in both themes, never black
+        // on bright red (white on #C42B1C is 5.7:1; the darkest hover and pressed shades stay above 4.5:1).
+        Set("DV.DangerFill", "#C42B1C", "#C42B1C");
+        Set("DV.DangerFillHover", "#B02518", "#D13438");
+        Set("DV.DangerFillPressed", "#961E14", "#A4262C");
+        Set("DV.OnDanger", "#FFFFFF", "#FFFFFF");
         Set("DV.Warning", "#B54700", "#FFB066");
         Set("DV.Success", "#0F7B0F", "#6CCB5F");
         Set("DV.Track", "#E5E7EB", "#3A3D45");

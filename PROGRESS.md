@@ -713,8 +713,40 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 | 2 | 開機時 `Dock.Start()` 先建圖示，之後才設 `LaunchpadAvailable = true` 且沒有重整，火箭圖示缺席 | 移除過渡旗標；`Dock.LaunchpadRequested` 改在 `Dock.Start()` 之前綁定。以發行版 exe 在沙盒以「Dock 已開啟」重新啟動，第一次畫出的圖示就有火箭 |
 | 3 | 預覽窗與堆疊彈窗以 `Hide()`／`Show()` 重用，`SetWindowPos` 帶寬高會讓 WPF 把 `SizeToContent` 變成 `Manual`，下次內容變多時被舊尺寸裁切 | 每次 `ShowFor`（與 `RemoveCard`）後重設 `SizeToContent`、`Measure(∞)` 依內容的 `DesiredSize` 計算新寬高再定位；關掉卡片後重新置中並更新剩餘縮圖位置；只在卡片之間留 `Gap`（最後一張不加）；`OnDpiChanged` 時重新量測、定位，並以視窗實際 DPI 更新縮圖矩形。沙盒走查：先開 1 張預覽再開 2 張、先開空堆疊再開 8 個項目的堆疊，第二次都完整顯示 |
 | 4 | 還原 `.deskvault` 後，開著的 Dock 要等下一次變動才反映還原的釘選與堆疊 | `DockService.ReloadAfterRestore()`（清掉捷徑目標與排序快取，`ReloadData(); Refresh();`），由 `AppHost.ReloadAfterRestore` 呼叫；資料庫還原本身也會發出 `DockChanged` |
-| 5 | repo 根目錄的 `SPEC_V1_2_DOCK.md` 含本機路徑與內部開發提示詞 | 自 repo 移除（`PROGRESS.md` 改為只寫「v1.2 DeskDock 規格書，未收錄於 repo」） |
+| 5 | repo 根目錄的 v1.2 開發規格檔含本機路徑與內部開發提示詞 | 自 repo 移除（`PROGRESS.md` 改為只寫「v1.2 DeskDock 規格書，未收錄於 repo」） |
 
 - **30 輪沙盒資源洩漏檢查**（修正後完整跑完）：GDI 物件固定 113、USER 物件 77–79、控制代碼 898–905（暖機後不再上升）、受控記憶體 12,643–12,764 KB、已關閉的視窗與 ViewModel 存活數固定 3 / 510、DWM 縮圖 0、退出清單固定 5 項。先前 10 輪時的 950 是暖機期間的波動，30 輪內沒有累積。
 - **新增測試**：`DockFieldFixTests`（8 項）：感應底初始與靜止時收起、火箭圖示在第一次就出現、重用彈窗每次重新量測（兩個視窗）與定位不用舊尺寸、關卡片後重新置中、卡片間距、DPI 變更、還原後重讀 Dock、repo 根目錄不含開發規格。
 - 沙盒走查新增 `dock_stack_small`、`dock_preview_one`（先小後大的重用檢查）。
+
+---
+
+## Phase 7：1.2 加值 — 確認視窗修正、紅色危險按鈕、回收筒同步與核心模組 ✅
+
+> 規格來源：1.2 加值規格書（扇形堆疊、神燈下收、頂部狀態列、天氣），未收錄於 repo。
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **691 / 691 通過**。
+
+### 修正（實機回報）
+
+| # | 問題 | 修正 |
+|---|---|---|
+| 1 | 「清空資源回收筒」確認視窗的紅色按鈕是亮紅底黑字 | 新樣式 `DV.DangerButton`：Secondary 外觀＋`DV.DangerFill`（一般／懸停／按下）底色與邊框＋白字 `DV.OnDanger`；`InputDialog.Confirm(danger: true)` 與重複檔「送進資源回收桶」按鈕改用此樣式。淺色 `#C42B1C`／`#B02518`／`#961E14`、深色 `#C42B1C`／`#D13438`／`#A4262C`；白字對比 5.66／6.72／8.43 與 5.66／4.93／7.26 : 1（皆 ≥ 4.5） |
+| 2 | 按鈕下方多一大塊空白 | FluentWindow 自帶的最小高度卡住 `SizeToContent="Height"`：`InputDialog`、`CountdownEditDialog`、`UpdateDialog` 設 `MinHeight="0"`，InputDialog 底邊距 20 DIP。其餘 FluentWindow 都是可調整大小的固定尺寸清單視窗，不受影響 |
+| 3 | 從收納盒清空回收筒後，Dock 的回收筒圖示仍是滿的（反之亦然） | `ShelfCommands.RecycleBinChanged()` 同時重整收納盒圖塊與 Dock；清空、拖進回收筒、收納盒送回收都會呼叫。Dock 回收筒右鍵「清空」在回收筒已空時停用 |
+| 4 | 上一輪審查表寫出被移除規格檔的檔名，`RepositoryRoot_HoldsNoDevelopmentSpec` 在 CI 失敗 | 改寫為「v1.2 開發規格檔」 |
+
+### 新設定（`AppSettings`，舊設定檔自動補預設值）
+
+`DockStackStyle`（Auto／Fan／Grid，預設 Auto）、`DockMinimizeEffect`（Genie／Scale／None，預設 Genie）、`DockShowMinimized`（預設開）、`TopBarEnabled`（預設**關**）、`TopBarVisibility`（AlwaysShow／AutoHide／HideWhenMaximized）、`TopBarAllMonitors`、`TopBarShowNetwork`／`System`／`Shortcuts`／`Clock`、`DockShowWeather`（預設**關**）、`DockWeatherCity`、`DockWeatherUseFahrenheit`，以及城市查到的座標快取（`DockWeatherLatitude`／`Longitude`／`ResolvedName`／`ResolvedFor`）。`Normalize()` 修正無效列舉、清理城市名稱、座標不合法時清空。
+
+### 新增 Core 模組（純運算，無 I/O）
+
+- `Core/Dock/DockFanLayout.cs`：扇形堆疊弧線（最多 8 項、48 px 圖示、0°～±10° 傾斜、拋物線外彎、名稱膠囊放在較寬的一側、螢幕太矮時縮小間距、放不下回報 `Fits = false` 改用格狀；左右 Dock 一律格狀）。
+- `Core/Dock/GenieMeshMath.cs`：神燈網格 13 × 17 頂點，先收成漏斗（進度 0→0.5）再滑入 Dock（0.25→1），還原為反向播放；呼叫端提供緩衝區，每格零配置，退化輸入不產生 NaN。
+- `Core/Dock/SystemMetricsFormatter.cs`：網速（`42 B/s`、`↑ 0.4 KB/s`、`↓ 12.8 KB/s`、`1.5 MB/s`，小數點前最多三位數）、`GetSystemTimes` 差值換算 CPU、`CPU 14%`／`MEM 46%`、三語時鐘（`11月29日 週日 08:45`）。
+- `Core/Dock/WeatherModel.cs`：Open-Meteo 兩個 HTTPS 端點（地理編碼、預報）與主機白名單、JSON 解析（任何異常回傳 null）、WMO 天氣代碼對應 8 種圖示、三語天氣字詞（`CoreText` 新增 `Weather.*`）、°C／°F、30 分鐘快取判斷、8 秒逾時。
+
+### 新增測試
+
+`AddonCoreTests`（扇形、神燈、指標、天氣、設定，54 項含資料列）、`AddonAuditTests`（內容自適應對話框 `MinHeight="0"`、回收筒同步）、`SourceAuditTests` 新增 2 項（Danger 白字紅底 WCAG AA、全 App 不再使用 WPF-UI 的 Danger 外觀）。

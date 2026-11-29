@@ -55,3 +55,20 @@ public sealed class DockItem
 
     public bool IsStack => Kind is DockItemKind.FolderStack or DockItemKind.TabStack;
 }
+
+/// <summary>How a stack opens: an arc for a few entries and a grid for many (Auto), always an arc, or always a grid.</summary>
+public enum DockStackStyle { Auto = 0, Fan = 1, Grid = 2 }
+
+/// <summary>What minimising a window from the dock looks like.</summary>
+public enum DockMinimizeEffect { Genie = 0, Scale = 1, None = 2 }
+
+/// <summary>When the top status bar is on screen (it always steps aside for full-screen quiet).</summary>
+public enum TopBarVisibility
+{
+    /// <summary>Always there; the space is reserved so maximised windows stay below it.</summary>
+    AlwaysShow = 0,
+    /// <summary>Tucked away until the pointer rests on the top edge.</summary>
+    AutoHide = 1,
+    /// <summary>Tucked away while a window is maximised on its monitor.</summary>
+    HideWhenMaximized = 2,
+}

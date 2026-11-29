@@ -22,7 +22,13 @@ public partial class InputDialog
         if (confirmOnly) InputBox.Visibility = Visibility.Collapsed;
         else InputBox.Text = initial ?? "";
         if (okText != null) OkButton.Content = okText;
-        if (danger) OkButton.Appearance = Wpf.Ui.Controls.ControlAppearance.Danger;
+        // White text on a deep red (DV.DangerButton), never WPF-UI's black on bright red.
+        if (danger)
+        {
+            OkButton.Style = (Style)FindResource("DV.DangerButton");
+            // The XAML sets Primary locally, which would win over the style: back to Secondary so the red applies.
+            OkButton.Appearance = Wpf.Ui.Controls.ControlAppearance.Secondary;
+        }
         Loaded += (_, _) =>
         {
             Activate();

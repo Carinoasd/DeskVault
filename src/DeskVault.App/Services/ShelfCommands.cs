@@ -349,7 +349,7 @@ public static class ShelfCommands
             Repo.DeleteItems(ids);
         }
         UndoToasts.ShowBatch(batch, Loc.T("S.Toast.Recycled"));
-        AppHost.Current.Shelves?.RefreshRecycleBinState();
+        RecycleBinChanged();
     }
 
     /// <summary>Empties the Recycle Bin, always after DeskVault's own confirmation (never silently).</summary>
@@ -368,7 +368,7 @@ public static class ShelfCommands
         var hwnd = owner == null ? IntPtr.Zero : new System.Windows.Interop.WindowInteropHelper(owner).Handle;
         var ok = Win32.VirtualShellItems.EmptyRecycleBinAfterConfirmation(hwnd);
         ToastService.ShowInfo(Loc.T(ok ? "S.Virtual.Emptied" : "S.Virtual.EmptyFailed"), "");
-        AppHost.Current.Shelves?.RefreshRecycleBinState();
+        RecycleBinChanged();
     }
 
     /// <summary>Sends real files to the Recycle Bin with history (only for folder entries, never stored tool references).</summary>
@@ -379,5 +379,16 @@ public static class ShelfCommands
         if (!InputDialog.Confirm(Loc.F("S.Shelf.RecycleConfirm", name), Loc.T("S.Shelf.RecycleDetail"), Loc.T("S.Common.Recycle"), danger: true)) return;
         var batch = AppHost.Current.Executor.RecyclePaths(paths, HistorySource.Shelf, CoreText.Get("Batch.ShelfRecycle"));
         UndoToasts.ShowBatch(batch, Loc.T("S.Toast.Recycled"));
+        RecycleBinChanged();
+    }
+
+    /// <summary>
+    /// The Recycle Bin was filled or emptied: every Recycle Bin icon (shelf tiles and the dock) shows its new
+    /// empty / full state at once, whichever of them the change came from.
+    /// </summary>
+    public static void RecycleBinChanged()
+    {
+        AppHost.Current.Shelves?.RefreshRecycleBinState();
+        AppHost.Current.Dock?.RefreshRecycleBin();
     }
 }
