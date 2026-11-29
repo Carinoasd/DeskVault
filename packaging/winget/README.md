@@ -13,24 +13,24 @@
 
 ## 送審步驟
 
-1. 推送 `v1.1.0` 標籤，等 [release 工作流程](../../.github/workflows/release.yml) 建立 Release（附 `DeskVault.exe` 與 `SHA256SUMS.txt`）。
+1. 推送 `v1.2.0` 標籤，等 [release 工作流程](../../.github/workflows/release.yml) 建立 Release（附 `DeskVault.exe` 與 `SHA256SUMS.txt`）。
 2. 產生清單：
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\packaging\winget\New-WingetManifest.ps1 -Version 1.1.0 -FromRelease
+   powershell -ExecutionPolicy Bypass -File .\packaging\winget\New-WingetManifest.ps1 -Version 1.2.0 -FromRelease
    ```
 
 3. 本機驗證並試裝（需要 Windows 套件管理員 1.6 以上；試裝前可能要先執行 `winget settings --enable LocalManifestFiles`）：
 
    ```powershell
-   winget validate --manifest .\packaging\winget\out\manifests\c\Carinoasd\DeskVault\1.1.0
+   winget validate --manifest .\packaging\winget\out\manifests\c\Carinoasd\DeskVault\1.2.0
    ```
 
    ```powershell
-   winget install --manifest .\packaging\winget\out\manifests\c\Carinoasd\DeskVault\1.1.0
+   winget install --manifest .\packaging\winget\out\manifests\c\Carinoasd\DeskVault\1.2.0
    ```
 
-4. Fork `microsoft/winget-pkgs`，把 `out\manifests\c\Carinoasd\DeskVault\1.1.0\` 整個資料夾放到 fork 的相同路徑，開 PR（標題例如 `New package: Carinoasd.DeskVault version 1.1.0`），並勾選 PR 範本的檢查項目。
+4. Fork `microsoft/winget-pkgs`，把 `out\manifests\c\Carinoasd\DeskVault\1.2.0\` 整個資料夾放到 fork 的相同路徑，開 PR（標題例如 `New package: Carinoasd.DeskVault version 1.2.0`），並勾選 PR 範本的檢查項目。
    也可以改用 [wingetcreate](https://github.com/microsoft/winget-create)：`wingetcreate submit <資料夾>`。
 5. 之後的版本：同樣推送標籤、重跑步驟 2 換版本號，再送一次 PR（只需新增新版本的資料夾）。
 
