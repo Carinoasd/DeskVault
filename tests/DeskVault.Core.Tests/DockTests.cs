@@ -481,6 +481,36 @@ public class DockStorageTests : IDisposable
     }
 
     [Fact]
+    public void TabStacks_GoWithTheirTab_OrBox()
+    {
+        var repo = new SqliteRepository(Path.Combine(_sb.Root, "db", "deskvault.db"));
+        var box = repo.InsertBox(new ShelfBox { Name = "Box", Width = 300, Height = 200 });
+        var keep = repo.InsertTab(new ShelfTab { BoxId = box, Name = "Keep" });
+        var gone = repo.InsertTab(new ShelfTab { BoxId = box, Name = "Gone" });
+        var other = repo.InsertBox(new ShelfBox { Name = "Other", Width = 300, Height = 200 });
+        var otherTab = repo.InsertTab(new ShelfTab { BoxId = other, Name = "Other tab" });
+        var folder = repo.InsertDockItem(new DockItem { Kind = DockItemKind.FolderStack, Path = @"C:\Downloads" });
+        repo.InsertDockItem(new DockItem { Kind = DockItemKind.TabStack, TabId = keep });
+        repo.InsertDockItem(new DockItem { Kind = DockItemKind.TabStack, TabId = gone });
+        repo.InsertDockItem(new DockItem { Kind = DockItemKind.TabStack, TabId = otherTab });
+        var dockChanges = 0;
+        repo.DockChanged += (_, _) => dockChanges++;
+
+        repo.DeleteTab(gone);
+        Assert.Equal(1, dockChanges);
+        Assert.DoesNotContain(repo.GetDockItems(), d => d.TabId == gone);
+
+        repo.DeleteBox(other);
+        Assert.Equal(2, dockChanges);
+        Assert.Equal(new[] { folder, repo.GetDockItems()[1].Id }, repo.GetDockItems().Select(d => d.Id));
+        Assert.Equal(keep, repo.GetDockItems()[1].TabId);
+
+        // Deleting a tab that no stack shows does not touch the dock.
+        repo.DeleteTab(repo.InsertTab(new ShelfTab { BoxId = box, Name = "Plain" }));
+        Assert.Equal(2, dockChanges);
+    }
+
+    [Fact]
     public void DockSettings_AreRepairedWhenDamaged()
     {
         var s = JsonSerializer.Deserialize<AppSettings>(

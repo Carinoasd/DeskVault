@@ -14,6 +14,7 @@ public static class DockDemoSteps
     public static void Register()
     {
         if (!DataPaths.IsSandboxed) return;
+        Views.DockWindow.StagedOnly = DiagnosticsCapture.TargetFolder != null;
         DiagnosticsCapture.Steps.Add(("dock_on", () =>
         {
             var host = AppHost.Current;
@@ -44,21 +45,7 @@ public static class DockDemoSteps
             host.SaveSettings();
         }));
         DiagnosticsCapture.Steps.Add(("dock_wave", () => AppHost.Current.Dock?.Window?.DemoHover(5)));
-        DiagnosticsCapture.Steps.Add(("dock_stack", () =>
-        {
-            var downloads = DataPaths.Downloads;
-            Directory.CreateDirectory(downloads);
-            var names = new[] { "報價單_2026Q4.pdf", "setup-tool-v3.2.zip", "screenshot-0412.png", "notes.txt", "firmware.bin", "會議紀錄.docx", "backup.7z", "logo.svg" };
-            var t = DateTime.Now;
-            foreach (var (name, i) in names.Select((n, i) => (n, i)))
-            {
-                var p = Path.Combine(downloads, name);
-                if (!File.Exists(p)) File.WriteAllText(p, "sample");
-                File.SetLastWriteTime(p, t.AddMinutes(-i * 7));
-            }
-            var stack = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Kind == DockItemKind.FolderStack && DataPaths.PathEquals(i.Path, downloads));
-            if (stack != null) AppHost.Current.Dock?.Popups.DemoOpen("stack:" + stack.Id, preview: false);
-        }));
+        DiagnosticsCapture.Steps.Add(("dock_stack", OpenDownloadsStack));
         DiagnosticsCapture.Steps.Add(("dock_preview", () =>
         {
             var notepad = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Path.EndsWith("notepad.exe", StringComparison.OrdinalIgnoreCase));
@@ -119,5 +106,84 @@ public static class DockDemoSteps
             ThemeService.ApplyTheme(s.Theme);
             AppHost.Current.SaveSettings();
         }));
+
+        // README screenshots (docs/screenshots): composites of DeskVault's own windows over a wallpaper gradient.
+        DiagnosticsCapture.Steps.Add(("shot_wave", () => Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: 5)));
+        DiagnosticsCapture.Steps.Add(("shot_wave_cap", () => DiagnosticsCapture.CaptureComposite("57-dock-light-wave")));
+        DiagnosticsCapture.Steps.Add(("shot_deep", () => Style(DockStyle.DeepDark, DockEdge.Bottom, ThemeMode.Light, hover: 7)));
+        DiagnosticsCapture.Steps.Add(("shot_deep_cap", () => DiagnosticsCapture.CaptureComposite("58-dock-deep-dark")));
+        DiagnosticsCapture.Steps.Add(("shot_stack", () =>
+        {
+            Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: null);
+            OpenDownloadsStack();
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_stack_cap", () => DiagnosticsCapture.CaptureComposite("59-dock-stack")));
+        DiagnosticsCapture.Steps.Add(("shot_launchpad", () =>
+        {
+            AppHost.Current.Dock?.Popups.DemoDismissStack();
+            Views.LaunchpadWindow.Toggle();
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_launchpad_cap", () => DiagnosticsCapture.CaptureComposite("60-launchpad")));
+        DiagnosticsCapture.Steps.Add(("shot_page", () =>
+        {
+            Views.LaunchpadWindow.Current?.CloseLaunchpad();
+            Views.DashboardLauncher.Show(Views.DashboardPage.Dock);
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_page_cap", () =>
+        {
+            if (Views.DashboardLauncher.Window is { } w) DiagnosticsCapture.CaptureWindow(w, "61-dashboard-dock");
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_page_dark", () =>
+        {
+            Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Dark, hover: null);
+            Views.DashboardLauncher.Show(Views.DashboardPage.Dock);
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_page_dark_cap", () =>
+        {
+            if (Views.DashboardLauncher.Window is { } w) DiagnosticsCapture.CaptureWindow(w, "62-dark-dashboard-dock");
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_left", () =>
+        {
+            Views.DashboardLauncher.Window?.Close();
+            Style(DockStyle.Flat, DockEdge.Left, ThemeMode.Dark, hover: 6);
+        }));
+        DiagnosticsCapture.Steps.Add(("shot_left_cap", () => DiagnosticsCapture.CaptureComposite("63-dock-left-flat-dark")));
+        DiagnosticsCapture.Steps.Add(("shot_reset", () => Style(DockStyle.Glass, DockEdge.Bottom, ThemeMode.Light, hover: null)));
+    }
+
+    /// <summary>Applies a dock style, edge and theme, then rests the pointer over icon <paramref name="hover"/> once laid out.</summary>
+    private static void Style(DockStyle style, DockEdge edge, ThemeMode theme, int? hover)
+    {
+        var s = AppHost.Current.Settings;
+        s.DockStyle = style;
+        s.DockEdge = edge;
+        if (s.Theme != theme)
+        {
+            s.Theme = theme;
+            ThemeService.ApplyTheme(theme);
+        }
+        AppHost.Current.SaveSettings();
+        if (AppHost.Current.Dock?.Window is not { } w) return;
+        // Let the dock apply the new settings first (they arrive as queued work), then stage the pointer.
+        w.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+        if (hover is { } index) AppHost.Current.Dock?.Window?.DemoHover(index);
+        else AppHost.Current.Dock?.Window?.DemoRest();
+    }
+
+    /// <summary>Sample downloads (sandbox folder) and the Downloads stack popped up.</summary>
+    private static void OpenDownloadsStack()
+    {
+        var downloads = DataPaths.Downloads;
+        Directory.CreateDirectory(downloads);
+        var names = new[] { "報價單_2026Q4.pdf", "setup-tool-v3.2.zip", "screenshot-0412.png", "notes.txt", "firmware.bin", "會議紀錄.docx", "backup.7z", "logo.svg" };
+        var t = DateTime.Now;
+        foreach (var (name, i) in names.Select((n, i) => (n, i)))
+        {
+            var p = Path.Combine(downloads, name);
+            if (!File.Exists(p)) File.WriteAllText(p, "sample");
+            File.SetLastWriteTime(p, t.AddMinutes(-i * 7));
+        }
+        var stack = AppHost.Current.Repository.GetDockItems().FirstOrDefault(i => i.Kind == DockItemKind.FolderStack && DataPaths.PathEquals(i.Path, downloads));
+        if (stack != null) AppHost.Current.Dock?.Popups.DemoOpen("stack:" + stack.Id, preview: false);
     }
 }

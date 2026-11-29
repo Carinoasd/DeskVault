@@ -8,6 +8,7 @@
 
 | 版本 | 安全修正 |
 |---|---|
+| 1.2.x | ✅ |
 | 1.1.x | ✅ |
 | 1.0.x | ❌ 請升級到最新版 |
 
@@ -31,6 +32,7 @@
 - 剪貼簿歷史記錄到不該記錄的私密內容。
 - 工作場景、批次檔參數或 `.deskvault` 檔案關聯導致的指令注入。
 - Hook、剪貼簿監聽或原生桌面圖示在退出後沒有恢復。
+- 浮動 Dock：從 Dock 啟動程式或拖檔帶參數造成的指令注入、DWM 縮圖控制代碼或視窗監聽在退出後沒有釋放、任何碰觸 Windows 工作列或其他程序的行為。
 
 不在範圍內：需要系統管理員權限或已能控制使用者帳戶才能利用的情境、社交工程、第三方元件已公開且尚未修正的弱點（仍歡迎告知）。
 
@@ -48,6 +50,7 @@ Get-FileHash .\DeskVault.exe -Algorithm SHA256
 
 | Version | Security fixes |
 |---|---|
+| 1.2.x | ✅ |
 | 1.1.x | ✅ |
 | 1.0.x | ❌ please update to the latest release |
 
@@ -63,7 +66,7 @@ You will get an acknowledgement within 7 days; the disclosure date is coordinate
 
 ### Scope
 
-Especially welcome: file operations of auto-tidy, undo, drag and drop and folder boxes (path traversal, overwrites, bypassing the whitelist or pins); `.deskvault` restore (Zip-Slip, database content injection, resource exhaustion); the updater (download origin, hash checks, the swap script); private content recorded by the clipboard history; command injection through workspaces, batch-file arguments or the `.deskvault` file association; hooks, clipboard listeners or native desktop icons not restored after exit.
+Especially welcome: file operations of auto-tidy, undo, drag and drop and folder boxes (path traversal, overwrites, bypassing the whitelist or pins); `.deskvault` restore (Zip-Slip, database content injection, resource exhaustion); the updater (download origin, hash checks, the swap script); private content recorded by the clipboard history; command injection through workspaces, batch-file arguments or the `.deskvault` file association; hooks, clipboard listeners or native desktop icons not restored after exit; the floating dock (command injection when it starts programs or passes dropped files, DWM thumbnails or window watchers not released after exit, anything touching the Windows taskbar or another process).
 
 Out of scope: scenarios that already require administrator rights or control of the user account, social engineering, and publicly known unfixed issues in third-party components (still worth a note).
 

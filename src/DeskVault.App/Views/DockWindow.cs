@@ -96,6 +96,7 @@ public sealed class DockWindow : Window
     private int _pressed = -1;
     private Point _pressPoint;
     private bool _dragging;
+    private bool _demoHold;
 
     public DockWindow()
     {
@@ -122,8 +123,14 @@ public sealed class DockWindow : Window
         _root.Children.Add(_canvas);
         Content = _root;
 
-        MouseMove += OnMouseMove;
-        MouseLeave += (_, _) => SetPointer(double.NaN, inside: false);
+        MouseMove += (s, e) =>
+        {
+            if (!StagedOnly) OnMouseMove(s, e);
+        };
+        MouseLeave += (_, _) =>
+        {
+            if (!StagedOnly) SetPointer(double.NaN, inside: false);
+        };
         PreviewMouseLeftButtonDown += OnLeftDown;
         PreviewMouseLeftButtonUp += OnLeftUp;
         PreviewMouseDown += OnOtherButtonDown;
@@ -161,6 +168,12 @@ public sealed class DockWindow : Window
     /// <summary>An internal drag (reorder) started or ended: the dock stays put meanwhile.</summary>
     public event Action<bool>? DraggingChanged;
 
+    /// <summary>
+    /// Sandbox screenshots (--capture --demo only): the dock shows the staged hover and ignores the real pointer, which
+    /// may happen to rest where the dock is.
+    /// </summary>
+    internal static bool StagedOnly { get; set; }
+
     public bool IsPointerInside { get; private set; }
 
     public bool IsShownOnScreen => _shown;
@@ -182,8 +195,28 @@ public sealed class DockWindow : Window
         ApplyBounds();
     }
 
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
-        DockHitTestHelper.HandleNcHitTest(msg, lParam, IsSolidAt, ref handled);
+    private const int WM_SETTINGCHANGE = 0x001A;
+    private const int WM_DPICHANGED = 0x02E0;
+    private const int SPI_SETWORKAREA = 0x002F;
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        switch (msg)
+        {
+            case WM_SETTINGCHANGE when wParam.ToInt64() == SPI_SETWORKAREA:
+                // The taskbar was moved, resized or set to hide automatically.
+                Dispatcher.BeginInvoke(() => WorkAreaChanged?.Invoke());
+                break;
+            case WM_DPICHANGED:
+                // WPF applies Windows' suggested rectangle first; the dock's own placement for that monitor wins.
+                Dispatcher.BeginInvoke(ApplyBounds, System.Windows.Threading.DispatcherPriority.Loaded);
+                break;
+        }
+        return DockHitTestHelper.HandleNcHitTest(msg, lParam, IsSolidAt, ref handled);
+    }
+
+    /// <summary>The work area of the monitors changed (taskbar moved, resized, auto-hide switched).</summary>
+    public event Action? WorkAreaChanged;
 
     /// <summary>
     /// Solid parts (physical screen pixels): the capsule, the hover band while the pointer is on the dock (so moving
@@ -270,7 +303,10 @@ public sealed class DockWindow : Window
     {
         foreach (var s in _slots) s.Detach(_canvas);
         _slots.Clear();
+        // The name bubble belonged to an icon that no longer exists.
         _hovered = -1;
+        _pressed = -1;
+        _label.Visibility = Visibility.Collapsed;
         foreach (var data in slots) _slots.Add(new SlotVisual(this, data));
         var n = _slots.Count;
         _base = new double[n];
@@ -279,19 +315,7 @@ public sealed class DockWindow : Window
         _targetOffset = new double[n];
         _scale = new double[n];
         _offset = new double[n];
-        var pointer = _pointer;
         Relayout();
-        // A program opened or closed while the pointer is on the dock: the wave stays where it was, no snap back.
-        if (IsPointerInside && !double.IsNaN(pointer))
-        {
-            _pointer = pointer;
-            ComputeTarget();
-            Array.Copy(_targetScale, _scale, _scale.Length);
-            Array.Copy(_targetOffset, _offset, _offset.Length);
-            _start = _targetStart;
-            _length = _targetLength;
-            Render();
-        }
     }
 
     /// <summary>Icon size, window size and position for the current monitor, settings and icons.</summary>
@@ -321,11 +345,28 @@ public sealed class DockWindow : Window
         _root.Width = _canvas.Width = _width;
         _root.Height = _canvas.Height = _height;
         foreach (var s in _slots) s.Resize(_iconSize);
+        var pointer = _pointer;
         ResetToRest();
         ApplyBounds();
         _slide.X = _slide.Y = 0;
         if (!_shown) SetSlideOffset(1);
+        // Icons, size or place changed while the pointer is on the dock: the wave stays where it was (no snap back)
+        // and the name bubble follows to whatever icon is under the pointer now; otherwise the bubble goes.
+        if (IsPointerInside && !double.IsNaN(pointer))
+        {
+            _pointer = pointer;
+            ComputeTarget();
+            Array.Copy(_targetScale, _scale, _scale.Length);
+            Array.Copy(_targetOffset, _offset, _offset.Length);
+            _start = _targetStart;
+            _length = _targetLength;
+            Render();
+            _hovered = -1;
+            UpdateHover(SlotAt(RestRowStart + _pointer));
+            return;
+        }
         Render();
+        UpdateHover(-1);
     }
 
     private double Radius => _iconSize * DockMagnification.DefaultSpread;
@@ -362,6 +403,8 @@ public sealed class DockWindow : Window
 
     private void SetPointer(double pointerMain, bool inside)
     {
+        // Sandbox walkthrough: a staged hover stays until the real pointer comes to the dock.
+        if (_demoHold && !inside) return;
         if (inside != IsPointerInside)
         {
             IsPointerInside = inside;
@@ -369,10 +412,13 @@ public sealed class DockWindow : Window
             PointerInsideChanged?.Invoke(inside);
         }
         var rest = double.IsNaN(pointerMain) ? double.NaN : pointerMain - RestRowStart;
-        if (rest.Equals(_pointer)) return;
-        _pointer = rest;
-        ComputeTarget();
-        StartRendering();
+        if (!rest.Equals(_pointer))
+        {
+            _pointer = rest;
+            ComputeTarget();
+            StartRendering();
+        }
+        // Even when the wave was already at rest, leaving always takes the name bubble away.
         if (!inside) UpdateHover(-1);
     }
 
@@ -647,6 +693,7 @@ public sealed class DockWindow : Window
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
+        _demoHold = false;
         var p = e.GetPosition(_canvas);
         var main = MainOf(p);
         SetPointer(main, inside: true);
@@ -666,7 +713,7 @@ public sealed class DockWindow : Window
     {
         var pressed = _pressed;
         _pressed = -1;
-        if (_dragging || pressed < 0) return;
+        if (_dragging || pressed < 0 || pressed >= _slots.Count) return;
         if (SlotAt(MainOf(e.GetPosition(_canvas))) == pressed) SlotInvoked?.Invoke(_slots[pressed].Data, MouseButton.Left);
     }
 
@@ -689,6 +736,7 @@ public sealed class DockWindow : Window
 
     private void BeginInternalDrag(int index)
     {
+        if (index < 0 || index >= _slots.Count) return;
         var slot = _slots[index].Data;
         if (!slot.IsMovable) return;
         _dragging = true;
@@ -835,6 +883,13 @@ public sealed class DockWindow : Window
         base.OnClosed(e);
     }
 
+    /// <summary>Sandbox walkthrough: back to rest (no staged hover).</summary>
+    internal void DemoRest()
+    {
+        _demoHold = false;
+        SetPointer(double.NaN, inside: false);
+    }
+
     /// <summary>Sandbox walkthrough: the pointer resting over the icon at <paramref name="index"/>, wave settled.</summary>
     internal void DemoHover(int index)
     {
@@ -842,17 +897,15 @@ public sealed class DockWindow : Window
         index = Math.Clamp(index, 0, _slots.Count - 1);
         var rest = 0.0;
         for (var i = 0; i < index; i++) rest += _base[i] + Gap;
+        _demoHold = true;
         IsPointerInside = true;
         _hoverBand.Visibility = Visibility.Visible;
         _pointer = rest + _base[index] / 2;
         ComputeTarget();
-        Array.Copy(_targetScale, _scale, _scale.Length);
-        Array.Copy(_targetOffset, _offset, _offset.Length);
-        _start = _targetStart;
-        _length = _targetLength;
         _hovered = -1;
         UpdateHover(index);
-        Render();
+        // The real wave: the frame loop eases into the magnified layout, exactly as under the pointer.
+        StartRendering();
     }
 
     // ------------------------------------------------------------------ icons

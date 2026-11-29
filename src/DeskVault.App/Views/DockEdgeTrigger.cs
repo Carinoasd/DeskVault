@@ -102,6 +102,12 @@ public sealed class DockEdgeTrigger : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         DesktopLayerHelper.ApplyToolWindowStyle(_hwnd, noActivate: true);
+        // WPF applies Windows' suggested rectangle on a DPI change; the strip's own place wins.
+        HwndSource.FromHwnd(_hwnd)?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool _) =>
+        {
+            if (msg == 0x02E0) Dispatcher.BeginInvoke(Place, DispatcherPriority.Loaded);
+            return IntPtr.Zero;
+        });
         Place();
     }
 

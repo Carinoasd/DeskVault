@@ -192,7 +192,8 @@ public sealed class DockService : IDisposable
         _window.DraggingChanged += d =>
         {
             _dragging = d;
-            EvaluateVisibility();
+            if (d) EvaluateVisibility();
+            else EngagementEnded();
         };
         _window.PointerInsideChanged += inside =>
         {
@@ -205,6 +206,10 @@ public sealed class DockService : IDisposable
             HoverChanged?.Invoke(this, EventArgs.Empty);
         };
         _window.HoverChanged += (slot, rect) => SlotHovered?.Invoke(slot, rect);
+        _window.WorkAreaChanged += OnWorkAreaChanged;
+        // DeskVault's own windows taking the focus raise no foreground event (the hook skips this process).
+        Application.Current.Activated += OnOwnActivation;
+        Application.Current.Deactivated += OnOwnActivation;
         _layoutKey = $"{s.DockEdge}|{s.DockStyle}|{s.DockIconSize}|{s.DockMagnification}|{s.DockOpacity}|{s.DockMonitor}";
         _window.ApplySettings(s);
         _watcher = new WindowLifecycleWatcher(TimeSpan.FromMilliseconds(120));
@@ -241,6 +246,11 @@ public sealed class DockService : IDisposable
         if (_window == null) return;
         AppHost.Current.Quiet!.Changed -= OnQuietChanged;
         if (AppHost.Current.BackgroundTidy is { } tidy) tidy.PendingChanged -= OnBadgeSourceChanged;
+        if (Application.Current is { } app)
+        {
+            app.Activated -= OnOwnActivation;
+            app.Deactivated -= OnOwnActivation;
+        }
         _watcher?.Dispose();
         _watcher = null;
         Stopped?.Invoke(this, EventArgs.Empty);
@@ -272,6 +282,30 @@ public sealed class DockService : IDisposable
     public Action<DockSlotData, Rect>? OpenStack { get; set; }
 
     private void OnQuietChanged(object? sender, EventArgs e) => EvaluateVisibility();
+
+    /// <summary>
+    /// A preview, stack, menu or drag that kept the dock out has ended: unless the pointer is still on the dock, the
+    /// usual short grace runs and then an edge-revealed dock may tuck itself away again.
+    /// </summary>
+    public void EngagementEnded()
+    {
+        if (_window == null) return;
+        if (!_window.IsPointerInside) _leaveGrace.Start();
+        EvaluateVisibility();
+    }
+
+    /// <summary>One of DeskVault's own windows got or lost the focus: the running dots follow the real foreground window.</summary>
+    private void OnOwnActivation(object? sender, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() => Refresh());
+
+    /// <summary>The taskbar moved, was resized or set to hide automatically: the dock and its edge strips follow the new work area.</summary>
+    private void OnWorkAreaChanged()
+    {
+        if (_window?.Monitor is not { } current) return;
+        var fresh = DesktopLayerHelper.GetMonitors().FirstOrDefault(m => m.DeviceName == current.DeviceName) ?? PickMonitor(null);
+        PlaceOn(fresh);
+        RebuildTriggers();
+        EvaluateVisibility();
+    }
 
     /// <summary>Default stacks the first time the dock starts: the shelf inbox tab, Downloads and the archive.</summary>
     private static void SeedDefaults()
@@ -538,6 +572,9 @@ public sealed class DockService : IDisposable
                     LaunchNew(slot, entry, admin: false);
                     return;
                 }
+                // The foreground right now (not the one from the last refresh: DeskVault's own windows do not raise one).
+                var foreground = DockHitTestHelper.Foreground();
+                entry.IsActive = entry.Windows.Any(w => w.Handle == foreground);
                 switch (DockModel.ClickAction(entry))
                 {
                     case DockClickAction.Launch:
@@ -668,7 +705,10 @@ public sealed class DockService : IDisposable
                 }
                 else
                 {
-                    m.Item("S.Dock.Pin", "\uE718", () => repo.InsertDockItem(new DockItem { Kind = DockItemKind.App, Path = path }), !offline);
+                    m.Item("S.Dock.Pin", "\uE718", () =>
+                    {
+                        if (!repo.IsPinnedToDock(path)) repo.InsertDockItem(new DockItem { Kind = DockItemKind.App, Path = path });
+                    }, !offline);
                 }
                 m.Item("S.Item.Reveal", "\uE838", () => ShellActions.Reveal(path), !offline);
                 if (entry.IsRunning)
@@ -739,7 +779,10 @@ public sealed class DockService : IDisposable
                 return;
         }
         var repo = AppHost.Current.Repository;
-        var added = 0;
+        // Folders dropped on the right become stacks where they were dropped; programs go where they were dropped in
+        // the middle, or at the end of the pinned programs when dropped on the right.
+        var stackAt = StoredIndex(true, stacksSection ? index : int.MaxValue);
+        var appAt = StoredIndex(false, stacksSection ? int.MaxValue : index);
         var refused = new List<string>();
         repo.RunInTransaction(() =>
         {
@@ -749,12 +792,12 @@ public sealed class DockService : IDisposable
                 if (!isDirectory && !File.Exists(path)) continue;
                 if (stacksSection && isDirectory)
                 {
-                    repo.InsertDockItem(new DockItem { Kind = DockItemKind.FolderStack, Path = path }, index + added++);
+                    repo.InsertDockItem(new DockItem { Kind = DockItemKind.FolderStack, Path = path }, stackAt++);
                 }
                 else if (DockModel.IsPinnable(path, isDirectory))
                 {
                     if (repo.IsPinnedToDock(path)) continue;
-                    repo.InsertDockItem(new DockItem { Kind = DockItemKind.App, Path = path }, index + added++);
+                    repo.InsertDockItem(new DockItem { Kind = DockItemKind.App, Path = path }, appAt++);
                 }
                 else refused.Add(Path.GetFileName(path));
             }
@@ -765,12 +808,29 @@ public sealed class DockService : IDisposable
     private void OnReordered(DockSlotData slot, int index)
     {
         if (slot.Item is not { } moved) return;
+        // The index counts the icons the user sees; stored rows that show no icon (a duplicate pin, a stack whose tab
+        // is gone) keep to the end of their section.
+        var visible = VisibleSection(moved.IsStack);
+        var from = visible.IndexOf(moved.Id);
+        if (from < 0) return;
+        var reordered = DockModel.Move(visible, from, index);
         var repo = AppHost.Current.Repository;
         var all = repo.GetDockItems();
-        var section = all.Where(i => i.IsStack == moved.IsStack).Select(i => i.Id).ToList();
-        var reordered = DockModel.Move(section, section.IndexOf(moved.Id), index);
+        var section = reordered.Concat(all.Where(i => i.IsStack == moved.IsStack && !visible.Contains(i.Id)).Select(i => i.Id)).ToList();
         var others = all.Where(i => i.IsStack != moved.IsStack).Select(i => i.Id);
-        repo.ReorderDockItems(moved.IsStack ? others.Concat(reordered).ToList() : reordered.Concat(others).ToList());
+        repo.ReorderDockItems(moved.IsStack ? others.Concat(section).ToList() : section.Concat(others).ToList());
+    }
+
+    /// <summary>Ids of the movable icons of a section, in the order shown.</summary>
+    private List<long> VisibleSection(bool stacks) =>
+        _window?.Slots.Where(s => s.Item != null && s.Item.IsStack == stacks).Select(s => s.Item!.Id).ToList() ?? new List<long>();
+
+    /// <summary>The stored position (among every row of the section) for a position among the icons shown.</summary>
+    private int StoredIndex(bool stacks, int visibleIndex)
+    {
+        var visible = VisibleSection(stacks);
+        var stored = _items.Where(i => i.IsStack == stacks).Select(i => i.Id).ToList();
+        return visibleIndex >= 0 && visibleIndex < visible.Count ? Math.Max(0, stored.IndexOf(visible[visibleIndex])) : stored.Count;
     }
 
     private void OnDraggedOut(DockSlotData slot)

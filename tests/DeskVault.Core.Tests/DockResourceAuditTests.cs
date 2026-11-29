@@ -55,6 +55,67 @@ public class DockResourceAuditTests
         Assert.Contains("_menuAnchor?.Close();", DockAppAuditTests.MethodBody(Service, "private void Stop()"));
     }
 
+    /// <summary>Findings of the independent review, each kept fixed.</summary>
+    [Fact]
+    public void ReviewFindings_StayFixed()
+    {
+        // 1. A preview, stack, menu or drag ending lets an edge-revealed dock tuck itself away again.
+        var engagement = DockAppAuditTests.MethodBody(Service, "public void EngagementEnded()");
+        Assert.Contains("_leaveGrace.Start();", engagement);
+        var popups = DockAppAuditTests.App("Services", "DockPopups.cs");
+        Assert.Contains("_dock.EngagementEnded();", popups);
+        Assert.Contains("_stack.Dismissed += (_, _) => _dock.EngagementEnded();", popups);
+        Assert.Contains("else EngagementEnded();", Service);
+
+        // 2. The taskbar moving or switching auto-hide (SPI_SETWORKAREA) moves the dock and its strips.
+        var window = DockAppAuditTests.App("Views", "DockWindow.cs");
+        Assert.Contains("case WM_SETTINGCHANGE when wParam.ToInt64() == SPI_SETWORKAREA:", window);
+        Assert.Contains("_window.WorkAreaChanged += OnWorkAreaChanged;", Service);
+        Assert.Contains("RebuildTriggers();", DockAppAuditTests.MethodBody(Service, "private void OnWorkAreaChanged()"));
+
+        // 3. A click decides with the foreground window of that moment; DeskVault's own focus changes refresh the dots.
+        Assert.Contains("entry.IsActive = entry.Windows.Any(w => w.Handle == foreground);", Service);
+        Assert.Contains("Application.Current.Activated += OnOwnActivation;", Service);
+        Assert.Contains("app.Activated -= OnOwnActivation;", DockAppAuditTests.MethodBody(Service, "private void Stop()"));
+
+        // 5. Reorder and insert positions count the icons shown, not stored rows without an icon; no duplicate pins.
+        Assert.Contains("var visible = VisibleSection(moved.IsStack);", DockAppAuditTests.MethodBody(Service, "private void OnReordered("));
+        Assert.Contains("StoredIndex(", DockAppAuditTests.MethodBody(Service, "private void OnFilesDropped("));
+        Assert.Contains("if (!repo.IsPinnedToDock(path)) repo.InsertDockItem(", Service);
+
+        // 6. After a DPI change the dock, its strips and the launchpad put themselves back where they belong.
+        Assert.Contains("case WM_DPICHANGED:", window);
+        Assert.Contains("if (msg == 0x02E0)", DockAppAuditTests.App("Views", "DockEdgeTrigger.cs"));
+        Assert.Contains("if (msg == 0x02E0 && _bounds is { } b)", DockAppAuditTests.App("Views", "LaunchpadWindow.cs"));
+
+        // A press that started before the icons were rebuilt can no longer point past the end.
+        Assert.Contains("_pressed = -1;", DockAppAuditTests.MethodBody(window, "private void Rebuild("));
+        Assert.Contains("pressed >= _slots.Count", window);
+        // Leaving the dock always takes the name bubble away, even when the wave was already at rest.
+        Assert.Contains("if (!inside) UpdateHover(-1);", DockAppAuditTests.MethodBody(window, "private void SetPointer("));
+        Assert.DoesNotContain("if (rest.Equals(_pointer)) return;", window);
+    }
+
+    /// <summary>
+    /// Screenshot pixels come from DeskVault's own windows only (PrintWindow of one window, never the screen), and only
+    /// the sandbox walkthrough uses them.
+    /// </summary>
+    [Fact]
+    public void WindowSnapshots_AreOwnWindowsOnly_AndSandboxOnly()
+    {
+        var snapshot = File.ReadAllText(Path.Combine(Path.GetDirectoryName(DockAppAuditTests.AppPath())!, "DeskVault.Win32", "WindowSnapshot.cs"));
+        Assert.Contains("if (processId != (uint)Environment.ProcessId) return null;", snapshot);
+        Assert.DoesNotMatch(@"GetDesktopWindow|CopyFromScreen|BitBlt", snapshot);
+        var capture = DockAppAuditTests.App("Services", "DiagnosticsCapture.cs");
+        Assert.Contains("Win32.WindowSnapshot.Capture(", capture);
+        Assert.Contains("if (TargetFolder == null) return;", DockAppAuditTests.MethodBody(capture, "public static void CaptureComposite(string name)"));
+        var users = Directory.EnumerateFiles(DockAppAuditTests.AppPath(), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
+            .Where(f => File.ReadAllText(f).Contains("WindowSnapshot.Capture(", StringComparison.Ordinal))
+            .Select(Path.GetFileName);
+        Assert.Equal(new[] { "DiagnosticsCapture.cs" }, users);
+    }
+
     [Fact]
     public void SandboxResourceCheck_CyclesTheDock()
     {

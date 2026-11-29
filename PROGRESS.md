@@ -662,3 +662,43 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 ### 新增測試（`LaunchpadTests`，6 項）
 
 目錄順序、去重與分類合併、虛擬項目與堆疊排除、釘選程式加入；分類篩選、拼音首字母／全拼／別名搜尋、無結果；名稱取法；啟動台的螢幕、淡入、焦點、`Esc`／`Space`、背景點擊、不觸發免打擾、Dock 在上方；`Alt+L` 只在 Dock 開啟時註冊、托盤與設定頁；Dock 頁位置與每個設定、樣式示意圖、引導精靈開關、`AppSettings.DockEnabled` 預設為關閉。稽核 `DashboardPages_ScrollInOneContainer…` 的頁面數由 8 更新為 9。
+
+## Phase 6：安全與資源自審、獨立審查、截圖、版本 1.2.0 與 Release 打包 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **625 / 625 通過**；`publish.ps1 -Output publish\v1.2.0`（Release 建置 → 全部測試 → 自封裝單一 exe）成功：`publish\v1.2.0\DeskVault.exe`（68.1 MB）、`SHA256SUMS.txt`（`174461D876430CDEB41C95EDDBC2D1A878D159C970387606C7F15474B944F78A`）；以前一版打包的 exe（差異僅在截圖用的 `WindowSnapshot` 加上「只限自己程序」檢查）在沙盒走查 Dock、堆疊、啟動台與 DWM 實測皆正常。
+
+### 自審（效能與資源）
+
+- **移除系統層級的高頻事件**：`EVENT_OBJECT_LOCATIONCHANGE` 連游標每次移動都會觸發，`NAMECHANGE` 也很頻繁；`WindowLifecycleWatcher` 改用 `EVENT_SYSTEM_MOVESIZEEND`，隱藏／銷毀／最小化只理會 Dock 目前顯示的視窗（`Track`），顯示只理會一般的無擁有者頂層視窗。智慧自動隱藏改為每 400 ms 對前景視窗做三個唯讀查詢，只有「是否蓋住 Dock」改變時才重讀完整視窗清單。
+- **視窗事件不再讀 SQLite**：釘選項目、分頁名稱與徽章數只在 `DockChanged`／`ShelvesChanged`／提醒變更時重讀。
+- **Dock 的視窗、感應條、計時器與波浪動畫登記到 `ExitResources`**（退出清單可能在看門狗執行緒執行，因此交給 UI 執行緒處理）。
+- 右鍵選單加上前景擁有者（Dock 永不搶焦點，否則選單點別處不會關閉）；圖示清單在指標下重建時波浪不會縮回；指標移入時更新資源回收筒空／滿圖示。
+- **沙盒資源洩漏檢查**（`tools\leakcheck.ps1`，`LeakProbe` 每輪新增：Dock 關閉再開啟、以 DeskVault 自己的視窗開啟 DWM 即時預覽再收起、啟動台、堆疊彈窗；日誌多記錄存活的 DWM 縮圖數與退出清單項目數）：30 輪結果 GDI 物件固定 113、USER 物件 77–79、控制代碼 895–908、受控記憶體約 12.6 MB、已關閉物件存活數固定 3、**DWM 縮圖 0、退出清單固定 5 項**（30 次開關 Dock 沒有累積）。下面的審查修正之後重跑：10 輪時 DWM 縮圖 0、退出清單固定 5、存活數固定 4，控制代碼 838 → 910 → 950；接著的 30 輪重跑被中斷，修正後的控制代碼是否已經穩定尚未確認。
+
+### 獨立審查（只給程式碼、不給結論的審查代理）
+
+| # | 發現 | 處理 |
+|---|---|---|
+| 1 | 自動隱藏模式下用過預覽、堆疊、選單或拖曳後，邊緣喚出的 Dock 不會再收起 | 互動結束時（`EngagementEnded`）指標不在 Dock 上就重新計時，時間到即可收起 |
+| 2 | 工作列移動、縮放或切換自動隱藏（`SPI_SETWORKAREA`）後，Dock 與感應條停在舊位置 | Dock 視窗攔 `WM_SETTINGCHANGE`／`SPI_SETWORKAREA`，以新的工作區重新定位並重建感應條 |
+| 3 | DeskVault 自己的視窗在前景時（Hook 跳過自己的程序），點程式圖示會誤把它最小化 | 點擊當下以 `GetForegroundWindow()` 判斷；DeskVault 自己取得／失去焦點時也重新整理執行中圓點 |
+| 4 | 啟動台搜尋框打不出空白、左右鍵移不動游標 | 只有搜尋框為空或正在用方向鍵選圖示時才攔截 `Space`／左右鍵（比照 `Alt+Q`） |
+| 5 | 排序與插入位置以畫面上的圖示計算，卻套用到資料庫整段（含看不到的列） | 以畫面上的圖示換算儲存位置；刪除收納盒／分頁時一併移除指向它的分頁堆疊；「釘選到 Dock」不重複 |
+| 6 | 混合 DPI 多螢幕：WPF 套用 Windows 建議矩形後與 Dock 自己的位置打架（推測） | Dock、感應條、啟動台在 `WM_DPICHANGED` 後重新套用自己的位置 |
+| — | 重建圖示時沒有清掉按下的索引，可能越界 | 重建時清除並加上界限檢查 |
+
+沙盒截圖時另外發現並修正：`Relayout`（換螢幕、改設定）把指標位置重設後沒有收起名稱氣泡，滑鼠離開時又因「位置沒變」提早返回，氣泡會卡在畫面上；改為離開時一律收起，重新排版時氣泡跟著指標下的圖示。
+
+### 截圖（`docs/screenshots/57`–`63`）
+
+- 淺色經典玻璃＋波浪放大、深邃暗黑玻璃、資料夾堆疊、全螢幕啟動台、主控台「浮動 Dock」頁（淺／深）、左側停靠＋深色極簡平貼。
+- 在 `%TEMP%\DeskVault_Shots` 沙盒以 `subst` 對應成磁碟機代號拍攝，畫面與路徑不含使用者名稱；執行中程式是沙盒專用的虛擬視窗（`DockService.DemoWindows`），不會出現拍攝電腦上真正開著的程式。沙盒截圖模式下 Dock 忽略真實滑鼠（`DockWindow.StagedOnly`）。
+- `DiagnosticsCapture.CaptureComposite`：把 DeskVault 自己的桌面視窗依實際位置疊在桌布漸層上。WPF 的 `VisualBrush` 擷取拿到的是 Dock 波浪的舊縮放值（元素邊界與真實畫面都已放大），所以 Dock 改用 `PrintWindow(PW_RENDERFULLCONTENT)` 取得 Windows 實際合成的像素（`Win32/WindowSnapshot.cs`，只擷取 DeskVault 自己的那一個視窗，絕非螢幕擷取）；擷取前暫時把 Dock 底色設成同一張合成底圖的裁切，接縫完全吻合。
+
+### 版本與文件
+
+- `Directory.Build.props` 版本 1.2.0；`CHANGELOG.md` 新增 1.2.0；三語 README 新增截圖、功能、`Alt+L` 與「不動 Windows 工作列」的安全說明；`SECURITY.md` 支援版本與範圍加入 1.2／浮動 Dock。
+
+### 新增測試
+
+`DockResourceAuditTests`（6 項：退出清單、視窗事件不讀 SQLite、輕量的智慧隱藏、選單擁有者、截圖像素只取 DeskVault 自己的視窗且僅限沙盒、洩漏檢查涵蓋 Dock、審查發現逐項鎖定）、`DockStorageTests.TabStacks_GoWithTheirTab_OrBox`，並更新 Win32 稽核（不得訂閱 `LOCATIONCHANGE`／`NAMECHANGE`）與啟動台按鍵測試。

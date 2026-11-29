@@ -404,6 +404,8 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     public void DeleteBox(long id) => RunInTransaction(() =>
     {
         Exec("DELETE FROM items WHERE tab_id IN (SELECT id FROM tabs WHERE box_id=$id)", ("$id", id));
+        // Dock stacks showing one of its tabs go with the box.
+        if (Exec("DELETE FROM dock_items WHERE kind=2 AND tab_id IN (SELECT id FROM tabs WHERE box_id=$id)", ("$id", id)) > 0) RaiseDockChanged();
         Exec("DELETE FROM tabs WHERE box_id=$id", ("$id", id));
         Exec("DELETE FROM boxes WHERE id=$id", ("$id", id));
         RaiseShelvesChanged();
@@ -456,6 +458,7 @@ public sealed class SqliteRepository : IHistoryStore, IShelfLinker
     {
         Exec("DELETE FROM items WHERE tab_id=$id", ("$id", id));
         Exec("DELETE FROM tabs WHERE id=$id", ("$id", id));
+        if (Exec("DELETE FROM dock_items WHERE kind=2 AND tab_id=$id", ("$id", id)) > 0) RaiseDockChanged();
         RaiseShelvesChanged();
     });
 

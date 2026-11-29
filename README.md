@@ -14,7 +14,7 @@
 
 </div>
 
-DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒，收進半透明的分頁收納盒與便箋，並以「冷卻期＋建議模式＋Dry Run＋一鍵復原」安全地自動歸檔桌面雜檔。免安裝單一執行檔，不連網（檢查更新除外）、不注入 Explorer。
+DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒，收進半透明的分頁收納盒與便箋，並以「冷卻期＋建議模式＋Dry Run＋一鍵復原」安全地自動歸檔桌面雜檔。1.2 起另有可選的懸浮玻璃 Dock、即時視窗預覽與全螢幕啟動台。免安裝單一執行檔，不連網（檢查更新除外）、不注入 Explorer。
 
 - **相容**：Windows 10 IoT Enterprise LTSC 2021、Windows 10、Windows 11（x64）
 - **語言**：繁體中文／简体中文／English，首次啟動依系統語言自動選擇，可即時切換
@@ -23,6 +23,18 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 ## 截圖
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/57-dock-light-wave.png" alt="浮動 Dock"><br><sub>浮動 Dock：經典懸浮玻璃與波浪放大</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/58-dock-deep-dark.png" alt="深邃暗黑玻璃"><br><sub>深邃暗黑玻璃</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/59-dock-stack.png" alt="資料夾堆疊"><br><sub>資料夾堆疊</sub></td>
+    <td align="center"><img src="docs/screenshots/60-launchpad.png" alt="全螢幕啟動台"><br><sub>全螢幕啟動台（<code>Alt+L</code>）</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/61-dashboard-dock.png" alt="浮動 Dock 設定"><br><sub>主控台「浮動 Dock」頁</sub></td>
+    <td align="center"><img src="docs/screenshots/63-dock-left-flat-dark.png" alt="左側停靠"><br><sub>左側停靠、極簡平貼膠囊</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/01-dashboard-shelves.png" alt="主控台"><br><sub>主控台：桌面收納盒</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/11-shelf-box.png" alt="分頁收納盒"><br><sub>分頁收納盒</sub></td>
@@ -73,6 +85,10 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 | 清理雙寶 | 重複檔三段雜湊比對、大檔雷達 Top 50；刪除一律進資源回收筒 |
 | 備份與更新 | 單檔 `.deskvault` 完整備份與驗證還原；只從 GitHub 官方 Release 檢查更新，雜湊驗證失敗自動回滾 |
 | 免打擾 | 全螢幕遊戲、影片與簡報時自動暫停感應條、雙擊桌布與通知；也可手動開啟 1 小時或直到關閉 |
+| 浮動 Dock（1.2） | 底／左／右懸浮玻璃膠囊（經典玻璃、深邃暗黑、極簡平貼）；餘弦曲線波浪放大（1.0×–1.7×）與名稱氣泡；釘選程式＋執行中程式（同程式多視窗合併、圓點指示）；此電腦、啟動台、動態日曆、主控台徽章、極速搜尋；拖入即釘選、拖曳排序、拖出移除、拖檔給程式開啟、拖進資源回收筒；智慧自動隱藏與全螢幕免打擾聯動；多螢幕（僅主螢幕／跟隨滑鼠） |
+| 即時視窗預覽 | 懸停執行中程式即以 DWM 活體縮圖並排顯示每個視窗，點擊聚焦、`×` 以 `WM_CLOSE` 關閉 |
+| 資料夾堆疊 | 下載、桌面歸檔、收納盒分頁等，點擊彈出最新 24 個項目，`Space` 快速預覽 |
+| 全螢幕啟動台 | `Alt+L` 或 Dock 火箭圖示；收納盒全部項目＋釘選程式的大圖示網格、分頁膠囊、拼音搜尋、方向鍵導覽 |
 
 完整的版本變化見 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -92,6 +108,7 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 | `Alt+Q` | 極速搜尋；`=` 開頭為計算機，`>` 開頭為系統指令 |
 | `Alt+W` | 檔案暫存架 |
 | `Alt+H` | 顯示／隱藏全部盒子與便箋 |
+| `Alt+L` | 全螢幕啟動台（浮動 Dock 開啟時） |
 | `Space` | 快速預覽選取的項目 |
 | `Ctrl+F` 或直接打字 | 收納盒內即時篩選 |
 
@@ -102,6 +119,7 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 
 - **不劫持 Explorer**：盒子是獨立的 `WS_EX_TOOLWINDOW` 視窗，以 `WM_WINDOWPOSCHANGING` 固定在底層；原生桌面圖示只用 `ShowWindow` 切換，退出（含保底退出）一定恢復。
 - **Hook 最小化**：只有程序外的 `SetWinEventHook`、獨立執行緒的 `WH_MOUSE_LL` 與 `AddClipboardFormatListener`，全部登記在退出保底機制中解除。
+- **不動 Windows 工作列**：浮動 Dock 是 DeskVault 自己的置頂工具視窗，絕不隱藏、修改或注入 `Shell_TrayWnd`／Explorer，建議搭配 Windows 內建的「自動隱藏工作列」。視窗清單只用 `EnumWindows` 等唯讀查詢，關閉視窗只送 `WM_CLOSE`；即時預覽的 DWM 縮圖與 Dock 的程序外 Hook 全部登記在退出保底機制中釋放。
 - **檔案安全**：刪除一律送資源回收筒；搬移永不覆蓋、跨磁碟先校驗再移除來源；公用桌面、捷徑與釘選項目永不自動移動；清空資源回收筒前一定確認。
 - **剪貼簿隱私**：密碼管理器等標記為私密（`ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory = 0` 等）的內容一律不讀取。
 - **備份還原**：`.deskvault` 防 Zip-Slip、驗證 SHA-256 清單、限制總量並檢查磁碟空間；資料庫只匯入已知資料表與欄位，還原前自動另存緊急備份。

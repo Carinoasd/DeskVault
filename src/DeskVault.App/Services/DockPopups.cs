@@ -103,7 +103,7 @@ public sealed class DockPopupController : IDisposable
         _pointerInPreview = false;
         if (_preview?.IsVisible != true) return;
         _preview.Dismiss();
-        _dock.EvaluateVisibility();
+        _dock.EngagementEnded();
     }
 
     private void ShowStack(DockSlotData slot, Rect rect)
@@ -118,7 +118,7 @@ public sealed class DockPopupController : IDisposable
         if (_stack == null)
         {
             _stack = new DockStackPopup();
-            _stack.Dismissed += (_, _) => _dock.EvaluateVisibility();
+            _stack.Dismissed += (_, _) => _dock.EngagementEnded();
         }
         _stack.ShowFor(slot, rect, monitor, AppHost.Current.Settings.DockEdge);
     }

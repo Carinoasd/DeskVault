@@ -80,7 +80,9 @@ public class LaunchpadTests
         Assert.Contains("Keyboard.Focus(_search);", w);
         Assert.Contains("LaunchpadCatalog.Filter(_catalog, _category, _search.Text)", w);
         Assert.Contains("case Key.Escape:", w);
-        Assert.Contains("case Key.Space when _selected >= 0:", w);
+        // Space and Left / Right type into the search box until the arrows pick icons.
+        Assert.Contains("case Key.Space when _selected >= 0 && (_navigating || _search.Text.Length == 0):", w);
+        Assert.Contains("case Key.Left or Key.Right when _tiles.Count > 0 && (_navigating || _search.Text.Length == 0):", w);
         Assert.Contains("QuickPreviewWindow.ShowFor(", w);
         Assert.Contains("Width = 64, Height = 64", w);
         // Its own full-screen overlay never puts DeskVault into quiet mode, and the dock stays usable above it.

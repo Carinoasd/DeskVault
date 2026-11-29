@@ -12,6 +12,8 @@ public class DockAppAuditTests
     private static string RepoRoot([CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
 
+    internal static string AppPath() => Path.Combine(RepoRoot(), "src", "DeskVault.App");
+
     internal static string App(params string[] parts) =>
         File.ReadAllText(Path.Combine(new[] { RepoRoot(), "src", "DeskVault.App" }.Concat(parts).ToArray())).Replace("\r\n", "\n");
 

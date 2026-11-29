@@ -54,6 +54,9 @@ public sealed class LaunchpadWindow : Window
     private int _selected = -1;
     private IntPtr _hwnd;
     private bool _closing;
+    private PixelRect? _bounds;
+    // The arrow keys are picking icons (typing again hands Space and Left / Right back to the search box).
+    private bool _navigating;
 
     public LaunchpadWindow()
     {
@@ -87,6 +90,7 @@ public sealed class LaunchpadWindow : Window
 
         _search.TextChanged += (_, _) =>
         {
+            _navigating = false;
             _placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             Fill();
         };
@@ -153,7 +157,8 @@ public sealed class LaunchpadWindow : Window
         var monitor = DesktopLayerHelper.MonitorFromPhysicalPoint(x, y) ?? DesktopLayerHelper.PrimaryMonitor();
         Opacity = 0;
         Show();
-        if (monitor != null && _hwnd != IntPtr.Zero) DesktopLayerHelper.SetWindowBounds(_hwnd, monitor.Bounds, keepZOrder: false);
+        _bounds = monitor?.Bounds;
+        if (_bounds is { } b && _hwnd != IntPtr.Zero) DesktopLayerHelper.SetWindowBounds(_hwnd, b, keepZOrder: false);
         Activate();
         _search.Focus();
         Keyboard.Focus(_search);
@@ -167,6 +172,13 @@ public sealed class LaunchpadWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         DesktopLayerHelper.ApplyToolWindowStyle(_hwnd);
+        // WPF applies Windows' suggested rectangle on a DPI change; the launchpad keeps covering its monitor.
+        HwndSource.FromHwnd(_hwnd)?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool _) =>
+        {
+            if (msg == 0x02E0 && _bounds is { } b)
+                Dispatcher.BeginInvoke(() => DesktopLayerHelper.SetWindowBounds(_hwnd, b, keepZOrder: false), System.Windows.Threading.DispatcherPriority.Loaded);
+            return IntPtr.Zero;
+        });
     }
 
     private void BuildPills()
@@ -286,7 +298,9 @@ public sealed class LaunchpadWindow : Window
             case Key.Enter:
                 Launch(_selected);
                 break;
-            case Key.Space when _selected >= 0:
+            // While typing, Space and Left / Right belong to the search box; once the arrows pick icons (or the box is
+            // empty) they preview and move.
+            case Key.Space when _selected >= 0 && (_navigating || _search.Text.Length == 0):
                 QuickPreviewWindow.ShowFor(_tiles.Select(t => t.Entry.Path).ToList(), _selected, () =>
                 {
                     if (IsVisible) Activate();
@@ -301,7 +315,9 @@ public sealed class LaunchpadWindow : Window
                 SelectCategory(all[((at < 0 ? 0 : at) + step + all.Count) % all.Count]);
                 break;
             }
-            case Key.Left or Key.Right or Key.Up or Key.Down when _tiles.Count > 0:
+            case Key.Up or Key.Down when _tiles.Count > 0:
+            case Key.Left or Key.Right when _tiles.Count > 0 && (_navigating || _search.Text.Length == 0):
+                _navigating = true;
                 var direction = e.Key switch { Key.Left => NavDirection.Left, Key.Right => NavDirection.Right, Key.Up => NavDirection.Up, _ => NavDirection.Down };
                 _selected = DockStack.MoveInGrid(_selected, _tiles.Count, Columns, direction);
                 Highlight();
