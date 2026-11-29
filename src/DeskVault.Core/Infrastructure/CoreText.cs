@@ -132,5 +132,16 @@ public static class CoreText
         ["Batch.RadarRecycle"] = new("大檔雷達：送進資源回收桶", "大文件雷达：送进回收站", "Large file radar: recycled"),
         ["Batch.RadarArchive"] = new("大檔雷達：移至歸檔", "大文件雷达：移至归档", "Large file radar: archived"),
         ["Batch.ShelfRecycle"] = new("收納盒：送進資源回收桶", "收纳盒：送进回收站", "Shelf: recycled"),
+
+        // Dock weather (WMO weather codes, see WeatherModel.KindOf).
+        ["Weather.Clear"] = new("晴", "晴", "Clear"),
+        ["Weather.ClearNight"] = new("晴夜", "晴夜", "Clear night"),
+        ["Weather.PartlyCloudy"] = new("多雲", "多云", "Partly cloudy"),
+        ["Weather.Cloudy"] = new("陰天", "阴天", "Cloudy"),
+        ["Weather.Fog"] = new("霧", "雾", "Fog"),
+        ["Weather.Drizzle"] = new("毛毛雨", "毛毛雨", "Drizzle"),
+        ["Weather.Rain"] = new("雨", "雨", "Rain"),
+        ["Weather.Snow"] = new("雪", "雪", "Snow"),
+        ["Weather.Thunder"] = new("雷雨", "雷雨", "Thunderstorm"),
     };
 }

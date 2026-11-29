@@ -274,4 +274,47 @@
             <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="88" Canvas.Top="29" Width="22" Height="5" />
         </Canvas>
     </Viewbox>
+
+    <!-- ===================== 1.2 floating dock styles ===================== -->
+
+    <Viewbox x:Key="WF.Dock.Glass" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4" Fill="{StaticResource WF.Wallpaper}" />
+            <Rectangle Canvas.Left="16" Canvas.Top="52" Width="88" Height="18" RadiusX="6" RadiusY="6" Fill="#C8F3F5F9" Stroke="#CCFFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="22" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="35" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="48" Canvas.Top="50" Width="14" Height="14" RadiusX="3" RadiusY="3" Fill="#FF005FB8" />
+            <Rectangle Canvas.Left="65" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="80" Canvas.Top="55" Width="0.8" Height="12" Fill="#55000000" />
+            <Rectangle Canvas.Left="85" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FFFFC83D" />
+            <Ellipse Canvas.Left="54" Canvas.Top="67" Width="2" Height="2" Fill="#FF1B1B1F" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Dock.DeepDark" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4" Fill="{StaticResource WF.Wallpaper}" />
+            <Rectangle Canvas.Left="16" Canvas.Top="52" Width="88" Height="18" RadiusX="6" RadiusY="6" Fill="#E60C1733" Stroke="#8899C2FF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="22" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="35" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="48" Canvas.Top="50" Width="14" Height="14" RadiusX="3" RadiusY="3" Fill="#FF1B75D0" />
+            <Rectangle Canvas.Left="65" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="80" Canvas.Top="55" Width="0.8" Height="12" Fill="#55FFFFFF" />
+            <Rectangle Canvas.Left="85" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FFFFC83D" />
+            <Ellipse Canvas.Left="54" Canvas.Top="67" Width="2" Height="2" Fill="#FFBFE6FF" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Dock.Flat" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4" Fill="{StaticResource WF.Wallpaper}" />
+            <Rectangle Canvas.Left="16" Canvas.Top="52" Width="88" Height="18" RadiusX="6" RadiusY="6" Fill="#FFF4F5F7" Stroke="#FFD0D4DA" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="22" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="35" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="48" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF005FB8" />
+            <Rectangle Canvas.Left="61" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="80" Canvas.Top="55" Width="0.8" Height="12" Fill="#40000000" />
+            <Rectangle Canvas.Left="85" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FFFFC83D" />
+        </Canvas>
+    </Viewbox>
 </ResourceDictionary>

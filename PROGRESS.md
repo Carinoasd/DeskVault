@@ -554,3 +554,312 @@ CI 的壓力測試顯示，在較慢的磁碟上每筆獨立寫入約 33 ms（�
 - **折疊成細條時拖曳也走快取**：拖曳中不再呼叫 `VisibleBounds()`（折疊時它會查詢螢幕 DPI），只用拖曳開始時量好的 `_gestureScale`、其他盒子與工作區；高頻率滑鼠（500～1000 Hz）重複回報同一座標時不動作，只有位置真的改變才 `MoveWindow`。
 - **拉邊框縮放也一樣**：新增 Core 的 `ResizeGesture`，拖動中被拉動的邊 1:1 逐像素跟著游標，只保留靠邊與鄰近盒子的磁吸和最小尺寸（180 × 120 DIP），放開滑鼠（或失去滑鼠擷取）時若開啟網格才把被拉動的邊對齊 8 px 網格再存檔；單純點一下邊框不改大小，同一座標重複回報不重設大小。
 - 測試：`DragTests`（縮放：30 次 1 px 拉動得到 30 個逐像素寬度、對照舊做法只落在 12 px 間隔、角落兩邊同時移動、磁吸到鄰近盒子與螢幕邊緣、最小寬度、放開時被拉動的邊對齊網格、單純點擊不變；移動：150% 縮放下 30 次 1 px 移動得到 30 個逐像素位置)、對照舊做法只剩少數幾個 12 px 間隔的位置；同一座標重複回報不移動；磁吸到鄰近盒子與螢幕邊緣；放開時對齊網格、關閉網格時維持原位、單純點擊不移動；8 種 `WINDOWPOS` 組合的 Z-Order 判斷），並擴充 `SourceAuditTests.ShelfBoxes_StaySmooth_WhileDrawingDraggingAndMoving`。
+
+---
+
+# 1.2：DeskDock 浮動 Dock、DWM 即時預覽、資料夾堆疊、全螢幕啟動台
+
+> 規格來源：v1.2 DeskDock 規格書（開發用，未收錄於 repo）。分支 `feat/v1.2-deskdock`，每個 Phase 皆 `dotnet build` 0 警告 0 錯誤＋`dotnet test` 全過後才 commit。
+
+## Phase 1：Core 模型、SQLite Schema v5 無損遷移與波浪數學引擎 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **599 / 599 通過**（新增 35 項）。
+
+> 規格寫「Schema v4」，但 1.1.0 已經用掉 v4（便箋色條、到期提醒天數、歷史檔案大小），所以 Dock 的表是 **v5**。
+
+### SQLite Schema v5（`SchemaMigrations.CurrentVersion = 5`）
+
+- 新表 `dock_items`（`kind`：釘選程式／資料夾堆疊／收納盒分頁堆疊、`path`、`tab_id`、`alias`、`run_as_admin`、`sort_order`、`added_at`），只新增、不動任何舊資料；升級前照舊自動另存 `backups\deskvault-v4-*.db`。
+- `SqliteRepository`：`GetDockItems`、`InsertDockItem`（可指定插入位置，同區段後面的項目同一個交易內往後挪）、`UpdateDockItem`、`DeleteDockItem`、`ReorderDockItems`（單一交易）、`IsPinnedToDock`、`EnsureDefaultDockItems`（預設堆疊只播種一次，與「已播種」標記同一交易，使用者刪掉後不會再冒出來）、`DockChanged` 事件（交易內延到提交後只發一次；還原備份後也會通知）。`.deskvault` 備份與還原自動帶上 `dock_items`。
+- `AppSettings`：`DockEnabled`（**預設關閉**：1.1.0 升級者的設定檔沒有這個欄位，因此維持關閉；新安裝由引導精靈選擇）、樣式、停靠邊、顯示模式、多螢幕、圖示大小 36–64、放大倍率 1.0–1.7、膠囊不透明度 0.4–1.0、六個內建圖示開關、顯示執行中程式、`HotkeyLaunchpad = "Alt+L"`；`Normalize()` 校正損毀值（未知列舉、超出範圍、NaN、null 快捷鍵）。
+
+### 新增 Core 模組（`src/DeskVault.Core/Dock/`）
+
+- `DockMagnification`：半週期餘弦衰減（指標正下方最大、到半徑處斜率為零回到 1×，無折點）；`Layout` 以呼叫端提供的 `Span` 計算每格縮放與位置（**每幀零配置**，測試以 `GC.GetAllocatedBytesForCurrentThread` 驗證）；指標下的圖示中心永遠留在指標下（整列圍繞它展開，不會追著滑鼠跑）；分隔線不放大；`MaxLength`／`FitIconSize`（圖示太多時自動縮小，最大放大時也不超出螢幕）；`ClampStart`；`Approach`（指數平滑，60／120／144 FPS 手感一致）。
+- `DockGeometry`：底／左／右三邊的視窗、膠囊、2 px 感應條位置（實體像素與 DIP、高 DPI），上方預留 135 DIP 透明空間、距邊 8 DIP；自動隱藏判斷用的「保留區」只算膠囊，不含透明頭頂空間。
+- `DockAutoHidePolicy`：免打擾一律隱藏；使用者正在操作（指標在 Dock／預覽／堆疊上、選單開著、拖曳中）或邊緣喚出時一律顯示；永遠顯示／永遠自動隱藏／智慧隱藏（一般視窗實際重疊膠囊或同螢幕最大化才隱藏，忽略 8 px 隱形縮放邊框，最小化不算，其他螢幕的最大化不算）。
+- `DockModel`：釘選項目依序在前、執行中程式依 `ExePath` 合併同程式多視窗、重複釘選去重、捷徑解析到目標 exe、未釘選的執行中圖示保留上一次的位置；左鍵行為（啟動／聚焦／最小化／輪流切換）、下一個視窗、重新排序、放下位置、拖出超過 60 DIP 取消釘選、可釘選的類型。另有 `DockBadge`（99+）、`DockStack`（前 24 個非隱藏項目，新到舊）、`DockCalendar`（「11月」／「NOV」與到午夜的時間）。
+
+### 新增測試（`DockTests.cs`）
+
+放大曲線單調性、對稱性、邊緣平滑、關閉／無效值、靜止排列、指標錨定、整列對稱展開、掃過整列無跳動、分隔線不放大、零配置、最大長度與自動縮小、夾限、跨幀率一致；三邊幾何與高 DPI、長度夾限、保留區；智慧隱藏（重疊、最大化、最小化、其他螢幕、隱形邊框）、各模式、免打擾優先；合併去重與排序、保留位置、點擊行為、輪流切換、重新排序與拖出；徽章、堆疊、日曆；**1.1.0（v4）資料庫升級到 v5 全部資料保留且 Dock 預設關閉**、項目增刪改排序與通知、預設堆疊只播種一次且單一交易、備份還原帶上 Dock、損毀設定校正。
+
+## Phase 2：Win32 層（DWM 縮圖、視窗生命週期監聽、穿透點擊）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **604 / 604 通過**。
+
+### 新增檔案（`src/DeskVault.Win32/`）
+
+- `DwmThumbnailHelper.cs`（`DwmThumbnail`）：封裝 `DwmRegisterThumbnail`／`DwmQueryThumbnailSourceSize`／`DwmUpdateThumbnailProperties`／`DwmUnregisterThumbnail`。每個縮圖在註冊當下就登記到 `ExitResources`，`Dispose` 或任何退出路徑（含看門狗）都只釋放一次；`LiveCount` 供沙盒洩漏檢查。縮圖等比例置中（`DockPreviewLayout.Fit`）。目的視窗必須是非分層視窗（DWM 不會把縮圖畫進 `AllowsTransparency="True"` 的分層視窗）。
+- `WindowLifecycleWatcher.cs`：四組 `SetWinEventHook(…, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)`——前景變更、最小化開始／結束、`EVENT_OBJECT_DESTROY/SHOW/HIDE`、`EVENT_OBJECT_LOCATIONCHANGE/NAMECHANGE`；只看整個視窗（`OBJID_WINDOW`、`CHILDID_SELF`，顯示／隱藏／改名與移動只看頂層視窗），一段時間內的變化合併成一次 `Changed(WindowChangeKinds)`，在建立它的 UI 執行緒上觸發。不載入任何東西到其他程序；登記到 `ExitResources`。
+- `DockHitTestHelper.cs`：`WM_NCHITTEST` 對膠囊與圖示以外的透明頭頂空間回傳 `HTTRANSPARENT (-1)`（座標以有號 16 位元解讀，左側／上方螢幕的負座標正確）；`GentleClose` 以 `PostMessage(WM_CLOSE)` 請視窗自行關閉（跟按它自己的 × 一樣，絕不結束程序）；`Activate`（最小化先還原再帶到前景）、`Minimize`（`ShowWindowAsync`，無回應的程式不會卡住 Dock）。
+- `src/DeskVault.Core/Dock/DockPreviewLayout.cs`：預覽卡片寬度（依螢幕寬度自動縮小）、整列寬度、彈窗在圖示正上方置中且不超出螢幕。
+
+> 關於穿透：`HTTRANSPARENT` 只會把滑鼠訊息轉給同一個執行緒底下的視窗；Dock 是 `AllowsTransparency="True"` 的分層視窗，Windows 對 alpha 為 0 的像素本來就會讓點擊直接穿透到其他程式。兩者並用：透明像素由系統穿透，其餘非實體區域（淡陰影等）由 `WM_NCHITTEST` 明確標成透明。
+
+### 稽核
+
+- `SourceAuditTests.NativeHooksAndListeners_AreReleasedOnEveryExitPath`：安裝 Hook 的檔案由 3 個變成 4 個，全部配對解除並登記 `ExitResources`；`NoInjection_OnlyLowLevelAndOutOfContextHooks` 涵蓋新 Hook。
+- `DockWin32AuditTests`（5 項）：DWM 縮圖只能透過封裝註冊且必定登記退出清單；生命週期 Hook 全部為 out-of-context＋跳過自己的程序、去抖、退出解除；**整個產品不得呼叫 `SHAppBarMessage`／`ABM_SETSTATE`／`FindWindow("Shell_TrayWnd")`／`TerminateProcess`／`Process.Kill`**，`Shell_TrayWnd` 只能出現在既有的兩個「排除工作列」比對清單裡；關閉視窗只用 `WM_CLOSE`；`HTTRANSPARENT` 與負座標；預覽卡片等比例與螢幕夾限。
+
+## Phase 3：`DockWindow` 本體（玻璃膠囊、波浪放大、動態日曆、拖放、智慧自動隱藏）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **608 / 608 通過**；沙盒煙霧測試（`tools/smoke.ps1 -Fresh -ExtraArgs --demo,--only,…dock_*`）截圖確認淺色經典玻璃、深邃暗黑玻璃、深色極簡平貼、左側停靠與波浪放大皆正確渲染，結束碼 0。
+
+### 新增檔案
+
+- `Views/DockWindow.cs`：`AllowsTransparency="True"`、`Topmost`、不搶焦點（`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`）的工具視窗。膠囊靠螢幕邊繪製（圓角 18、距邊 8 DIP、1 px 頂部微光漸層邊框），上方預留至少 135 DIP 透明空間給放大圖示與氣泡標籤；`WM_NCHITTEST` 只把膠囊（以及指標在 Dock 上時的放大區）視為實體，其餘回傳 `HTTRANSPARENT`。
+  - **波浪放大**：`MouseMove` 只算一次目標排列（`DockMagnification.Layout` 寫進預先配置的陣列），`CompositionTarget.Rendering` 以指數平滑逐幀逼近，只改 `ScaleTransform`／`TranslateTransform` 與膠囊長度；收斂後立即退訂。逐幀程式碼不建立任何物件、不呼叫任何 Win32、沒有任何 `Effect`（稽核測試鎖定；WPF 相依屬性指派本身的裝箱除外）。滑過圖示之間的空隙不會「掉出」Dock：指標在 Dock 上時放大區會鋪一層 alpha=1 的感應底。
+  - 底／左／右三邊；三種樣式（經典玻璃隨深淺主題、深邃暗黑玻璃、極簡平貼）；圖示太多時自動縮小，最大放大時也不超出螢幕。
+  - 懸停膠囊氣泡標籤（名稱改變時才重新量測）、啟動時的彈跳動畫、執行中小圓點（目前前景視窗的圓點加寬為小橫條）、右上角紅色數字徽章。
+  - 拖放：外部 `.exe/.lnk/.url/.bat/.cmd/.ps1/.msc/.rdp`／資料夾拖進中段立即釘選（顯示插入位置），資料夾拖到右段變成資料夾堆疊；Dock 內拖曳重新排序（寫入 SQLite）；拖出 Dock 超過 60 DIP 放開即取消釘選（附撤銷通知）；把檔案拖到程式圖示上直接帶參數開啟；拖到 Dock 資源回收筒走既有的 `RecycleDropGuard`＋撤銷通知流程。
+  - 滑出／收回：內容以 180 ms 緩動滑向螢幕邊後隱藏視窗（不移到螢幕外，所以不會跑到相鄰螢幕）。
+- `Views/DockIcons.cs`：純向量內建圖示——火箭啟動台、動態日曆（紅色色條顯示「11月」／「NOV」、中央粗體日期）、搜尋、收納盒分頁堆疊；畫在 64×64 再放進 Viewbox，放大不糊。
+- `Views/DockEdgeTrigger.cs`：只和 Dock 一樣長的 2 px 透明感應條（邊緣其他部分留給 Windows 工作列自己的自動隱藏），停留 120 ms 或拖檔進入即滑出 Dock；路過會短暫讓開，不擋點擊；沒有全域滑鼠 Hook。
+- `Services/DockService.cs`：Dock 開關（**預設關閉**；引導精靈完成前不啟動）、預設堆疊播種（收納盒「暫存收件匣」分頁、下載、桌面歸檔）、`WindowLifecycleWatcher` 事件去抖後重建圖示（釘選＋執行中合併、捷徑解析快取）、智慧自動隱藏判斷（`DockAutoHidePolicy`）、全螢幕免打擾時 Dock 與感應條完全靜默、多螢幕（僅主螢幕／跟隨滑鼠：每個螢幕一條感應條，在哪個螢幕碰邊 Dock 就移過去）、跨午夜更新日曆、徽章（即將到期提醒＋背景整理建議的檔案數）、左鍵（啟動並彈跳／聚焦還原／已在前景則最小化／多視窗輪流切換）、中鍵開新實例、右鍵選單（開啟或新視窗、以系統管理員執行、總是以系統管理員執行、釘選／取消釘選、開啟檔案所在位置、關閉全部視窗〔`WM_CLOSE`〕、堆疊與資源回收筒〔確認後清空〕、Dock 設定、關閉 Dock）。
+- `Services/DockTheme.cs`：Dock、氣泡、徽章、日曆、啟動台、預覽卡的深／淺色調色盤。
+- `Services/DockDemoSteps.cs`：沙盒走查步驟；**截圖用虛擬的執行中視窗**，絕不列出拍攝電腦上真正開著的程式或視窗標題。
+- 其他：`AppHost` 啟動／退出 Dock；`BackgroundTidyService.PendingCount`；`DiagnosticsCapture` 為 Dock 畫上桌布漸層底；`EnsureDefaultDockItems` 改為各區段為空時才播種。三語字典新增 17 個 `S.Dock.*`。
+
+### 新增測試（`DockAppAuditTests`，4 項）
+
+Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都 ≥ 4.5:1；預覽視窗配色必須不透明；穿透點擊與 135 DIP 頭頂空間；動畫只在移動時訂閱、逐幀程式碼不得 `new`／LINQ／Win32 查詢、整個 Dock 不得使用陰影或模糊特效；啟動、免打擾、退出與沙盒截圖保護的接線。
+
+## Phase 4：DWM 即時視窗預覽（`DockPreviewWindow`）＋ 資料夾堆疊彈窗（`DockStackPopup`）✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **612 / 612 通過**；沙盒截圖確認堆疊彈窗與預覽窗框架；沙盒實測 DWM 縮圖（以 DeskVault 自己的收納盒視窗為來源）成功註冊進非分層預覽窗，收起後 `DwmThumbnail.LiveCount` 立即歸零（日誌：`dwmcheck: registered 1, live 1` → `after dismiss live 0`）。
+
+### 新增檔案
+
+- `Views/DockPreviewWindow.cs`：**非分層視窗**（`AllowsTransparency="False"`、`WindowStyle="None"`、`WindowChrome` 的 `GlassFrameThickness="0"`），不透明深／淺實底＋細邊框，Windows 11 由 DWM 圓角（`DWMWA_WINDOW_CORNER_PREFERENCE`，Windows 10 自動忽略為直角）。同程式每個視窗一張卡片（標題、右上角 `×`、DWM 活體縮圖，等比例置中）；卡片寬度依螢幕寬度自動縮小；最小化的視窗沒有活體內容，改顯示程式圖示。點卡片還原並聚焦該視窗後收起；`×` 以 `WM_CLOSE` 請該視窗自行關閉並移除卡片。底部 Dock 顯示在圖示正上方，左／右 Dock 顯示在旁邊，皆夾在工作區內。換程式、收起、關閉、退出時全部 `DwmUnregisterThumbnail`（另有 `ExitResources` 保底）。
+- `Views/DockStackPopup.cs`：在堆疊圖示正上方以 160 ms 緩動升起的高不透明度圓角卡片（沿用 `Popup.*` 調色盤），4 欄格狀列出資料夾最新 24 個非隱藏項目（收納盒分頁堆疊則列出該分頁的項目）；點擊開啟、`Space` 呼叫既有 `QuickPreviewWindow`、方向鍵／`Enter`／`Esc`、右上角一鍵開資料夾；失去焦點即收起（快速預覽開著時除外）；空資料夾顯示提示。
+- `Services/DockPopups.cs`（`DockPopupController`）：懸停執行中程式 260 ms 彈出預覽；預覽已開時移到另一個執行中程式立即切換；指標離開 Dock 與預覽 350 ms 後收起並釋放全部縮圖；點擊或右鍵 Dock 圖示時預覽讓開；預覽或堆疊開著時 Dock 不會自動隱藏（`ExtraEngagement`）；Dock 關閉時一併關閉。
+- `Win32/WindowTheme.TryRoundCorners`；`Core/Dock/DockStack.MoveInGrid`（堆疊格狀方向鍵）。
+- 沙盒走查新增 `dock_stack`、`dock_preview`、`dock_preview_close`、`dock_dwmcheck`；三語新增 `S.Dock.StackEmpty`。
+
+### 新增測試（`DockPopupTests`，4 項）
+
+預覽窗必須非分層（不得 `AllowsTransparency = true`、不得動畫 `Opacity`）、只有預覽窗會註冊 DWM 縮圖；縮圖在收起、關閉、切換、移除卡片時都釋放，260／350 ms 延遲、Dock 關閉時全部關閉；堆疊前 24 項、`Space` 快速預覽；格狀方向鍵（含最後一列較短）。
+
+## Phase 5：全螢幕啟動台（`LaunchpadWindow`）＋ 主控台「浮動 Dock」設定頁 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **618 / 618 通過**（含三語完整性、ASCII `\uXXXX` 圖示與對比度稽核）；沙盒截圖確認啟動台（輸入 `wx` 以拼音首字母命中「微信」、分類膠囊）、主控台「浮動 Dock」頁與引導精靈的 Dock 開關。
+
+### 新增檔案
+
+- `Core/Dock/LaunchpadCatalog.cs`：啟動台目錄＝全部收納盒項目（依收納盒、分頁、項目順序；虛擬項目除外）＋釘選在 Dock 的程式，同一路徑只出現一次並合併所屬分頁；分類膠囊＝分頁名稱；篩選沿用極速搜尋的 `SearchMatcher`（全拼、首字母、子字串、模糊），別名命中時略高於名稱命中。
+- `Views/LaunchpadWindow.cs`：在滑鼠所在螢幕展開的半透明磨砂全螢幕覆蓋層（`Topmost`，深／淺主題，淡入 140 ms、淡出 100 ms）。頂部居中圓角搜尋列一開啟即取得焦點，直接打字即過濾；下方是「全部」＋各分頁膠囊（`Tab`／`Shift+Tab` 切換）；中央 64 px 大圖示網格，方向鍵選擇、`Enter` 開啟、`Space` 呼叫 `QuickPreviewWindow`；點圖示開啟後自動關閉，點背景空白處或 `Esc`（搜尋列有字時先清空）立即淡出；失去焦點也會關閉（快速預覽開著時除外）。開啟時 Dock 保持在它上方，仍可直接點擊。
+- `Views/Pages/DockPage.xaml(.cs)`、`ViewModels/Dashboard/DockPageViewModel.cs`：主控台左側導覽「桌面收納盒」正下方新增「浮動 Dock」頁——頁首主開關、搭配 Windows「自動隱藏工作列」的提示卡（一鍵開啟 `ms-settings:taskbar`）、三張純 XAML 向量樣式選擇卡（`Themes/Wireframes.xaml` 新增 `WF.Dock.Glass/DeepDark/Flat`）、停靠邊緣／顯示模式／多螢幕、圖示大小 36–64 px／波浪放大 1.0×（關閉）–1.7×／膠囊不透明度滑桿（即時生效）、七個內建圖示開關、資料夾堆疊清單（加入資料夾、加入收納盒分頁、上移、下移、移除）。依使用者介面通則，不加多餘的副標題與說明小字。
+- `Alt+L`：`HotkeyKind.Launchpad`，**只在浮動 Dock 開啟時註冊**——從 1.1 升級的使用者不會無預警被搶走其他程式的 `Alt+L`；Dock 開關時自動重新註冊。設定頁「全域快捷鍵」可自訂；系統托盤選單新增「啟動台」與「浮動 Dock」開關；Dock 的火箭圖示開啟啟動台。
+- 引導精靈第 3 步新增「開啟浮動 Dock 與全螢幕啟動台」開關（新安裝預設開啟）；升級使用者的設定沒有這個欄位，維持關閉。
+- 三語字典新增 42 個鍵（`S.Nav.Dock`、`S.Dock.*`、`S.Launchpad.*`、`S.Tray.Launchpad`、`S.Tray.Dock`、`S.Set.HotkeyLaunchpad`、`S.Onb.EnableDock`），三份字典各 689 個鍵完全一致。
+
+### 沙盒發現並修正
+
+- **啟動台誤觸全螢幕免打擾**：DeskVault 自己的全螢幕覆蓋層讓 Windows 回報「忙碌」（`QUNS_BUSY`），開啟期間 Dock、邊緣感應條與通知都被收起（沙盒日誌 `Quiet mode: FullScreen`）。`QuietModeService` 改為啟動台開著或前景是 DeskVault 自己的視窗時不採計此狀態（新增 `FullScreenDetector.ForegroundIsOwnProcess`）；重跑後不再出現。
+- **有別名的項目在任何搜尋都會命中**：別名分數為 0 時也被加了 2 分；改為只有真的命中才加分（測試抓到）。
+
+### 新增測試（`LaunchpadTests`，6 項）
+
+目錄順序、去重與分類合併、虛擬項目與堆疊排除、釘選程式加入；分類篩選、拼音首字母／全拼／別名搜尋、無結果；名稱取法；啟動台的螢幕、淡入、焦點、`Esc`／`Space`、背景點擊、不觸發免打擾、Dock 在上方；`Alt+L` 只在 Dock 開啟時註冊、托盤與設定頁；Dock 頁位置與每個設定、樣式示意圖、引導精靈開關、`AppSettings.DockEnabled` 預設為關閉。稽核 `DashboardPages_ScrollInOneContainer…` 的頁面數由 8 更新為 9。
+
+## Phase 6：安全與資源自審、獨立審查、截圖、版本 1.2.0 與 Release 打包 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **625 / 625 通過**；`publish.ps1 -Output publish\v1.2.0`（Release 建置 → 全部測試 → 自封裝單一 exe）成功：`publish\v1.2.0\DeskVault.exe`（68.1 MB）、`SHA256SUMS.txt`（`174461D876430CDEB41C95EDDBC2D1A878D159C970387606C7F15474B944F78A`）；以前一版打包的 exe（差異僅在截圖用的 `WindowSnapshot` 加上「只限自己程序」檢查）在沙盒走查 Dock、堆疊、啟動台與 DWM 實測皆正常。
+
+### 自審（效能與資源）
+
+- **移除系統層級的高頻事件**：`EVENT_OBJECT_LOCATIONCHANGE` 連游標每次移動都會觸發，`NAMECHANGE` 也很頻繁；`WindowLifecycleWatcher` 改用 `EVENT_SYSTEM_MOVESIZEEND`，隱藏／銷毀／最小化只理會 Dock 目前顯示的視窗（`Track`），顯示只理會一般的無擁有者頂層視窗。智慧自動隱藏改為每 400 ms 對前景視窗做三個唯讀查詢，只有「是否蓋住 Dock」改變時才重讀完整視窗清單。
+- **視窗事件不再讀 SQLite**：釘選項目、分頁名稱與徽章數只在 `DockChanged`／`ShelvesChanged`／提醒變更時重讀。
+- **Dock 的視窗、感應條、計時器與波浪動畫登記到 `ExitResources`**（退出清單可能在看門狗執行緒執行，因此交給 UI 執行緒處理）。
+- 右鍵選單加上前景擁有者（Dock 永不搶焦點，否則選單點別處不會關閉）；圖示清單在指標下重建時波浪不會縮回；指標移入時更新資源回收筒空／滿圖示。
+- **沙盒資源洩漏檢查**（`tools\leakcheck.ps1`，`LeakProbe` 每輪新增：Dock 關閉再開啟、以 DeskVault 自己的視窗開啟 DWM 即時預覽再收起、啟動台、堆疊彈窗；日誌多記錄存活的 DWM 縮圖數與退出清單項目數）：30 輪結果 GDI 物件固定 113、USER 物件 77–79、控制代碼 895–908、受控記憶體約 12.6 MB、已關閉物件存活數固定 3、**DWM 縮圖 0、退出清單固定 5 項**（30 次開關 Dock 沒有累積）。下面的審查修正之後重跑：10 輪時 DWM 縮圖 0、退出清單固定 5、存活數固定 4，控制代碼 838 → 910 → 950；接著的 30 輪重跑被中斷，修正後的控制代碼是否已經穩定尚未確認。
+
+### 獨立審查（只給程式碼、不給結論的審查代理）
+
+| # | 發現 | 處理 |
+|---|---|---|
+| 1 | 自動隱藏模式下用過預覽、堆疊、選單或拖曳後，邊緣喚出的 Dock 不會再收起 | 互動結束時（`EngagementEnded`）指標不在 Dock 上就重新計時，時間到即可收起 |
+| 2 | 工作列移動、縮放或切換自動隱藏（`SPI_SETWORKAREA`）後，Dock 與感應條停在舊位置 | Dock 視窗攔 `WM_SETTINGCHANGE`／`SPI_SETWORKAREA`，以新的工作區重新定位並重建感應條 |
+| 3 | DeskVault 自己的視窗在前景時（Hook 跳過自己的程序），點程式圖示會誤把它最小化 | 點擊當下以 `GetForegroundWindow()` 判斷；DeskVault 自己取得／失去焦點時也重新整理執行中圓點 |
+| 4 | 啟動台搜尋框打不出空白、左右鍵移不動游標 | 只有搜尋框為空或正在用方向鍵選圖示時才攔截 `Space`／左右鍵（比照 `Alt+Q`） |
+| 5 | 排序與插入位置以畫面上的圖示計算，卻套用到資料庫整段（含看不到的列） | 以畫面上的圖示換算儲存位置；刪除收納盒／分頁時一併移除指向它的分頁堆疊；「釘選到 Dock」不重複 |
+| 6 | 混合 DPI 多螢幕：WPF 套用 Windows 建議矩形後與 Dock 自己的位置打架（推測） | Dock、感應條、啟動台在 `WM_DPICHANGED` 後重新套用自己的位置 |
+| — | 重建圖示時沒有清掉按下的索引，可能越界 | 重建時清除並加上界限檢查 |
+
+沙盒截圖時另外發現並修正：`Relayout`（換螢幕、改設定）把指標位置重設後沒有收起名稱氣泡，滑鼠離開時又因「位置沒變」提早返回，氣泡會卡在畫面上；改為離開時一律收起，重新排版時氣泡跟著指標下的圖示。
+
+### 截圖（`docs/screenshots/57`–`63`）
+
+- 淺色經典玻璃＋波浪放大、深邃暗黑玻璃、資料夾堆疊、全螢幕啟動台、主控台「浮動 Dock」頁（淺／深）、左側停靠＋深色極簡平貼。
+- 在 `%TEMP%\DeskVault_Shots` 沙盒以 `subst` 對應成磁碟機代號拍攝，畫面與路徑不含使用者名稱；執行中程式是沙盒專用的虛擬視窗（`DockService.DemoWindows`），不會出現拍攝電腦上真正開著的程式。沙盒截圖模式下 Dock 忽略真實滑鼠（`DockWindow.StagedOnly`）。
+- `DiagnosticsCapture.CaptureComposite`：把 DeskVault 自己的桌面視窗依實際位置疊在桌布漸層上。WPF 的 `VisualBrush` 擷取拿到的是 Dock 波浪的舊縮放值（元素邊界與真實畫面都已放大），所以 Dock 改用 `PrintWindow(PW_RENDERFULLCONTENT)` 取得 Windows 實際合成的像素（`Win32/WindowSnapshot.cs`，只擷取 DeskVault 自己的那一個視窗，絕非螢幕擷取）；擷取前暫時把 Dock 底色設成同一張合成底圖的裁切，接縫完全吻合。
+
+### 版本與文件
+
+- `Directory.Build.props` 版本 1.2.0；`CHANGELOG.md` 新增 1.2.0；三語 README 新增截圖、功能、`Alt+L` 與「不動 Windows 工作列」的安全說明；`SECURITY.md` 支援版本與範圍加入 1.2／浮動 Dock。
+
+### 新增測試
+
+`DockResourceAuditTests`（6 項：退出清單、視窗事件不讀 SQLite、輕量的智慧隱藏、選單擁有者、截圖像素只取 DeskVault 自己的視窗且僅限沙盒、洩漏檢查涵蓋 Dock、審查發現逐項鎖定）、`DockStorageTests.TabStacks_GoWithTheirTab_OrBox`，並更新 Win32 稽核（不得訂閱 `LOCATIONCHANGE`／`NAMECHANGE`）與啟動台按鍵測試。
+
+## PR #2 審查回饋修正 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **633 / 633 通過**；30 輪沙盒資源洩漏檢查完整跑完；`publish.ps1 -Output publish\v1.2.0` 成功（`SHA256SUMS.txt`：`6BC20DC5AFCC320822E415CEEE892A738F286386946DD8A017EBE38A9AFB851B`）。
+
+| # | 問題（實機操作會遇到） | 修正 |
+|---|---|---|
+| 1 | Dock 剛啟動、滑鼠還沒滑過時，上方放大區的感應底（alpha 1）預設是可見的，`IsSolidAt` 把它當成實心，吃掉 Dock 上方的點擊 | `_hoverBand` 初始化為 `Collapsed`；`ResetToRest()` 在指標不在 Dock 上時維持 `Collapsed` |
+| 2 | 開機時 `Dock.Start()` 先建圖示，之後才設 `LaunchpadAvailable = true` 且沒有重整，火箭圖示缺席 | 移除過渡旗標；`Dock.LaunchpadRequested` 改在 `Dock.Start()` 之前綁定。以發行版 exe 在沙盒以「Dock 已開啟」重新啟動，第一次畫出的圖示就有火箭 |
+| 3 | 預覽窗與堆疊彈窗以 `Hide()`／`Show()` 重用，`SetWindowPos` 帶寬高會讓 WPF 把 `SizeToContent` 變成 `Manual`，下次內容變多時被舊尺寸裁切 | 每次 `ShowFor`（與 `RemoveCard`）後重設 `SizeToContent`、`Measure(∞)` 依內容的 `DesiredSize` 計算新寬高再定位；關掉卡片後重新置中並更新剩餘縮圖位置；只在卡片之間留 `Gap`（最後一張不加）；`OnDpiChanged` 時重新量測、定位，並以視窗實際 DPI 更新縮圖矩形。沙盒走查：先開 1 張預覽再開 2 張、先開空堆疊再開 8 個項目的堆疊，第二次都完整顯示 |
+| 4 | 還原 `.deskvault` 後，開著的 Dock 要等下一次變動才反映還原的釘選與堆疊 | `DockService.ReloadAfterRestore()`（清掉捷徑目標與排序快取，`ReloadData(); Refresh();`），由 `AppHost.ReloadAfterRestore` 呼叫；資料庫還原本身也會發出 `DockChanged` |
+| 5 | repo 根目錄的 v1.2 開發規格檔含本機路徑與內部開發提示詞 | 自 repo 移除（`PROGRESS.md` 改為只寫「v1.2 DeskDock 規格書，未收錄於 repo」） |
+
+- **30 輪沙盒資源洩漏檢查**（修正後完整跑完）：GDI 物件固定 113、USER 物件 77–79、控制代碼 898–905（暖機後不再上升）、受控記憶體 12,643–12,764 KB、已關閉的視窗與 ViewModel 存活數固定 3 / 510、DWM 縮圖 0、退出清單固定 5 項。先前 10 輪時的 950 是暖機期間的波動，30 輪內沒有累積。
+- **新增測試**：`DockFieldFixTests`（8 項）：感應底初始與靜止時收起、火箭圖示在第一次就出現、重用彈窗每次重新量測（兩個視窗）與定位不用舊尺寸、關卡片後重新置中、卡片間距、DPI 變更、還原後重讀 Dock、repo 根目錄不含開發規格。
+- 沙盒走查新增 `dock_stack_small`、`dock_preview_one`（先小後大的重用檢查）。
+
+---
+
+## Phase 7：1.2 加值 — 確認視窗修正、紅色危險按鈕、回收筒同步與核心模組 ✅
+
+> 規格來源：1.2 加值規格書（扇形堆疊、神燈下收、頂部狀態列、天氣），未收錄於 repo。
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **691 / 691 通過**。
+
+### 修正（實機回報）
+
+| # | 問題 | 修正 |
+|---|---|---|
+| 1 | 「清空資源回收筒」確認視窗的紅色按鈕是亮紅底黑字 | 新樣式 `DV.DangerButton`：Secondary 外觀＋`DV.DangerFill`（一般／懸停／按下）底色與邊框＋白字 `DV.OnDanger`；`InputDialog.Confirm(danger: true)` 與重複檔「送進資源回收桶」按鈕改用此樣式。淺色 `#C42B1C`／`#B02518`／`#961E14`、深色 `#C42B1C`／`#D13438`／`#A4262C`；白字對比 5.66／6.72／8.43 與 5.66／4.93／7.26 : 1（皆 ≥ 4.5） |
+| 2 | 按鈕下方多一大塊空白 | FluentWindow 自帶的最小高度卡住 `SizeToContent="Height"`：`InputDialog`、`CountdownEditDialog`、`UpdateDialog` 設 `MinHeight="0"`，InputDialog 底邊距 20 DIP。其餘 FluentWindow 都是可調整大小的固定尺寸清單視窗，不受影響 |
+| 3 | 從收納盒清空回收筒後，Dock 的回收筒圖示仍是滿的（反之亦然） | `ShelfCommands.RecycleBinChanged()` 同時重整收納盒圖塊與 Dock；清空、拖進回收筒、收納盒送回收都會呼叫。Dock 回收筒右鍵「清空」在回收筒已空時停用 |
+| 4 | 上一輪審查表寫出被移除規格檔的檔名，`RepositoryRoot_HoldsNoDevelopmentSpec` 在 CI 失敗 | 改寫為「v1.2 開發規格檔」 |
+
+### 新設定（`AppSettings`，舊設定檔自動補預設值）
+
+`DockStackStyle`（Auto／Fan／Grid，預設 Auto）、`DockMinimizeEffect`（Genie／Scale／None，預設 Genie）、`DockShowMinimized`（預設開）、`TopBarEnabled`（預設**關**）、`TopBarVisibility`（AlwaysShow／AutoHide／HideWhenMaximized）、`TopBarAllMonitors`、`TopBarShowNetwork`／`System`／`Shortcuts`／`Clock`、`DockShowWeather`（預設**關**）、`DockWeatherCity`、`DockWeatherUseFahrenheit`，以及城市查到的座標快取（`DockWeatherLatitude`／`Longitude`／`ResolvedName`／`ResolvedFor`）。`Normalize()` 修正無效列舉、清理城市名稱、座標不合法時清空。
+
+### 新增 Core 模組（純運算，無 I/O）
+
+- `Core/Dock/DockFanLayout.cs`：扇形堆疊弧線（最多 8 項、48 px 圖示、0°～±10° 傾斜、拋物線外彎、名稱膠囊放在較寬的一側、螢幕太矮時縮小間距、放不下回報 `Fits = false` 改用格狀；左右 Dock 一律格狀）。
+- `Core/Dock/GenieMeshMath.cs`：神燈網格 13 × 17 頂點，先收成漏斗（進度 0→0.5）再滑入 Dock（0.25→1），還原為反向播放；呼叫端提供緩衝區，每格零配置，退化輸入不產生 NaN。
+- `Core/Dock/SystemMetricsFormatter.cs`：網速（`42 B/s`、`↑ 0.4 KB/s`、`↓ 12.8 KB/s`、`1.5 MB/s`，小數點前最多三位數）、`GetSystemTimes` 差值換算 CPU、`CPU 14%`／`MEM 46%`、三語時鐘（`11月29日 週日 08:45`）。
+- `Core/Dock/WeatherModel.cs`：Open-Meteo 兩個 HTTPS 端點（地理編碼、預報）與主機白名單、JSON 解析（任何異常回傳 null）、WMO 天氣代碼對應 8 種圖示、三語天氣字詞（`CoreText` 新增 `Weather.*`）、°C／°F、30 分鐘快取判斷、8 秒逾時。
+
+### 新增測試
+
+`AddonCoreTests`（扇形、神燈、指標、天氣、設定，54 項含資料列）、`AddonAuditTests`（內容自適應對話框 `MinHeight="0"`、回收筒同步）、`SourceAuditTests` 新增 2 項（Danger 白字紅底 WCAG AA、全 App 不再使用 WPF-UI 的 Danger 外觀）。
+
+---
+
+## Phase 8：扇形展開堆疊（`DockFanPopup`） ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **692 / 692 通過**；沙盒走查（`--only wizard_finish,dock_on,dock_fan,dock_fan_close,shot_fan,shot_fan_cap`）日誌「fan: open True, entries 8」、收起後「open False」，截圖確認 8 個下載項目沿弧線由 Dock 圖示升起、名稱膠囊在較寬的左側、頂端深藍圓鈕與「在檔案總管開啟」。
+
+- `Views/DockFanPopup.cs`：透明分層視窗（項目之間 alpha 0，點擊直接穿透到下方視窗，扇形失焦即收起）；每項 48 px 圖示＋名稱膠囊，整列以圖示中心依弧線角度傾斜（0°～±10°）；選取／懸停時膠囊變藍底白字、加邊框並放大 1.08 倍；頂端 40 px 深藍圓鈕（`\uE8A7`）＋「在檔案總管開啟」（分頁堆疊為「開啟收納盒」）。
+- 動畫：展開 200 ms（每項 150 ms，起點錯開 50 ms，`CubicEase` EaseOut，從 Dock 圖示中心位移＋0.35→1 縮放＋角度＋淡入）；收起 120 ms（EaseIn 縮回圖示並淡出），結束後隱藏視窗並釋放所有項目；收起途中再次展開以世代編號避免舊的收起把新扇形關掉。
+- 鍵盤：`↑`／`↓` 切換（往上到頂端按鈕）、`Enter` 開啟、`Space` 以快速預覽開啟（預覽期間扇形不關閉，預覽關閉後重新取得焦點）、`Esc` 收起。
+- 視窗範圍以每列最終傾斜角度與懸停放大後的外框聯集計算，並包含 Dock 圖示中心（展開動畫的起點），不會裁切；換螢幕 DPI 時重新定位。
+- `DockPopupController.ShowStack`：讀取一次項目後依 `DockStackStyle` 決定（Auto ≤ 8 項扇形、> 8 項格狀；Fan 一律扇形，取最新 8 項；Grid 一律格狀）；左右停靠、空堆疊或螢幕太矮（`Fits = false`）自動改用格狀；再點一次同一個堆疊即收起；扇形開啟時不彈即時預覽；`CloseAll` 一併關閉扇形；`DockStackPopup.ShowFor` 可接收已讀取的項目。
+- 配色（`DockTheme`）：`Fan.Label.*`、`Fan.Button.*`，淺色為淺膠囊深字、深色 Dock 或深色主題為深膠囊白字；`DockColours_MeetWcagAA_InBothThemes` 新增三組對比（皆 ≥ 4.5:1，半透明膠囊以黑／白桌面合成計算）。
+- 三語字串 `S.Dock.OpenShelf`；截圖合成納入扇形視窗；沙盒走查新增 `dock_fan`、`dock_fan_close`、`shot_fan`（`65-dock-fan-stack`）；`shot_stack`（59）固定為格狀；`LeakProbe` 每輪以扇形與格狀各開關一次下載堆疊。
+- 測試：`AddonAuditTests.Stacks_OpenAsAFanOrAGrid_AndTheFanIsReleasedLikeTheOtherPopups`、配色對比、引擎參與稽核更新。
+
+---
+
+## Phase 9：神燈下收動畫＋右段最小化視窗停靠區 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **701 / 701 通過**；沙盒走查（`--only wizard_finish,dock_on,dock_minimized,dock_genie_hold,dock_genie_hold_cap,dock_genie_run,dock_genie_restore,dock_genie_check`）日誌「genie: minimise picture 320x380 → finished」「restore → finished」「genie: live 0」，半途凍結截圖確認視窗底部先被拉進漏斗頸部、頂部隨後跟上的弧形曲面，Dock 右段出現 4 個最小化圖磚（2 張範例縮圖＋2 個毛玻璃佔位，右下角 18 px 程式徽章）。
+
+### 純記憶體擷取（`Win32/GenieFrameCapture.cs`）
+
+- 只讀取「正從 Dock 最小化的那一個視窗」：`PrintWindow(PW_RENDERFULLCONTENT)` 畫進記憶體 DIB，裁成 DWM 可見外框，再以 GDI halftone 縮到長邊 1280 px，複製成受控記憶體的 Bgr32 像素；`finally` 釋放兩個 DIB、兩個記憶體 DC 與螢幕 DC。
+- **零磁碟寫入**：不使用任何檔案、資料流、剪貼簿或編碼器（稽核測試鎖定）；不擷取螢幕；不注入任何程式。既有 `WindowSnapshot.cs`（只拍 DeskVault 自己的視窗、僅限沙盒）完全不動。
+- 失敗即降級：視窗最小化中、程式無回應（`IsHungAppWindow`）、`PrintWindow` 失敗或畫面近乎全黑（受保護影片）→ 回傳 null，改用「程式圖示＋毛玻璃卡片」跑同樣的動畫；擷取在背景執行緒進行，160 ms 內沒完成就放棄，點擊永不卡住。
+- 新增 `DockHitTestHelper.RestoredBounds`（`GetWindowPlacement` 唯讀查詢還原位置；最大化視窗為工作區，一般視窗由工作區座標換回螢幕座標）。
+
+### 神燈疊層（`Views/GenieOverlayWindow.cs`）
+
+- 無邊框透明、Topmost、`ShowActivated = false`，`ApplyClickThroughStyle` 設定 `WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED`，滑鼠完全穿透；視窗只涵蓋「原視窗＋Dock 插槽」的範圍。
+- `Viewport3D`＋`OrthographicCamera`＋13 × 17 頂點 `MeshGeometry3D`＋`ImageBrush` 材質（正反面同材質）；`CompositionTarget.Rendering` 每幀只把 `GenieMeshMath` 的結果寫進預先配置的陣列，兩個 `Point3DCollection` 交替指派給 `Positions`，並更新不透明度。下收 280 ms、還原 240 ms（反向播放）。
+- 結束、安全逾時（時長＋600 ms）或程式結束（退出清單）時：停止影格迴圈、清空頂點／索引／材質／場景、關閉視窗、移除退出清單登記；`LiveCount` 供沙盒檢查歸零。
+- `GenieMeshMath` 調整：靠近 Dock 的列先開始滑動（0.25→0.7），最遠的一列最後（0.55→1），視窗被拉長後經漏斗頸部「倒進」Dock；新增 `ComputeScale`（簡約縮放效果）與 `TextureAt`（各停靠方向的材質座標）。
+
+### 最小化視窗停靠區（`DockSlotKind.MinimizedWindow`）
+
+- `DockShowMinimized`（預設開）：Dock 右段在資料夾堆疊與資源回收筒之間，列出最小化的一般程式視窗，最近最小化的排最後（緊鄰回收筒），最多 6 個（`Core/Dock/DockMinimized.cs` 的 `MinimizedWindowOrder`）。
+- 圖磚：有從 Dock 下收時留下的記憶體縮圖（長邊 ≤ 400 px，`MinimizedThumbnails`）就顯示圓角縮圖，否則是深／淺毛玻璃小視窗框；右下角 18 px 程式圖示徽章；懸停顯示視窗標題；左鍵播放反向神燈後 `DockHitTestHelper.Activate`；右鍵「還原視窗」「關閉視窗」（`WM_CLOSE`，不結束程式）。
+- 縮圖在視窗還原、關閉（下次重新整理時，2 秒緩衝避免與最小化本身競速）、Dock 關閉時立即釋放；保留期間在退出清單登記一項，清空即移除。
+- 觸發：點擊 Dock 上目前前景程式的圖示 → 擷取＋疊層覆蓋視窗 → 視窗在下方最小化（`DockMinimizeEffect`：Genie 預設、Scale、None 直接最小化）；最小化區關閉時飛進該程式自己的圖示。
+- 三語字串 `S.Dock.RestoreWindow`、`S.Dock.CloseWindow`；配色 `Dock.Min.*`、`Genie.Card*`（無文字）。
+- 沙盒：截圖合成納入神燈疊層；走查以程式繪製的範例縮圖代表最小化視窗（從不顯示真實視窗）、對 DeskVault 自己的便箋播放神燈；`LeakProbe` 每輪加入最小化圖磚＋縮圖、神燈下收與還原，日誌新增 `genie=`、`thumbnails=`。
+- 測試：`GenieScaleAndTextureTests`、`MinimizedAreaTests`（排序、上限、黑畫面判定、縮放尺寸）、`AddonAuditTests` 三項（零磁碟寫入與 GDI 釋放、疊層穿透與釋放、下收／還原／選單流程）、`SandboxResourceCheck_CyclesTheDock` 更新。
+
+---
+
+## Phase 10：頂部狀態列＋Dock 天氣＋主控台設定擴充 ✅
+
+**自檢閘門**：`dotnet build` 0 警告 0 錯誤；`dotnet test` **717 / 717 通過**；沙盒走查日誌「Top bar started (1 monitor(s), AlwaysShow)」「topbar: 1 bar(s), shown 1, name "記事本", sampling True」「Top bar stopped」，截圖確認頂部狀態列三段排版、Dock 天氣圖磚（多雲＋紅色 21° 徽章）、天氣詳情卡、白字紅底確認框（按鈕下無空白）與主控台新區段。
+
+### 頂部狀態列（預設關閉）
+
+- `Win32/SystemMetricsReader.cs`：`GetSystemTimes`（CPU）、`GlobalMemoryStatusEx`（記憶體負載）、`NetworkInterface`（啟用中的介面，排除 Loopback／Tunnel）位元組計數；全 repo 稽核不得出現 WMI 或 `PerformanceCounter`。
+- `Views/TopBarWindow.cs`：28 DIP、Topmost、不搶焦點（`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`）、跟隨 Dock 樣式（經典玻璃／深邃暗黑／極簡平貼）與深淺主題、1 px 底邊框。左：DeskVault 圖示（選單：開啟主控台、啟動台、極速搜尋、整理桌面、免打擾、關閉頂部狀態列）＋前景程式名稱（粗體，取程式版本資訊的描述，如「記事本」「Google Chrome」；桌面顯示「桌面」）。右（各自可關）：雙行網速、CPU／MEM、搜尋／啟動台／免打擾（啟用時亮藍）／音量（`ms-settings:sound`）、日期時間（點擊開啟便箋與到期提醒頁）。
+- 顯示方式 `TopBarVisibility`：**永遠顯示**時以 Windows 標準「桌面工具列」API 保留自己的頂端空間（`Win32/TopBarReservation.cs` 只用 `ABM_NEW`／`ABM_QUERYPOS`／`ABM_SETPOS`／`ABM_REMOVE`，最大化視窗從狀態列下方開始，不再被蓋住標題列）；**自動隱藏**與**視窗最大化時隱藏**不保留空間，滑鼠停在螢幕頂端 2 DIP 感應條（避開兩側角落，最大化視窗的關閉鈕照常可按）120 ms 滑下，離開 400 ms 後收回。
+- 免打擾聯動：全螢幕遊戲／影片／簡報（`QuietModeService`）或系統通知的全螢幕程式（`ABN_FULLSCREENAPP`）時完全隱藏。
+- `Services/TopBarService.cs`：每秒讀數只在狀態列顯示中且網速或 CPU／MEM 開啟時進行；時鐘在整分鐘翻頁；前景程式以 out-of-context `EVENT_SYSTEM_FOREGROUND` 追蹤；視窗、保留空間、計時器、前景 Hook、選單錨點全部在關閉時釋放，退出清單在任何結束路徑立即歸還保留空間（任何執行緒皆可）。
+- 原有稽核 `Dock_NeverTouchesTheTaskbar_NorKillsAProcess` 收斂為：`SHAppBarMessage` 只能出現在 `TopBarReservation.cs`、只能用上述四個訊息；仍禁止尋找／隱藏／修改 `Shell_TrayWnd`、`ABM_SETSTATE`、`ABM_SETAUTOHIDEBAR`。
+
+### Dock 天氣（預設關閉）
+
+- `Services/WeatherService.cs`：關閉或未設定城市時**不建立 HttpClient、不發任何請求**；開啟並有城市後才連 Open-Meteo（HTTPS、免 Key）：第一次查城市座標（存入設定，之後不再查）、每 30 分鐘取目前天氣與今日高低溫；只傳城市名或座標，不帶 Cookie、不跟隨轉址、只允許兩個 Open-Meteo 主機（`WeatherModel.IsAllowed`）、每次 8 秒逾時；離線或查無城市不跳錯誤視窗，保留最後結果並在 Dock 標示「目前離線」。關閉時取消進行中的請求、停止計時器並釋放連線；退出清單亦會釋放。
+- `DockIcons.Weather`：向量天氣圖磚（晴天藍天金色太陽、晴夜月亮、多雲、陰天、霧、毛毛雨、雨、雪、雷雨），底部顯示精簡天氣字，溫度放在 Dock 的紅色徽章（如 `21°`）；位置在日曆圖磚之後。
+- `Views/DockWeatherPopup.cs`：點擊圖磚彈出詳情卡（地點、大字溫度、天氣描述、體感、濕度、今日高低溫、更新時間、「重新整理」「切換城市」）；未設定城市／查無城市／離線時顯示對應狀態。
+
+### 主控台與托盤
+
+- 「浮動 Dock」頁新增：內建圖示「最小化視窗縮圖」；「動畫與堆疊」（堆疊展開方式：自動／扇形／格狀；最小化效果：神燈／縮放／無）；「天氣」（顯示天氣圖示、城市＋套用、°C／°F）；頁面最底部「頂部狀態列」（開關、顯示方式、每個螢幕都顯示、網速／CPU 與記憶體／快捷按鈕／日期與時間）。
+- 系統托盤新增「頂部狀態列」勾選項；三語字串同步新增 42 個鍵。
+
+### 沙盒與測試
+
+- 沙盒走查中頂部狀態列不保留真實螢幕的空間（`TopBarWindow.NoReservation`，不推動使用者的視窗）、程式名稱以示範名稱代替；天氣使用示範資料完全不連網（`WeatherService.DemoNoNetwork`）；回收筒確認框以非模態示範並直接關閉（不會真的清空回收筒）；走查關閉「全螢幕自動免打擾」，避免本機正在全螢幕的程式讓 Dock 與狀態列在截圖時隱藏。
+- `LeakProbe` 每輪加入天氣圖磚與詳情卡、頂部狀態列開關，日誌新增 `topBars=`、`weatherClient=`。
+- 測試：`TopBarLayoutTests`（三種顯示方式、免打擾、感應條避開角落、程式名稱）、`AddonAuditTests` 四項（零 WMI 與狀態列釋放、天氣預設關閉零連線與主機白名單、狀態列與天氣字 WCAG AA、主控台設定綁定）、`TopBar_ReservesOnlyItsOwnStrip_AndGivesItBack`。
+
+---
+
+## Phase 11：稽核、截圖、文件、資源洩漏檢查與發布 ✅
+
+**自檢閘門**：Debug 與 Release `dotnet build` 皆 0 警告 0 錯誤；`dotnet test` **717 / 717 通過**（加值前 633 項）。
+
+### 稽核（Phase 7–10 已加入，於此彙整）
+
+- Danger 按鈕白字紅底 WCAG AA、全 App 不再使用 WPF-UI 的 Danger 外觀（`SourceAuditTests`）；內容自適應對話框 `MinHeight="0"`；回收筒圖示同步。
+- 神燈：擷取零磁碟寫入、只畫正被最小化的那個視窗、`finally` 釋放所有 GDI 物件；疊層 `WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`、每幀只寫頂點、結束即釋放；`WindowSnapshot.cs` 沙盒鎖不變。
+- 頂部狀態列：全 repo 零 WMI／`PerformanceCounter`、預設關閉、只在顯示時讀數、退出清單釋放；`SHAppBarMessage` 只在 `TopBarReservation.cs` 且只用四個訊息。
+- 天氣：預設關閉零連線（關閉時不建立 `HttpClient`）、只允許兩個 Open-Meteo HTTPS 主機、無 Cookie、無轉址、8 秒逾時、退出清單釋放。
+- 新配色（扇形膠囊、頂部狀態列、天氣字）在黑／白桌面上皆達 WCAG AA。
+
+### 截圖與文件
+
+- `%TEMP%` 沙盒（以 `subst` 對應磁碟機，路徑不含使用者名稱）拍攝 `64-recycle-confirm`、`65-dock-fan-stack`、`66-dock-minimized-weather`、`67-topbar-and-dock`、`68-dashboard-dock-v12`，存入 `docs/screenshots/`（未覆蓋既有截圖）。畫面中的執行中程式、最小化縮圖、狀態列程式名稱與天氣都是示範資料；確認框從未按下確認。
+- 三語 README（截圖、功能表、安全設計：停駐工具列空間、神燈與天氣隱私）、`CHANGELOG.md` 1.2.0（新增與修正）、`THIRD-PARTY-NOTICES.txt`（Open-Meteo 天氣資料 CC BY 4.0，僅在開啟天氣時使用）。
+
+### 資源洩漏檢查（`tools\leakcheck.ps1`）
+
+每輪除原有項目外，加入扇形與格狀堆疊開關、最小化圖磚與縮圖、神燈下收與還原、天氣圖磚與詳情卡、頂部狀態列開關（沙盒中不保留真實螢幕空間、天氣不連網）。
+
+| 檢查 | GDI 物件 | USER 物件 | 控制代碼 | 受控記憶體 | 已關閉視窗／ViewModel 存活 | DWM／神燈／縮圖／狀態列／天氣連線 | 退出清單 |
+|---|---|---|---|---|---|---|---|
+| 30 輪 | 137 → 145（第 5→10 輪 +3、第 20→25 輪 +5，其餘持平） | 82–88 | 921–931 | 13.87–13.99 MB | 3 / 510 | 皆 0／關閉 | 固定 5 |
+| 60 輪（確認） | **第 5 輪起固定 140，直到第 60 輪** | 84–89 | 921–931 | 13.73–13.96 MB | 2–3 / 1020 | 皆 0／關閉 | 固定 5 |
+
+30 輪時 GDI 的兩次階梯是暖機期間的快取成長；60 輪的確認檢查中 55 輪完全沒有增加，全部指標走平。
+
+### 發布
+
+- `publish.ps1 -Output publish\v1.2.0`：自封裝單一 `DeskVault.exe`（68.2 MB），`SHA256SUMS.txt`：`847A7B8E38D9655997BF4710644663FBE38951685633BB012781482F372AF31C`。
+- 以 ISO-8859-1 逐位元組比對 UTF-8 與 UTF-16 兩種編碼，確認 exe 與 `SHA256SUMS.txt` 不含使用者資料夾名稱、`C:\Users\` 路徑或 Email。
+- `publish\win-x64` 未變動；未建立 Release、未合併。

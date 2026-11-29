@@ -49,7 +49,7 @@
 
         <!-- Summary + action -->
         <DockPanel Margin="0,16,0,8" Visibility="{Binding Groups.Count, Converter={StaticResource CountToVis}}">
-            <ui:Button DockPanel.Dock="Right" Appearance="Danger" Command="{Binding RecycleSelectedCommand}">
+            <ui:Button DockPanel.Dock="Right" Style="{StaticResource DV.DangerButton}" Command="{Binding RecycleSelectedCommand}">
                 <ui:Button.Icon><ui:SymbolIcon Symbol="Delete24" /></ui:Button.Icon>
                 <TextBlock>
                     <Run Text="{DynamicResource S.Dup.Recycle}" /><Run Text=" (" /><Run Text="{Binding SelectedCount, Mode=OneWay}" /><Run Text=")" />

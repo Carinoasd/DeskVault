@@ -50,6 +50,8 @@ public sealed partial class OnboardingViewModel : ObservableObject
     [ObservableProperty] private bool _createNote = true;
     [ObservableProperty] private TidyMode _mode = TidyMode.Suggest;
     [ObservableProperty] private bool _hideNativeIcons;
+    /// <summary>New installs choose here (on by default); upgrades from 1.1 keep the dock off until it is turned on.</summary>
+    [ObservableProperty] private bool _enableDock = true;
 
     public bool NativeIconsAvailable => AppHost.Current.NativeIcons.IsAvailable;
 
@@ -160,6 +162,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
         }
         s.TidyMode = Mode;
         s.TidyEnabled = true;
+        s.DockEnabled = EnableDock;
         if (s.WatchFolders.Count == 0) s.WatchFolders.Add(DataPaths.UserDesktop);
         s.OnboardingCompleted = true;
         host.SaveSettings();

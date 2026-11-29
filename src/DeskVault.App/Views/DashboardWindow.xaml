@@ -26,6 +26,9 @@
                 <ui:NavigationViewItem x:Name="NavShelves" Content="{DynamicResource S.Nav.Shelves}" TargetPageType="{x:Type pages:ShelvesPage}">
                     <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="Board24" /></ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource S.Nav.Dock}" TargetPageType="{x:Type pages:DockPage}">
+                    <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="Dock24" /></ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="{DynamicResource S.Nav.Tidy}" TargetPageType="{x:Type pages:TidyPage}">
                     <ui:NavigationViewItem.Icon><ui:SymbolIcon Symbol="Broom24" /></ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>

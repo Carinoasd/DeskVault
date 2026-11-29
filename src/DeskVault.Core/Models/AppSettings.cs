@@ -86,6 +86,55 @@ public sealed class AppSettings
     public bool AutoCheckUpdates { get; set; } = true;
     public DateTime? LastUpdateCheck { get; set; }
 
+    // ---- 1.2: floating dock and launchpad
+    /// <summary>Off for everyone upgrading from 1.1 (missing from their settings); a new install chooses in the welcome wizard.</summary>
+    public bool DockEnabled { get; set; }
+    public DockStyle DockStyle { get; set; } = DockStyle.Glass;
+    public DockEdge DockEdge { get; set; } = DockEdge.Bottom;
+    public DockVisibility DockVisibility { get; set; } = DockVisibility.SmartHide;
+    public DockMonitorMode DockMonitor { get; set; } = DockMonitorMode.Primary;
+    /// <summary>Icon size at rest in DIP (36–64).</summary>
+    public double DockIconSize { get; set; } = 48;
+    /// <summary>Wave magnification of the icon under the pointer (1.0 turns it off, up to 1.7).</summary>
+    public double DockMagnification { get; set; } = 1.45;
+    /// <summary>Opacity of the capsule (0.4–1.0).</summary>
+    public double DockOpacity { get; set; } = 0.86;
+    public bool DockShowThisPc { get; set; } = true;
+    public bool DockShowLaunchpad { get; set; } = true;
+    public bool DockShowCalendar { get; set; } = true;
+    public bool DockShowDashboard { get; set; } = true;
+    public bool DockShowSearch { get; set; } = true;
+    public bool DockShowRecycleBin { get; set; } = true;
+    /// <summary>Programs with an open window that are not pinned appear in the middle section too.</summary>
+    public bool DockShowRunning { get; set; } = true;
+    public string HotkeyLaunchpad { get; set; } = "Alt+L";
+
+    // ---- 1.2 (add-on): fan stacks, genie minimise, minimised windows, top bar, weather
+    public DockStackStyle DockStackStyle { get; set; } = DockStackStyle.Auto;
+    public DockMinimizeEffect DockMinimizeEffect { get; set; } = DockMinimizeEffect.Genie;
+    /// <summary>Minimised windows get small tiles on the right of the dock.</summary>
+    public bool DockShowMinimized { get; set; } = true;
+    /// <summary>The macOS-style status bar along the top of the screen (off until turned on).</summary>
+    public bool TopBarEnabled { get; set; }
+    public TopBarVisibility TopBarVisibility { get; set; } = TopBarVisibility.AlwaysShow;
+    /// <summary>One bar on every monitor instead of the main one only.</summary>
+    public bool TopBarAllMonitors { get; set; }
+    public bool TopBarShowNetwork { get; set; } = true;
+    /// <summary>CPU and memory use.</summary>
+    public bool TopBarShowSystem { get; set; } = true;
+    public bool TopBarShowShortcuts { get; set; } = true;
+    public bool TopBarShowClock { get; set; } = true;
+    /// <summary>Off by default: while off DeskVault makes no weather request at all.</summary>
+    public bool DockShowWeather { get; set; }
+    /// <summary>The city typed in the settings (sent to Open-Meteo's geocoding, nothing else is).</summary>
+    public string DockWeatherCity { get; set; } = "";
+    public bool DockWeatherUseFahrenheit { get; set; }
+    /// <summary>Coordinates found for <see cref="DockWeatherResolvedFor"/>, kept so the city is not looked up again.</summary>
+    public double? DockWeatherLatitude { get; set; }
+    public double? DockWeatherLongitude { get; set; }
+    public string DockWeatherResolvedName { get; set; } = "";
+    public string DockWeatherResolvedFor { get; set; } = "";
+
     public bool IsTidyPaused(DateTime now) => TidyPausedUntil is { } until && until > now;
 
     /// <summary>
@@ -104,6 +153,27 @@ public sealed class AppSettings
         if (!Enum.IsDefined(TidyMode)) TidyMode = d.TidyMode;
         if (!Enum.IsDefined(DropShelfEdge)) DropShelfEdge = d.DropShelfEdge;
         if (!Enum.IsDefined(AutoIntakeStrategy)) AutoIntakeStrategy = d.AutoIntakeStrategy;
+        if (!Enum.IsDefined(DockStyle)) DockStyle = d.DockStyle;
+        if (!Enum.IsDefined(DockEdge)) DockEdge = d.DockEdge;
+        if (!Enum.IsDefined(DockVisibility)) DockVisibility = d.DockVisibility;
+        if (!Enum.IsDefined(DockMonitor)) DockMonitor = d.DockMonitor;
+        DockIconSize = InRange(DockIconSize, d.DockIconSize, 36, 64);
+        DockMagnification = InRange(DockMagnification, d.DockMagnification, 1.0, 1.7);
+        DockOpacity = InRange(DockOpacity, d.DockOpacity, 0.4, 1.0);
+        if (!Enum.IsDefined(DockStackStyle)) DockStackStyle = d.DockStackStyle;
+        if (!Enum.IsDefined(DockMinimizeEffect)) DockMinimizeEffect = d.DockMinimizeEffect;
+        if (!Enum.IsDefined(TopBarVisibility)) TopBarVisibility = d.TopBarVisibility;
+        DockWeatherCity = Dock.WeatherModel.CleanCity(DockWeatherCity);
+        DockWeatherResolvedName ??= "";
+        DockWeatherResolvedFor ??= "";
+        // Coordinates only as a pair and only on the globe; otherwise the city is looked up again.
+        if (DockWeatherLatitude is not { } lat || DockWeatherLongitude is not { } lon
+            || !double.IsFinite(lat) || !double.IsFinite(lon) || Math.Abs(lat) > 90 || Math.Abs(lon) > 180)
+        {
+            DockWeatherLatitude = null;
+            DockWeatherLongitude = null;
+            DockWeatherResolvedFor = "";
+        }
         BoxOpacity = InRange(BoxOpacity, d.BoxOpacity, 0.3, 1.0);
         BoxFontSize = InRange(BoxFontSize, d.BoxFontSize, 11, 16);
         BoxCornerRadius = InRange(BoxCornerRadius, d.BoxCornerRadius, 0, 16);
@@ -115,6 +185,7 @@ public sealed class AppSettings
         HotkeySearch ??= d.HotkeySearch;
         HotkeyDropShelf ??= d.HotkeyDropShelf;
         HotkeyToggleDesktop ??= d.HotkeyToggleDesktop;
+        HotkeyLaunchpad ??= d.HotkeyLaunchpad;
         WatchFolders = Texts(WatchFolders);
         WhitelistExtensions = Texts(WhitelistExtensions);
         WhitelistNames = Texts(WhitelistNames);

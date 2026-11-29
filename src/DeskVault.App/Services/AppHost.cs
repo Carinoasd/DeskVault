@@ -59,6 +59,9 @@ public sealed class AppHost : IDisposable
     public ClipboardHistoryService? ClipboardHistory { get; private set; }
     public UpdateService? Updates { get; private set; }
     public QuietModeService? Quiet { get; private set; }
+    public DockService? Dock { get; private set; }
+    public TopBarService? TopBar { get; private set; }
+    public WeatherService? Weather { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "DeskVault.exe");
@@ -159,6 +162,9 @@ public sealed class AppHost : IDisposable
         ClipboardHistory = new ClipboardHistoryService(Messages);
         Updates = new UpdateService();
         Quiet = new QuietModeService();
+        Weather = new WeatherService();
+        Dock = new DockService();
+        TopBar = new TopBarService();
         Quiet.Changed += (_, _) => DropShelf?.SetQuiet(Quiet.IsQuiet);
 
         NativeIcons.RecoverAfterCrash();
@@ -174,9 +180,16 @@ public sealed class AppHost : IDisposable
         ClipboardHistory.Start();
         Updates.Start();
         Quiet.Start();
+        // Wired before the dock starts, so its first icons already include a working rocket.
+        Dock.LaunchpadRequested += (_, _) => Views.LaunchpadWindow.Toggle();
+        // The weather first: the dock listens to it from its first icons (both off by default, then nothing runs).
+        Weather.Start();
+        Dock.Start();
+        TopBar.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
+        Hotkeys.SetHandler(HotkeyKind.Launchpad, Views.LaunchpadWindow.Toggle);
         Hotkeys.RegisterFromSettings();
     }
 
@@ -204,6 +217,8 @@ public sealed class AppHost : IDisposable
         DropShelf?.ReloadQueue();
         Shelves?.RequestSync();
         Notes?.Sync();
+        // An open dock shows the restored pins and stacks at once (settings it turns off are applied by its listener).
+        Dock?.ReloadAfterRestore();
         ViewModels.CountdownEvents.RaiseChanged();
     }
 
@@ -223,6 +238,9 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        TopBar?.Dispose();
+        Dock?.Dispose();
+        Weather?.Dispose();
         Quiet?.Dispose();
         Updates?.Dispose();
         ClipboardHistory?.Dispose();

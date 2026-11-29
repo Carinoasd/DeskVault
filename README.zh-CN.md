@@ -14,7 +14,7 @@
 
 </div>
 
-DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费提醒，收进半透明的分页收纳盒与便笺，并以“冷却期＋建议模式＋Dry Run＋一键撤销”安全地自动归档桌面杂乱文件。免安装单文件，不联网（检查更新除外），不注入 Explorer。
+DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费提醒，收进半透明的分页收纳盒与便笺，并以“冷却期＋建议模式＋Dry Run＋一键撤销”安全地自动归档桌面杂乱文件。1.2 起另有可选的悬浮玻璃 Dock、实时窗口预览、扇形堆叠、神灯下收、顶部状态栏、Dock 天气与全屏启动台。免安装单文件，不联网（检查更新与默认关闭的天气除外），不注入 Explorer。
 
 - **兼容**：Windows 10 IoT Enterprise LTSC 2021、Windows 10、Windows 11（x64）
 - **语言**：繁體中文／简体中文／English，首次启动按系统语言自动选择，可随时切换
@@ -25,6 +25,26 @@ DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费�
 截图为繁体中文界面；切换到简体中文后所有文字都会跟着改变。
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/67-topbar-and-dock.png" alt="顶部状态栏与浮动 Dock"><br><sub>顶部状态栏与浮动 Dock（天气图标、最小化窗口）</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/65-dock-fan-stack.png" alt="扇形堆叠"><br><sub>扇形展开堆叠</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/66-dock-minimized-weather.png" alt="深邃暗黑 Dock"><br><sub>深邃暗黑 Dock：天气与最小化窗口缩略图</sub></td>
+    <td align="center"><img src="docs/screenshots/68-dashboard-dock-v12.png" alt="浮动 Dock 设置"><br><sub>控制台“浮动 Dock”页：堆叠、神灯、天气、顶部状态栏</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/57-dock-light-wave.png" alt="浮动 Dock"><br><sub>经典悬浮玻璃与波浪放大</sub></td>
+    <td align="center"><img src="docs/screenshots/58-dock-deep-dark.png" alt="深邃暗黑玻璃"><br><sub>深邃暗黑玻璃</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/59-dock-stack.png" alt="文件夹堆叠"><br><sub>网格文件夹堆叠</sub></td>
+    <td align="center"><img src="docs/screenshots/60-launchpad.png" alt="全屏启动台"><br><sub>全屏启动台（<code>Alt+L</code>）</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/63-dock-left-flat-dark.png" alt="左侧停靠"><br><sub>左侧停靠、极简平贴胶囊</sub></td>
+    <td align="center"><img src="docs/screenshots/64-recycle-confirm.png" alt="清空回收站"><br><sub>清空回收站确认：白字红底</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/01-dashboard-shelves.png" alt="控制台"><br><sub>控制台：桌面收纳盒</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/11-shelf-box.png" alt="分页收纳盒"><br><sub>分页收纳盒</sub></td>
@@ -75,6 +95,13 @@ DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费�
 | 清理双宝 | 重复文件三段哈希比对、大文件雷达 Top 50；删除一律进回收站 |
 | 备份与更新 | 单文件 `.deskvault` 完整备份与校验还原；只从 GitHub 官方 Release 检查更新，哈希校验失败自动回滚 |
 | 免打扰 | 全屏游戏、视频与演示时自动暂停感应条、双击壁纸与通知；也可手动开启 1 小时或直到关闭 |
+| 浮动 Dock（1.2） | 底／左／右悬浮玻璃胶囊（经典玻璃、深邃暗黑、极简平贴）；余弦曲线波浪放大（1.0×–1.7×）与名称气泡；固定程序＋运行中程序（同程序多窗口合并、圆点指示）；此电脑、启动台、动态日历、控制台角标、极速搜索；拖入即固定、拖拽排序、拖出移除、拖文件给程序打开、拖进回收站；智能自动隐藏与全屏免打扰联动；多显示器（仅主显示器／跟随鼠标） |
+| 实时窗口预览 | 悬停运行中程序即以 DWM 实时缩略图并排显示每个窗口，点击聚焦、`×` 以 `WM_CLOSE` 关闭 |
+| 文件夹堆叠 | 下载、桌面归档、收纳盒分页等：8 个以内以 macOS 式弧线扇形展开（倾斜图标＋文件名胶囊＋顶端“在文件资源管理器中打开”），更多则弹出最新 24 个项目的网格卡片；方向键、`Enter`、`Space` 快速预览、`Esc` |
+| 神灯下收（1.2） | 点击当前前台程序的 Dock 图标，窗口沿漏斗曲面“倒进”Dock（也可选缩放或关闭）；画面只存在内存、不写入磁盘；Dock 右段列出最小化窗口（缩略图＋程序徽章），点击以反向神灯还原，右键还原或关闭 |
+| 顶部状态栏（1.2，默认关闭） | macOS 式 28 DIP 状态栏：前台程序名称、网速、CPU／内存、搜索／启动台／免打扰／音量、日期时间；始终显示（像停靠工具栏一样保留空间）／自动隐藏／窗口最大化时隐藏；全屏时自动隐藏 |
+| Dock 天气（1.2，默认关闭） | 动态天气图标＋红色温度徽章＋详情卡；数据来自 Open-Meteo（HTTPS、免 Key、只传城市名称），每 30 分钟更新；关闭时零网络请求 |
+| 全屏启动台 | `Alt+L` 或 Dock 火箭图标；收纳盒全部项目＋固定程序的大图标网格、分页胶囊、拼音搜索、方向键导航 |
 
 完整版本变化见 [CHANGELOG.md](CHANGELOG.md)（繁体中文）。
 
@@ -94,6 +121,7 @@ DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费�
 | `Alt+Q` | 极速搜索；`=` 开头为计算器，`>` 开头为系统指令 |
 | `Alt+W` | 文件暂存架 |
 | `Alt+H` | 显示／隐藏全部盒子与便笺 |
+| `Alt+L` | 全屏启动台（浮动 Dock 开启时） |
 | `Space` | 快速预览选中的项目 |
 | `Ctrl+F` 或直接输入 | 收纳盒内即时筛选 |
 
@@ -104,6 +132,8 @@ DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费�
 
 - **不劫持 Explorer**：盒子是独立的 `WS_EX_TOOLWINDOW` 窗口，通过 `WM_WINDOWPOSCHANGING` 固定在底层；原生桌面图标只用 `ShowWindow` 切换，退出（含保底退出）时一定恢复。
 - **Hook 最小化**：只有进程外的 `SetWinEventHook`、独立线程的 `WH_MOUSE_LL` 与 `AddClipboardFormatListener`，全部登记在退出保底机制中解除。
+- **不动 Windows 任务栏**：浮动 Dock 是 DeskVault 自己的置顶工具窗口，绝不隐藏、修改或注入 `Shell_TrayWnd`／Explorer，建议搭配 Windows 内置的“自动隐藏任务栏”。窗口列表只用 `EnumWindows` 等只读查询，关闭窗口只发送 `WM_CLOSE`；实时预览的 DWM 缩略图与 Dock 的进程外 Hook 全部登记在退出保底机制中释放。顶部状态栏的“始终显示”只对自己的窗口使用 Windows 标准停靠工具栏 API（`ABM_NEW`／`ABM_QUERYPOS`／`ABM_SETPOS`／`ABM_REMOVE`），任何退出方式都会归还空间。
+- **神灯与天气隐私**：神灯动画只以 `PrintWindow` 把“正从 Dock 最小化的那个窗口”画进内存，不截取屏幕、不写入任何文件，动画结束即释放；最小化缩略图只留在内存，窗口还原或关闭即清除。天气默认关闭（关闭时不建立任何网络连接），开启后只以 HTTPS 连接 Open-Meteo，只传城市名称或其坐标。顶部状态栏的监控只用 `GetSystemTimes`、`GlobalMemoryStatusEx` 与 `NetworkInterface`，不用 WMI 或性能计数器。
 - **文件安全**：删除一律送回收站；移动永不覆盖、跨磁盘先校验再删除源文件；公共桌面、快捷方式与置顶项目永不自动移动；清空回收站前一定确认。
 - **剪贴板隐私**：密码管理器等标记为隐私（`ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory = 0` 等）的内容一律不读取。
 - **备份还原**：`.deskvault` 防 Zip-Slip、校验 SHA-256 清单、限制总量并检查磁盘空间；数据库只导入已知的表与列，还原前自动另存紧急备份。

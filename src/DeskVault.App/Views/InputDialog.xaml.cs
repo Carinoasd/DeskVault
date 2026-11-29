@@ -22,7 +22,13 @@ public partial class InputDialog
         if (confirmOnly) InputBox.Visibility = Visibility.Collapsed;
         else InputBox.Text = initial ?? "";
         if (okText != null) OkButton.Content = okText;
-        if (danger) OkButton.Appearance = Wpf.Ui.Controls.ControlAppearance.Danger;
+        // White text on a deep red (DV.DangerButton), never WPF-UI's black on bright red.
+        if (danger)
+        {
+            OkButton.Style = (Style)FindResource("DV.DangerButton");
+            // The XAML sets Primary locally, which would win over the style: back to Secondary so the red applies.
+            OkButton.Appearance = Wpf.Ui.Controls.ControlAppearance.Secondary;
+        }
         Loaded += (_, _) =>
         {
             Activate();
@@ -59,6 +65,17 @@ public partial class InputDialog
     {
         var d = new InputDialog("DeskVault", prompt, message, null, true, okText, danger);
         return d.ShowDialog() == true;
+    }
+
+    /// <summary>
+    /// Sandbox walkthrough: a danger confirmation on screen without waiting for an answer (for its screenshot; the
+    /// walkthrough closes it, nothing is ever confirmed).
+    /// </summary>
+    internal static InputDialog DemoConfirm(string prompt, string? message, string? okText)
+    {
+        var d = new InputDialog("DeskVault", prompt, message, null, true, okText, true);
+        d.Show();
+        return d;
     }
 
     public static string? PickFolder(string? initial = null)

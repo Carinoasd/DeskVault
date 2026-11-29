@@ -293,7 +293,7 @@ public class SourceAuditTests
     {
         string[] scrolling = { "ScrollViewer", "DynamicScrollViewer", "ListBox", "ListView", "DataGrid", "TreeView" };
         var pages = Directory.EnumerateFiles(Path.Combine(AppDir, "Views", "Pages"), "*.xaml").ToList();
-        Assert.Equal(8, pages.Count);
+        Assert.Equal(9, pages.Count);
         foreach (var page in pages)
         {
             var root = XDocument.Load(page).Root!;
@@ -572,7 +572,7 @@ public class SourceAuditTests
                 Assert.True(text.Contains("ExitResources.Shared.Register(", StringComparison.Ordinal), $"{Path.GetFileName(file)} does not register with ExitResources");
             }
         }
-        Assert.Equal(3, installers);
+        Assert.Equal(4, installers);
 
         var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs")).Replace("\r\n", "\n");
         Assert.Contains("ExitResources.Shared.ReleaseAll()", app);
@@ -813,5 +813,82 @@ public class SourceAuditTests
             .Where(f => forbidden.IsMatch(File.ReadAllText(f)))
             .ToList();
         Assert.True(offenders.Count == 0, "Forbidden API usage in: " + string.Join(", ", offenders));
+    }
+
+    private static (string Light, string Dark) DangerColours(string theme, string key)
+    {
+        var m = Regex.Match(theme, @"Set\(""" + Regex.Escape(key) + @""", ""(#[0-9A-F]{6})"", ""(#[0-9A-F]{6})""\)");
+        Assert.True(m.Success, key + " is not set to opaque #RRGGBB colours in both themes");
+        return (m.Groups[1].Value, m.Groups[2].Value);
+    }
+
+    private static double DangerRatio(string a, string b)
+    {
+        static double Luminance(string hex)
+        {
+            double Channel(int i)
+            {
+                var c = Convert.ToInt32(hex.Substring(1 + i * 2, 2), 16) / 255.0;
+                return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Channel(0) + 0.7152 * Channel(1) + 0.0722 * Channel(2);
+        }
+        var (l1, l2) = (Luminance(a), Luminance(b));
+        return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+    }
+
+    /// <summary>
+    /// Destructive buttons (empty the Recycle Bin, delete, recycle duplicates) are white on a deep red in every state
+    /// and both themes (WCAG AA), never WPF-UI's Danger appearance with black text on bright red.
+    /// </summary>
+    [Fact]
+    public void DangerButtons_AreWhiteOnDeepRed_InEveryStateAndTheme()
+    {
+        var theme = File.ReadAllText(Path.Combine(AppDir, "Services", "ThemeService.cs"));
+        var text = DangerColours(theme, "DV.OnDanger");
+        Assert.Equal(("#FFFFFF", "#FFFFFF"), text);
+        Assert.Equal(("#C42B1C", "#C42B1C"), DangerColours(theme, "DV.DangerFill"));
+        foreach (var key in new[] { "DV.DangerFill", "DV.DangerFillHover", "DV.DangerFillPressed" })
+        {
+            var fill = DangerColours(theme, key);
+            Assert.True(DangerRatio(text.Light, fill.Light) >= 4.5, $"light {key}: {DangerRatio(text.Light, fill.Light):0.00}:1");
+            Assert.True(DangerRatio(text.Dark, fill.Dark) >= 4.5, $"dark {key}: {DangerRatio(text.Dark, fill.Dark):0.00}:1");
+        }
+
+        // The style: red fill and border in each state, white text that stays white when pressed.
+        var xaml = File.ReadAllText(Path.Combine(AppDir, "Themes", "Dashboard.xaml")).Replace("\r\n", "\n");
+        var start = xaml.IndexOf("x:Key=\"DV.DangerButton\"", StringComparison.Ordinal);
+        Assert.True(start >= 0, "DV.DangerButton is missing");
+        var style = xaml[start..xaml.IndexOf("</Style>", start, StringComparison.Ordinal)];
+        foreach (var (property, value) in new[]
+                 {
+                     ("Background", "DV.DangerFill"), ("BorderBrush", "DV.DangerFill"), ("Foreground", "DV.OnDanger"),
+                     ("MouseOverBackground", "DV.DangerFillHover"), ("MouseOverBorderBrush", "DV.DangerFillHover"),
+                     ("PressedBackground", "DV.DangerFillPressed"), ("PressedBorderBrush", "DV.DangerFillPressed"),
+                     ("PressedForeground", "DV.OnDanger"),
+                 })
+            Assert.Contains($"<Setter Property=\"{property}\" Value=\"{{DynamicResource {value}}}\" />", style);
+        // Secondary: WPF-UI's Danger appearance is what drew black text on bright red.
+        Assert.Contains("<Setter Property=\"Appearance\" Value=\"Secondary\" />", style);
+    }
+
+    [Fact]
+    public void NoButtonUsesWpfUisDangerAppearance_TheDangerStyleIsUsedInstead()
+    {
+        var files = SourceFiles("*.xaml").Concat(SourceFiles("*.cs")).ToList();
+        Assert.NotEmpty(files);
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(file);
+            Assert.False(text.Contains("Appearance=\"Danger\"", StringComparison.Ordinal), file);
+            Assert.False(text.Contains("ControlAppearance.Danger", StringComparison.Ordinal), file);
+            Assert.False(text.Contains("Appearance=\"Caution\"", StringComparison.Ordinal), file);
+        }
+        // The two destructive confirmations: the recycle-bin / delete dialog and the duplicates clean-up.
+        var input = File.ReadAllText(Path.Combine(AppDir, "Views", "InputDialog.xaml.cs"));
+        Assert.Contains("FindResource(\"DV.DangerButton\")", input);
+        Assert.Contains("OkButton.Appearance = Wpf.Ui.Controls.ControlAppearance.Secondary;", input);
+        Assert.Contains("Style=\"{StaticResource DV.DangerButton}\" Command=\"{Binding RecycleSelectedCommand}\"",
+            File.ReadAllText(Path.Combine(AppDir, "Views", "Pages", "DuplicatesPage.xaml")));
     }
 }

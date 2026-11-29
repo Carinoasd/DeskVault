@@ -118,6 +118,12 @@
                         <TextBlock Text="{DynamicResource S.Set.HotkeyToggle}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
                     </DockPanel>
                 </Border>
+                <Border Style="{StaticResource DV.Row}">
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Width="180" Text="{Binding HotkeyLaunchpad, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnHotkeyKeyDown" />
+                        <TextBlock Text="{DynamicResource S.Set.HotkeyLaunchpad}" Style="{StaticResource DV.Body}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
                 <DockPanel Margin="0,10,0,4">
                     <ui:Button DockPanel.Dock="Right" Appearance="Primary" Content="{DynamicResource S.Common.Apply}" Command="{Binding ApplyHotkeysCommand}" />
                     <TextBlock Text="{Binding HotkeyMessage}" Style="{StaticResource DV.Caption}" VerticalAlignment="Center" />

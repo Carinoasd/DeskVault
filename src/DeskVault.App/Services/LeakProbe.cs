@@ -21,6 +21,15 @@ internal static class LeakProbe
     {
         var closed = new List<WeakReference>();
         var samples = DemoSteps.CreatePreviewSamples();
+        // 1.2: the dock takes part (sandbox settings only).
+        var settings = AppHost.Current.Settings;
+        settings.OnboardingCompleted = true;
+        settings.DockEnabled = true;
+        settings.DockVisibility = DockVisibility.AlwaysShow;
+        // Whatever happens to be full screen on this computer does not hide the dock or the top bar during the check.
+        settings.QuietOnFullScreen = false;
+        AppHost.Current.SaveSettings();
+        AppHost.Current.Quiet?.Evaluate();
         await Task.Delay(1500);
         Log(0, closed);
         for (var round = 1; round <= rounds; round++)
@@ -58,9 +67,99 @@ internal static class LeakProbe
             await Task.Delay(100);
             ThemeService.ApplyTheme(ThemeMode.Light);
             await Task.Delay(100);
+            await DockRound(closed);
             if (round % 5 == 0 || round == rounds) Log(round, closed);
         }
         App.ExitApplication();
+    }
+
+    /// <summary>
+    /// The dock turned off and on again (every window, edge strip, timer and hook released and created anew), a live
+    /// DWM preview of one of DeskVault's own windows opened and dismissed, the launchpad, a stack popped up as the grid
+    /// and as a fan, minimised-window tiles with thumbnails, and the genie into the dock and back out.
+    /// </summary>
+    private static async Task DockRound(List<WeakReference> closed)
+    {
+        var host = AppHost.Current;
+        if (host.Dock is not { } dock) return;
+        if (dock.Window is { } old) closed.Add(new WeakReference(old));
+        host.Settings.DockEnabled = false;
+        host.SaveSettings();
+        await Task.Delay(150);
+        host.Settings.DockEnabled = true;
+        host.SaveSettings();
+        await Task.Delay(250);
+
+        Views.DashboardLauncher.Show(Views.DashboardPage.Dock);
+        await Task.Delay(150);
+        if (Views.DashboardLauncher.Window is { } dashboard)
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(dashboard).Handle;
+            var own = new Win32.AppWindowInfo(hwnd, "DeskVault", AppHost.ExecutablePath, new PixelRect(0, 0, 800, 600), null, false, Environment.ProcessId);
+            DockService.DemoWindows = () => new[] { own };
+            dock.Refresh();
+            if (dock.Window?.Slots.FirstOrDefault(s => s.Entry?.Windows.Any(w => w.Handle == hwnd) == true) is { } slot)
+                dock.Popups.DemoOpen(slot.Key, preview: true);
+            await Task.Delay(150);
+            dock.Popups.DismissPreview();
+            DockService.DemoWindows = null;
+            closed.Add(new WeakReference(dashboard));
+            foreach (var vm in dashboard.PageViewModels()) closed.Add(new WeakReference(vm));
+            dashboard.Close();
+        }
+
+        Views.LaunchpadWindow.Toggle();
+        await Task.Delay(200);
+        if (Views.LaunchpadWindow.Current is { } launchpad)
+        {
+            closed.Add(new WeakReference(launchpad));
+            launchpad.CloseLaunchpad();
+        }
+        await Task.Delay(200);
+        if (dock.Window?.Slots.FirstOrDefault(s => s.Kind == Views.DockSlotKind.Stack) is { } stack)
+        {
+            dock.Popups.DemoOpen(stack.Key, preview: false);
+            await Task.Delay(150);
+            dock.Popups.DemoDismissStack();
+        }
+        // 1.2 add-on: the eight sample downloads as a fan and as a grid (unfold, fold back, entries released).
+        if (DockDemoSteps.SampleDownloadsStack() is { } downloads)
+        {
+            foreach (var style in new[] { DockStackStyle.Fan, DockStackStyle.Grid })
+            {
+                host.Settings.DockStackStyle = style;
+                dock.Popups.DemoOpen(downloads, preview: false);
+                await Task.Delay(300);
+                dock.Popups.DemoDismissStack();
+                await Task.Delay(200);
+            }
+            host.Settings.DockStackStyle = DockStackStyle.Auto;
+        }
+
+        // 1.2 add-on: minimised-window tiles with in-memory thumbnails, then the genie out of a DeskVault window into
+        // the dock and back (capture, overlay, mesh and texture created and released every round).
+        DockDemoSteps.ShowSampleMinimized();
+        await Task.Delay(200);
+        DockDemoSteps.PlayGenieOnOwnWindow(restore: false);
+        await Task.Delay(450);
+        DockDemoSteps.PlayGenieOnOwnWindow(restore: true);
+        await Task.Delay(450);
+        DockService.DemoWindows = null;
+        MinimizedThumbnails.Clear();
+        dock.Refresh();
+
+        // 1.2 add-on: the weather tile and card (sample report, never a request), and the top bar on and off
+        // (windows, timers and foreground hook created and released; no reserved strip in the sandbox).
+        DockDemoSteps.SampleWeather(true);
+        await Task.Delay(200);
+        dock.Popups.DemoOpenWeather();
+        await Task.Delay(150);
+        dock.Popups.DemoDismissWeather();
+        DockDemoSteps.SampleWeather(false);
+        DockDemoSteps.SampleTopBar(true);
+        await Task.Delay(1300);
+        DockDemoSteps.SampleTopBar(false);
+        await Task.Delay(150);
     }
 
     private static void Log(int round, List<WeakReference> closed)
@@ -72,6 +171,9 @@ internal static class LeakProbe
         }
         using var process = Process.GetCurrentProcess();
         AppLogger.Info($"leakcheck {round}: managed={GC.GetTotalMemory(true) / 1024} KB, gdi={Win32.ProcessResources.GdiObjects()}, " +
-                       $"user={Win32.ProcessResources.UserObjects()}, handles={process.HandleCount}, alive={closed.Count(w => w.IsAlive)}/{closed.Count}");
+                       $"user={Win32.ProcessResources.UserObjects()}, handles={process.HandleCount}, alive={closed.Count(w => w.IsAlive)}/{closed.Count}, " +
+                       $"dwm={Win32.DwmThumbnail.LiveCount}, genie={Views.GenieOverlayWindow.LiveCount}, thumbnails={MinimizedThumbnails.Count}, " +
+                       $"topBars={AppHost.Current.TopBar?.Bars.Count ?? 0}, weatherClient={AppHost.Current.Weather?.HasClient == true}, " +
+                       $"exitList={ExitResources.Shared.Count}");
     }
 }

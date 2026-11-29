@@ -70,7 +70,7 @@ public sealed class NativeIconService
     }
 }
 
-public enum HotkeyKind { Search = 1, DropShelf = 2, ToggleDesktop = 3 }
+public enum HotkeyKind { Search = 1, DropShelf = 2, ToggleDesktop = 3, Launchpad = 4 }
 
 /// <summary>Global hotkeys (RegisterHotKey) configured in settings.</summary>
 public sealed class HotkeyService : IDisposable
@@ -90,7 +90,7 @@ public sealed class HotkeyService : IDisposable
 
     public void SetHandler(HotkeyKind kind, Action handler) => _handlers[kind] = handler;
 
-    /// <summary>Registers the three hotkeys; returns the gestures that could not be registered.</summary>
+    /// <summary>Registers the hotkeys; returns the gestures that could not be registered.</summary>
     public IReadOnlyList<string> RegisterFromSettings()
     {
         var s = AppHost.Current.Settings;
@@ -98,6 +98,8 @@ public sealed class HotkeyService : IDisposable
         Register(HotkeyKind.Search, s.HotkeySearch, failed);
         Register(HotkeyKind.DropShelf, s.HotkeyDropShelf, failed);
         Register(HotkeyKind.ToggleDesktop, s.HotkeyToggleDesktop, failed);
+        // Alt+L only while the dock is on: upgrading from 1.1 never takes a new key away from other programs.
+        Register(HotkeyKind.Launchpad, s.DockEnabled ? s.HotkeyLaunchpad : "", failed);
         if (failed.Count > 0) ToastService.ShowInfo(Loc.T("S.Toast.HotkeyConflict"), string.Join("、", failed));
         return failed;
     }

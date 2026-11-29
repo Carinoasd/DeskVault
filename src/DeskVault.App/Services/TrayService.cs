@@ -72,6 +72,17 @@ public sealed class TrayService : IDisposable
             .Separator()
             .Item("S.Tray.Search", "\uE721", () => host.Search?.Toggle(), gesture: s.HotkeySearch)
             .Item("S.Tray.DropShelf", "\uE7B8", () => host.DropShelf?.ToggleAtCursor(), gesture: s.HotkeyDropShelf)
+            .Item("S.Tray.Launchpad", "\uE8FC", Views.LaunchpadWindow.Toggle, gesture: s.DockEnabled ? s.HotkeyLaunchpad : null)
+            .Check("S.Tray.Dock", s.DockEnabled, () =>
+            {
+                s.DockEnabled = !s.DockEnabled;
+                host.SaveSettings();
+            })
+            .Check("S.Tray.TopBar", s.TopBarEnabled, () =>
+            {
+                s.TopBarEnabled = !s.TopBarEnabled;
+                host.SaveSettings();
+            })
             .Item("S.Tidy.Preview", "\uE8B3", DryRunPreviewDialog.ShowSuggested)
             .Sub("S.Nav.Workspaces", "\uE7C4", WorkspaceMenu)
             .Separator()

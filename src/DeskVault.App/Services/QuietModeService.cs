@@ -40,7 +40,10 @@ public sealed class QuietModeService : IDisposable
             s.QuietUntil = null;
             AppHost.Current.SaveSettings();
         }
-        var state = s.QuietOnFullScreen ? FullScreenDetector.NotificationState() : QuietMode.AcceptsNotifications;
+        // DeskVault's own full-screen launchpad makes Windows report "busy": that is not a game or a video.
+        var state = s.QuietOnFullScreen && !Views.LaunchpadWindow.IsOpen && !FullScreenDetector.ForegroundIsOwnProcess()
+            ? FullScreenDetector.NotificationState()
+            : QuietMode.AcceptsNotifications;
         var covers = s.QuietOnFullScreen && FullScreenDetector.ForegroundCoversMonitor();
         var reason = QuietMode.Decide(now, s.QuietUntil, s.QuietOnFullScreen, state, covers);
         if (reason == Reason) return;
