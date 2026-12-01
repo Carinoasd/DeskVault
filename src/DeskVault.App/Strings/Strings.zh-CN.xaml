@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">收纳盒</sys:String>
 
     <!-- 设置 -->
-    <sys:String x:Key="S.Set.Question">控制台要使用哪种主题？</sys:String>
     <sys:String x:Key="S.Theme.Light">浅色</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">清爽明亮的 Fluent 浅色模式。</sys:String>
     <sys:String x:Key="S.Theme.Dark">深色</sys:String>

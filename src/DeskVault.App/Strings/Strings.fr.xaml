@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">Boîte</sys:String>
 
     <!-- Settings -->
-    <sys:String x:Key="S.Set.Question">Quel thème pour le tableau de bord ?</sys:String>
     <sys:String x:Key="S.Theme.Light">Clair</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">Mode clair Fluent, net et lumineux.</sys:String>
     <sys:String x:Key="S.Theme.Dark">Sombre</sys:String>

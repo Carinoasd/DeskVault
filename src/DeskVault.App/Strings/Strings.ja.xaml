@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">ボックス</sys:String>
 
     <!-- Settings -->
-    <sys:String x:Key="S.Set.Question">ダッシュボードのテーマはどれにしますか？</sys:String>
     <sys:String x:Key="S.Theme.Light">ライト</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">すっきり明るい Fluent のライト モード。</sys:String>
     <sys:String x:Key="S.Theme.Dark">ダーク</sys:String>

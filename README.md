@@ -16,15 +16,23 @@
 
 </div>
 
-DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒，收進半透明的分頁收納盒與便箋，並以「冷卻期＋建議模式＋Dry Run＋一鍵復原」安全地自動歸檔桌面雜檔。1.2 起另有可選的懸浮玻璃 Dock、即時視窗預覽、扇形堆疊、神燈下收、頂部狀態列、Dock 天氣與全螢幕啟動台。免安裝單一執行檔，不連網（檢查更新與預設關閉的天氣除外）、不注入 Explorer。
+DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒，收進半透明的分頁收納盒與便箋，並以「冷卻期＋建議模式＋Dry Run＋一鍵復原」安全地自動歸檔桌面雜檔。1.2 起另有可選的懸浮玻璃 Dock、即時視窗預覽、扇形堆疊、神燈下收、頂部狀態列、Dock 天氣與全螢幕啟動台；1.3 加入一鍵美學主題、全色環強調色與桌布取色，介面支援 10 種語言。免安裝單一執行檔，不連網（檢查更新與預設關閉的天氣除外）、不注入 Explorer。
 
 - **相容**：Windows 10 IoT Enterprise LTSC 2021、Windows 10、Windows 11（x64）
-- **語言**：繁體中文／简体中文／English，首次啟動依系統語言自動選擇，可即時切換
+- **語言**：繁體中文、简体中文、English、日本語、한국어、Deutsch、Русский、Español、Português (Brasil)、Français，首次啟動依系統語言自動選擇，可即時切換
 - **技術**：C# / .NET 8 / WPF ＋ WPF-UI（Fluent）＋ CommunityToolkit.Mvvm ＋ SQLite
 
 ## 截圖
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/69-presets-and-accent.png" alt="一鍵美學主題與強調色"><br><sub>一鍵美學主題、強調色與桌布取色（1.3）</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/70-preset-midnight-glow.png" alt="深夜流光"><br><sub>「深夜流光」：深色主控台、深邃暗黑 Dock 與海藍強調色（1.3）</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/71-i18n-japanese.png" alt="日本語"><br><sub>日本語介面（1.3）</sub></td>
+    <td align="center"><img src="docs/screenshots/72-i18n-german.png" alt="Deutsch"><br><sub>Deutsch 介面（1.3）</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/67-topbar-and-dock.png" alt="頂部狀態列與浮動 Dock"><br><sub>頂部狀態列與浮動 Dock（天氣圖示、最小化視窗）</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/65-dock-fan-stack.png" alt="扇形堆疊"><br><sub>扇形展開堆疊</sub></td>
@@ -102,6 +110,9 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 | 頂部狀態列（1.2，預設關閉） | 浮動玻璃頂部列（28 DIP）：前景程式名稱、網速、CPU／記憶體、搜尋／啟動台／免打擾／音量、日期時間；永遠顯示（像停駐工具列一樣保留空間）／自動隱藏／視窗最大化時隱藏；全螢幕時自動隱藏 |
 | Dock 天氣（1.2，預設關閉） | 動態天氣圖示＋紅色溫度徽章＋詳情卡；資料來自 Open-Meteo（HTTPS、免 Key、只傳城市名稱），每 30 分鐘更新；關閉時零網路請求 |
 | 全螢幕啟動台 | `Alt+L` 或 Dock 火箭圖示；收納盒全部項目＋釘選程式的大圖示網格、分頁膠囊、拼音搜尋、方向鍵導覽 |
+| 一鍵美學主題（1.3） | 5 套整體風格（極簡白霜、深夜流光、通透光影、極暗專注、商務平貼）一鍵同步主控台主題、收納盒與便箋的材質／透明度／圓角、Dock 樣式與透明度及強調色；不動 Dock 位置、圖示大小、頂部狀態列開關與收納盒座標，任何微調都會自動取消選取 |
+| 強調色與桌布取色（1.3） | 8 顆精選色票，或從目前桌布取色（可在更換桌布時自動更新）；主控台、彈出視窗、收納盒與便箋、Dock、啟動台、扇形堆疊與頂部狀態列同步換色；全色環派色保證按鈕白字與強調字在淺色、深色主題都達 WCAG AA |
+| 10 種介面語言（1.3） | 繁中、簡中、英、日、韓、德、俄、西、巴西葡、法，首次啟動依 Windows 語言自動選擇；字型、頂部狀態列日期、Dock 日曆月份與天氣地名都依語言顯示 |
 
 完整的版本變化見 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -135,6 +146,7 @@ DeskVault 把散落的捷徑、免安裝工具、截圖、文件與續費提醒�
 - **Hook 最小化**：只有程序外的 `SetWinEventHook`、獨立執行緒的 `WH_MOUSE_LL` 與 `AddClipboardFormatListener`，全部登記在退出保底機制中解除。
 - **不動 Windows 工作列**：浮動 Dock 是 DeskVault 自己的置頂工具視窗，絕不隱藏、修改或注入 `Shell_TrayWnd`／Explorer，建議搭配 Windows 內建的「自動隱藏工作列」。視窗清單只用 `EnumWindows` 等唯讀查詢，關閉視窗只送 `WM_CLOSE`；即時預覽的 DWM 縮圖與 Dock 的程序外 Hook 全部登記在退出保底機制中釋放。頂部狀態列的「永遠顯示」只對自己的視窗使用 Windows 標準停駐工具列 API（`ABM_NEW`／`ABM_QUERYPOS`／`ABM_SETPOS`／`ABM_REMOVE`），任何結束方式都會歸還空間。
 - **神燈與天氣隱私**：神燈動畫只以 `PrintWindow` 把「正從 Dock 最小化的那個視窗」畫進記憶體，不擷取螢幕、不寫入任何檔案，動畫結束即釋放；最小化縮圖只留在記憶體，視窗還原或關閉即清除。天氣預設關閉（關閉時不建立任何網路連線），開啟後只以 HTTPS 連 Open-Meteo，只傳城市名稱或其座標。頂部狀態列的監控只用 `GetSystemTimes`、`GlobalMemoryStatusEx` 與 `NetworkInterface`，不用 WMI 或效能計數器。
+- **桌布取色**：只以唯讀、共用（`FileShare.ReadWrite | FileShare.Delete`）方式讀取桌布圖片檔，讀進記憶體後立刻關檔，解碼成最長邊 96 px 的縮圖即釋放；從不截取螢幕、不寫入磁碟、日誌不記路徑。「更換桌布時自動取色」預設關閉，只在開啟時監聽系統設定變更，退出時一律解除。
 - **檔案安全**：刪除一律送資源回收筒；搬移永不覆蓋、跨磁碟先校驗再移除來源；公用桌面、捷徑與釘選項目永不自動移動；清空資源回收筒前一定確認。
 - **剪貼簿隱私**：密碼管理器等標記為私密（`ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory = 0` 等）的內容一律不讀取。
 - **備份還原**：`.deskvault` 防 Zip-Slip、驗證 SHA-256 清單、限制總量並檢查磁碟空間；資料庫只匯入已知資料表與欄位，還原前自動另存緊急備份。
@@ -182,7 +194,7 @@ DeskVault.sln
 |---|---|
 | `<檔案>.deskvault` | 開啟還原確認（檔案關聯或拖到 exe 上）；已在執行時交給執行中的 DeskVault |
 | `--startup` | 由開機自啟動呼叫 |
-| `--lang zh-TW \| zh-CN \| en` | 指定介面語言 |
+| `--lang zh-TW \| zh-CN \| en \| ja \| ko \| de \| ru \| es \| pt-BR \| fr` | 指定介面語言 |
 | `--theme Light \| Dark \| System` | 指定主題 |
 | `--capture <資料夾>` | 診斷：把所有視窗渲染成 PNG 後結束 |
 | `--demo` | 僅限沙盒（設定 `DESKVAULT_DESKTOP`）：搭配 `--capture` 自動走過各畫面 |

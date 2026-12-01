@@ -1,6 +1,7 @@
 # Sandbox resource check: starts DeskVault in %TEMP%\DeskVault_LeakCheck (never the real desktop or profile) with
-# --leakcheck, which opens and closes the dashboard on every page, the quick preview, the dry-run and license windows
-# and switches the theme, N rounds, logging GDI / USER objects, handles, managed memory and the closed windows and
+# --leakcheck, which opens and closes the dashboard on every page, the quick preview, the dry-run and license windows,
+# switches the theme, goes through the five style presets, an accent and the stand-in wallpaper's colour, N rounds,
+# logging GDI / USER objects, handles, managed memory and the closed windows and
 # page view models still alive after a full collection. Prints those log lines, then removes the sandbox.
 param(
     [string]$Exe = (Join-Path $PSScriptRoot '..\src\DeskVault.App\bin\Debug\net8.0-windows\DeskVault.exe'),

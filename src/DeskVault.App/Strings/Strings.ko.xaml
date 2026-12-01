@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">정리함</sys:String>
 
     <!-- Settings -->
-    <sys:String x:Key="S.Set.Question">대시보드에 어떤 테마를 사용하시겠습니까?</sys:String>
     <sys:String x:Key="S.Theme.Light">밝게</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">깔끔하고 산뜻한 Fluent 밝은 모드입니다.</sys:String>
     <sys:String x:Key="S.Theme.Dark">어둡게</sys:String>

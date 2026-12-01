@@ -243,7 +243,7 @@
                             <ContentPresenter DockPanel.Dock="Right" Content="{TemplateBinding ExtraContent}" VerticalAlignment="Center" />
                             <TextBlock Text="{TemplateBinding Title}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource DV.TextPrimary}" />
                         </DockPanel>
-                        <DockPanel Margin="0,10,0,0">
+                        <DockPanel x:Name="SubtitleRow" Margin="0,10,0,0">
                             <StackPanel x:Name="SwitchPanel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="SwitchLabel" Text="{DynamicResource S.Common.Off}" VerticalAlignment="Center" Margin="0,0,12,0"
                                            FontSize="14" Foreground="{DynamicResource DV.TextPrimary}" />
@@ -260,6 +260,13 @@
                         <Trigger Property="IsOn" Value="True">
                             <Setter TargetName="SwitchLabel" Property="Text" Value="{DynamicResource S.Common.On}" />
                         </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="ShowSwitch" Value="False" />
+                                <Condition Property="Subtitle" Value="" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="SubtitleRow" Property="Visibility" Value="Collapsed" />
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

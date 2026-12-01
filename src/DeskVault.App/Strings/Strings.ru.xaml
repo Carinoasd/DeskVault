@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">Полка</sys:String>
 
     <!-- Settings -->
-    <sys:String x:Key="S.Set.Question">Какую тему использовать для панели управления?</sys:String>
     <sys:String x:Key="S.Theme.Light">Светлая</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">Чистый и яркий светлый режим Fluent.</sys:String>
     <sys:String x:Key="S.Theme.Dark">Темная</sys:String>

@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">Estante</sys:String>
 
     <!-- Settings -->
-    <sys:String x:Key="S.Set.Question">Qual tema o painel deve usar?</sys:String>
     <sys:String x:Key="S.Theme.Light">Claro</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">Modo claro Fluent, limpo e luminoso.</sys:String>
     <sys:String x:Key="S.Theme.Dark">Escuro</sys:String>

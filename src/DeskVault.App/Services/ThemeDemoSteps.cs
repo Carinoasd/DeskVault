@@ -96,7 +96,8 @@ public static class ThemeDemoSteps
         Add("v13_shot_lang", () =>
         {
             Appearance.ApplyPreset(StylePresetId.FrostMinimal);
-            Views.DashboardLauncher.DemoOpenAtTop(Views.DashboardPage.Settings);
+            // German: the dock page, the one with the longest labels; the others: the new looks on the settings page.
+            Views.DashboardLauncher.DemoOpenAtTop(Loc.Current == "de" ? Views.DashboardPage.Dock : Views.DashboardPage.Settings);
         });
         Add("v13_shot_lang_cap", () => CaptureDashboard(Loc.Current switch
         {
