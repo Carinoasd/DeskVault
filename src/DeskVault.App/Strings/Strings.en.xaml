@@ -800,4 +800,30 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Tray.Dock">Floating dock</sys:String>
     <sys:String x:Key="S.Set.HotkeyLaunchpad">Launchpad (needs the floating dock)</sys:String>
     <sys:String x:Key="S.Onb.EnableDock">Turn on the floating dock and launchpad</sys:String>
+
+    <!-- 1.3 Style presets and accent colour -->
+    <sys:String x:Key="S.Set.Theme">Dashboard theme</sys:String>
+    <sys:String x:Key="S.Preset.Title">Style presets</sys:String>
+    <sys:String x:Key="S.Preset.FrostMinimal">Frost Minimal</sys:String>
+    <sys:String x:Key="S.Preset.MidnightGlow">Midnight Glow</sys:String>
+    <sys:String x:Key="S.Preset.CrystalClear">Crystal Clear</sys:String>
+    <sys:String x:Key="S.Preset.ObsidianFocus">Obsidian Focus</sys:String>
+    <sys:String x:Key="S.Preset.BusinessClean">Business Clean</sys:String>
+    <sys:String x:Key="S.Accent.Section">Accent colour and wallpaper</sys:String>
+    <sys:String x:Key="S.Accent.Color">Accent colour</sys:String>
+    <sys:String x:Key="S.Accent.Wallpaper">Colour from the current wallpaper</sys:String>
+    <sys:String x:Key="S.Accent.PickNow">Pick</sys:String>
+    <sys:String x:Key="S.Accent.Reset">Reset to blue</sys:String>
+    <sys:String x:Key="S.Accent.Auto">Follow the wallpaper when it changes</sys:String>
+    <sys:String x:Key="S.Accent.NoWallpaper">No wallpaper picture found; the accent stays as it is</sys:String>
+    <sys:String x:Key="S.Accent.NoColour">The wallpaper has no clear colour; the accent stays as it is</sys:String>
+    <sys:String x:Key="S.Accent.Blue">Classic blue</sys:String>
+    <sys:String x:Key="S.Accent.Ocean">Ocean blue</sys:String>
+    <sys:String x:Key="S.Accent.Sky">Sky</sys:String>
+    <sys:String x:Key="S.Accent.Emerald">Emerald</sys:String>
+    <sys:String x:Key="S.Accent.Amber">Amber</sys:String>
+    <sys:String x:Key="S.Accent.Coral">Coral</sys:String>
+    <sys:String x:Key="S.Accent.Berry">Berry</sys:String>
+    <sys:String x:Key="S.Accent.Indigo">Indigo</sys:String>
+    <sys:String x:Key="S.Accent.Custom">Current accent</sys:String>
 </ResourceDictionary>

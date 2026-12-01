@@ -77,7 +77,7 @@ public partial class App
         if (string.IsNullOrWhiteSpace(settings.Language)) settings.Language = CoreText.DetectFromCurrentCulture();
         _host.Repository.SaveSettings(settings);
         Loc.Apply(settings.Language);
-        ThemeService.ApplyTheme(settings.Theme);
+        ThemeService.ApplyTheme(settings.Theme, settings.AccentColorHex);
         ThemeService.ApplyMaterial(settings.Material, settings.BoxOpacity);
         ThemeService.ApplyBoxShape(settings.BoxFontSize, settings.BoxCornerRadius);
         _host.Repository.EnsureDefaultRules();

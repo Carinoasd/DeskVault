@@ -81,7 +81,7 @@ public static class WallpaperAccentExtractor
         [PreserveSig] int GetPixelFormat(out Guid pPixelFormat);
         [PreserveSig] int GetResolution(out double pDpiX, out double pDpiY);
         [PreserveSig] int CopyPalette(IntPtr pIPalette);
-        [PreserveSig] int CopyPixels(IntPtr prc, uint cbStride, uint cbBufferSize, [Out] byte[] pbBuffer);
+        [PreserveSig] int CopyPixels(IntPtr prc, uint cbStride, uint cbBufferSize, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] pbBuffer);
     }
 
     [ComImport, Guid("00000302-a8f2-4877-ba0a-fd2b6645fb94"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -91,7 +91,7 @@ public static class WallpaperAccentExtractor
         [PreserveSig] int GetPixelFormat(out Guid pPixelFormat);
         [PreserveSig] int GetResolution(out double pDpiX, out double pDpiY);
         [PreserveSig] int CopyPalette(IntPtr pIPalette);
-        [PreserveSig] int CopyPixels(IntPtr prc, uint cbStride, uint cbBufferSize, [Out] byte[] pbBuffer);
+        [PreserveSig] int CopyPixels(IntPtr prc, uint cbStride, uint cbBufferSize, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] pbBuffer);
         [PreserveSig] int Initialize(IWICBitmapSource pISource, uint uiWidth, uint uiHeight, int mode);
     }
 
@@ -102,7 +102,7 @@ public static class WallpaperAccentExtractor
         [PreserveSig] int GetPixelFormat(out Guid pPixelFormat);
         [PreserveSig] int GetResolution(out double pDpiX, out double pDpiY);
         [PreserveSig] int CopyPalette(IntPtr pIPalette);
-        [PreserveSig] int CopyPixels(IntPtr prc, uint cbStride, uint cbBufferSize, [Out] byte[] pbBuffer);
+        [PreserveSig] int CopyPixels(IntPtr prc, uint cbStride, uint cbBufferSize, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] pbBuffer);
         [PreserveSig] int Initialize(IWICBitmapSource pISource, [In] ref Guid dstFormat, int dither, IntPtr pIPalette, double alphaThresholdPercent, int paletteTranslate);
     }
 
@@ -125,10 +125,11 @@ public static class WallpaperAccentExtractor
     }
 
     /// <summary>The accent "#RRGGBB" of the current wallpaper; null without a picture, for an unreadable one or one without a clear colour.</summary>
-    public static string? ExtractAccentHex()
+    public static string? ExtractAccentHex() => WallpaperPath() is { } path ? ExtractAccentHex(path) : null;
+
+    /// <summary>The accent "#RRGGBB" of the picture at <paramref name="path"/>; null when unreadable or without a clear colour.</summary>
+    public static string? ExtractAccentHex(string path)
     {
-        var path = WallpaperPath();
-        if (path == null) return null;
         var sample = ReadSample(path);
         return sample == null ? null : DominantColor.Extract(sample.Bgra, sample.Width, sample.Height)?.Hex;
     }

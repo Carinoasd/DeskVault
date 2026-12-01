@@ -800,4 +800,30 @@
     <sys:String x:Key="S.Tray.Dock">浮动 Dock</sys:String>
     <sys:String x:Key="S.Set.HotkeyLaunchpad">全屏启动台（需开启浮动 Dock）</sys:String>
     <sys:String x:Key="S.Onb.EnableDock">开启浮动 Dock 与全屏启动台</sys:String>
+
+    <!-- 1.3 一键美学主题与强调色 -->
+    <sys:String x:Key="S.Set.Theme">主控台主题</sys:String>
+    <sys:String x:Key="S.Preset.Title">一键美学主题</sys:String>
+    <sys:String x:Key="S.Preset.FrostMinimal">极简白霜</sys:String>
+    <sys:String x:Key="S.Preset.MidnightGlow">深夜流光</sys:String>
+    <sys:String x:Key="S.Preset.CrystalClear">通透光影</sys:String>
+    <sys:String x:Key="S.Preset.ObsidianFocus">极暗专注</sys:String>
+    <sys:String x:Key="S.Preset.BusinessClean">商务平贴</sys:String>
+    <sys:String x:Key="S.Accent.Section">强调色与壁纸取色</sys:String>
+    <sys:String x:Key="S.Accent.Color">强调色</sys:String>
+    <sys:String x:Key="S.Accent.Wallpaper">从当前壁纸取色</sys:String>
+    <sys:String x:Key="S.Accent.PickNow">取色</sys:String>
+    <sys:String x:Key="S.Accent.Reset">重置为默认蓝</sys:String>
+    <sys:String x:Key="S.Accent.Auto">更换壁纸时自动取色</sys:String>
+    <sys:String x:Key="S.Accent.NoWallpaper">找不到壁纸图片，强调色保持不变</sys:String>
+    <sys:String x:Key="S.Accent.NoColour">壁纸没有明显的颜色，强调色保持不变</sys:String>
+    <sys:String x:Key="S.Accent.Blue">经典蓝</sys:String>
+    <sys:String x:Key="S.Accent.Ocean">深海蓝</sys:String>
+    <sys:String x:Key="S.Accent.Sky">天空青</sys:String>
+    <sys:String x:Key="S.Accent.Emerald">翡翠绿</sys:String>
+    <sys:String x:Key="S.Accent.Amber">暖琥珀</sys:String>
+    <sys:String x:Key="S.Accent.Coral">珊瑚红</sys:String>
+    <sys:String x:Key="S.Accent.Berry">莓果紫</sys:String>
+    <sys:String x:Key="S.Accent.Indigo">沉稳靛</sys:String>
+    <sys:String x:Key="S.Accent.Custom">当前强调色</sys:String>
 </ResourceDictionary>

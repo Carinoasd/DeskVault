@@ -7,6 +7,7 @@ using DeskVault.App.Services;
 using DeskVault.App.Views;
 using DeskVault.Core.Infrastructure;
 using DeskVault.Core.Models;
+using DeskVault.Core.Theming;
 using DeskVault.Win32;
 using Microsoft.Win32;
 
@@ -88,6 +89,29 @@ public sealed partial class HistoryPageViewModel : ObservableObject
 
 public sealed record LanguageOption(string Code, string Name);
 
+/// <summary>One round accent swatch on the settings page.</summary>
+public sealed partial class AccentSwatch : ObservableObject
+{
+    public AccentSwatch(string hex, string nameKey)
+    {
+        Hex = hex;
+        NameKey = nameKey;
+        Fill = ThemeService.Brush(hex);
+        RefreshName();
+    }
+
+    public string Hex { get; }
+
+    public string NameKey { get; }
+
+    public System.Windows.Media.SolidColorBrush Fill { get; }
+
+    [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private string _name = "";
+
+    public void RefreshName() => Name = Loc.T(NameKey);
+}
+
 /// <summary>Dashboard page 7: appearance, language, paths, hotkeys, whitelist, startup, backup and about.</summary>
 public sealed partial class SettingsPageViewModel : ObservableObject, IDisposable
 {
@@ -116,11 +140,68 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
             Theme = s.Theme;
             Material = s.Material;
             Language = CoreText.Normalize(s.Language);
+            SyncLook(s);
         }
         finally
         {
             _loading = wasLoading;
         }
+    }
+
+    // ------------------------------------------------------------------ 1.3: style presets and accent colour
+
+    /// <summary>The eight hand-picked accents (AccentPalette.Swatches), named in the interface language.</summary>
+    public IReadOnlyList<AccentSwatch> Swatches { get; } = AccentPalette.Swatches
+        .Zip(new[] { "S.Accent.Blue", "S.Accent.Ocean", "S.Accent.Sky", "S.Accent.Emerald", "S.Accent.Amber", "S.Accent.Coral", "S.Accent.Berry", "S.Accent.Indigo" },
+            (hex, key) => new AccentSwatch(hex, key))
+        .ToList();
+
+    /// <summary>The preset whose every value is in place (none after any tweak).</summary>
+    [ObservableProperty] private StylePresetId? _selectedPreset;
+    /// <summary>An accent that is not one of the swatches (from the wallpaper or a preset) shows as one more swatch.</summary>
+    [ObservableProperty] private bool _hasCustomAccent;
+    [ObservableProperty] private System.Windows.Media.SolidColorBrush? _customAccentFill;
+    [ObservableProperty] private string _customAccentName = "";
+    [ObservableProperty] private bool _autoWallpaperAccent;
+
+    private void SyncLook(AppSettings s)
+    {
+        SelectedPreset = StylePresets.Match(s);
+        var hex = AccentPalette.EffectiveHex(s.AccentColorHex);
+        foreach (var swatch in Swatches)
+        {
+            swatch.IsSelected = swatch.Hex == hex;
+            swatch.RefreshName();
+        }
+        HasCustomAccent = Swatches.All(w => w.Hex != hex);
+        CustomAccentFill = HasCustomAccent ? ThemeService.Brush(hex) : null;
+        CustomAccentName = Loc.T("S.Accent.Custom");
+        AutoWallpaperAccent = s.AutoWallpaperAccent;
+    }
+
+    [RelayCommand]
+    private void ApplyPreset(string? id)
+    {
+        if (Enum.TryParse<StylePresetId>(id, out var preset)) Appearance.ApplyPreset(preset);
+    }
+
+    /// <summary>A swatch: that colour, chosen by hand (no longer following the wallpaper).</summary>
+    [RelayCommand]
+    private void PickAccent(string? hex) => Appearance.SetAccent(hex);
+
+    [RelayCommand]
+    private void ResetAccent() => Appearance.SetAccent("");
+
+    /// <summary>The colour of the current wallpaper, once (the button is disabled while it is read).</summary>
+    [RelayCommand]
+    private Task PickFromWallpaper() => Appearance.PickFromWallpaperAsync(notify: true);
+
+    partial void OnAutoWallpaperAccentChanged(bool value)
+    {
+        if (_loading) return;
+        // WallpaperAccentService attaches its listener (and reads the wallpaper) or removes it when the setting is saved.
+        AppHost.Current.Settings.AutoWallpaperAccent = value;
+        Save();
     }
 
     public IReadOnlyList<LanguageOption> Languages { get; } = new[]
@@ -173,6 +254,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         PinnedPaths.Clear();
         foreach (var p in s.PinnedPaths) PinnedPaths.Add(p);
         SyncQuiet();
+        SyncLook(s);
         _loading = false;
     }
 
@@ -391,7 +473,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
             // Settings and rules are stored together: an import never leaves half of it behind.
             AppHost.Current.ReplaceSettings(backup.Settings, () => AppHost.Current.Repository.ReplaceRules(backup.Rules));
             Loc.Apply(backup.Settings.Language);
-            ThemeService.ApplyTheme(backup.Settings.Theme);
+            ThemeService.ApplyTheme(backup.Settings.Theme, backup.Settings.AccentColorHex);
             ThemeService.ApplyMaterial(backup.Settings.Material, backup.Settings.BoxOpacity);
             ThemeService.ApplyBoxShape(backup.Settings.BoxFontSize, backup.Settings.BoxCornerRadius);
             AppHost.Current.Hotkeys?.RegisterFromSettings();

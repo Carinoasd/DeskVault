@@ -62,6 +62,7 @@ public sealed class AppHost : IDisposable
     public DockService? Dock { get; private set; }
     public TopBarService? TopBar { get; private set; }
     public WeatherService? Weather { get; private set; }
+    public WallpaperAccentService? WallpaperAccent { get; private set; }
     public NativeIconService NativeIcons { get; } = new();
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "DeskVault.exe");
@@ -165,6 +166,7 @@ public sealed class AppHost : IDisposable
         Weather = new WeatherService();
         Dock = new DockService();
         TopBar = new TopBarService();
+        WallpaperAccent = new WallpaperAccentService();
         Quiet.Changed += (_, _) => DropShelf?.SetQuiet(Quiet.IsQuiet);
 
         NativeIcons.RecoverAfterCrash();
@@ -186,6 +188,8 @@ public sealed class AppHost : IDisposable
         Weather.Start();
         Dock.Start();
         TopBar.Start();
+        // Off by default: then no system listener is attached and no wallpaper is read.
+        WallpaperAccent.Start();
         Hotkeys.SetHandler(HotkeyKind.ToggleDesktop, ToggleDesktopWindows);
         Hotkeys.SetHandler(HotkeyKind.DropShelf, DropShelf.ToggleAtCursor);
         Hotkeys.SetHandler(HotkeyKind.Search, Search.Toggle);
@@ -208,7 +212,7 @@ public sealed class AppHost : IDisposable
         restored.UnreviewedWorkspaces = Repository.GetWorkspaces().Select(w => w.Id).ToList();
         Settings = restored;
         Loc.Apply(restored.Language);
-        ThemeService.ApplyTheme(restored.Theme);
+        ThemeService.ApplyTheme(restored.Theme, restored.AccentColorHex);
         ThemeService.ApplyMaterial(restored.Material, restored.BoxOpacity);
         ThemeService.ApplyBoxShape(restored.BoxFontSize, restored.BoxCornerRadius);
         SaveSettings();
@@ -238,6 +242,7 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        WallpaperAccent?.Dispose();
         TopBar?.Dispose();
         Dock?.Dispose();
         Weather?.Dispose();

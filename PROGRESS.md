@@ -932,3 +932,35 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
   - `DominantColor` 的單色、漸層、兩色面積比較、純黑白灰降級、3% 門檻、透明像素、螢光色收斂，以及 `FitWithin`。
   - 五套預設的定值、只改外觀、任何微調取消選取，以及設定 JSON／匯出匯入／`.deskvault` 備份往返與舊檔預設。
 - `ThemeAccentAuditTests`：桌布讀取的唯讀共用開檔、先關檔再解碼、`finally` 釋放每個 COM 物件、零截圖／零寫檔／日誌不含路徑、沙盒替身圖；色彩引擎不含任何 P/Invoke 或截圖 API。
+
+## Phase 2：全 App 動態強調色連動＋主控台一鍵美學預設與桌布取色 UI ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **799 / 799 通過**。
+
+### 強調色連動
+
+- `ThemeService`：`ApplyTheme(mode, accentHex)` 與保留目前強調色的 `ApplyTheme(mode)`、`ApplyAccent(hex)`。按鈕、`ToggleSwitch`、`CheckBox` 三態、`DV.Accent`／`DV.AccentSoft`／`DV.OnAccent`／`DV.WireAccent`、`Popup.Hover`／`Selected`／`Accent` 一律由 `AccentPalette.ThemeResources` 套用；WPF-UI 的系統強調色同步。白字、白色開關鈕與白色勾選固定為 `#FFFFFF`（按下時的文字也由 `#F2F7FD` 改為純白：經典色盤原本在按下狀態只有 4.39:1）。
+- 桌面玻璃：`ApplyMaterial` 記住目前材質，`Glass.Accent`／`Glass.Marquee`（霧白材質另含 `Glass.Hover`／`Glass.Selected`）由 `AccentPalette.GlassResources(材質)` 套用，切換主題或強調色時一併更新。
+- `DockTheme.UseAccent`：啟動台選中膠囊（也是 Dock 拖放插入標記）、啟動台選取框、頂部狀態列亮起的圖示、扇形選中膠囊與外框，在 `ThemeChanged` 之前換成新強調色；原本的 `P(...)` 保留經典藍，1.2 的 Dock 對比稽核照常檢查。
+- 啟動、`.deskvault` 還原與設定匯入都會帶入備份中的強調色。
+
+### 主控台設定頁
+
+- 頁首下方依序為「一鍵美學主題」（5 張預設卡）→「強調色與桌布取色」→「主控台主題」→「桌面盒子與便箋質感」。`SelectorCard` 沒有說明文字時自動收起說明列，預設卡只放圖與名稱。
+- `Wireframes.xaml`：5 幅純 XAML 向量示意圖，各有專屬漸層桌布，加上該預設的玻璃材質、透明度與圓角收納盒、該主題的迷你主控台（強調色按鈕與開關），以及該樣式與透明度的 Dock。
+- 8 顆圓形色票（`DV.Swatch`：選中時外圈＋白勾，鍵盤焦點也會顯示外圈）。強調色不在 8 色之中（來自桌布或預設）時，多一顆「目前的強調色」。「取色」與「重設為預設藍」按鈕，以及「更換桌布時自動取色」開關。
+- `Services/Appearance.cs`：`ApplyPreset` 一次套用主題、材質、圓角並存檔（Dock 依存檔後的設定換樣式與透明度）；`SetAccent`（色票、重設）會關閉「隨桌布取色」；`PickFromWallpaperAsync` 在背景執行緒取色，沒有桌布圖或沒有明顯顏色時以通知說明，強調色保持不變。
+- `Services/WallpaperAccentService.cs`：只有在設定開啟時才訂閱 `SystemEvents.UserPreferenceChanged`，只處理 `Desktop` 類別，600 ms 防抖後在背景取色，較舊的結果直接丟棄。訂閱同時登記到 `ExitResources`（強制退出也會解除），關閉設定或 `Dispose` 時解除；`AppHost.Dispose` 第一個釋放它。開啟設定時立即取色一次，啟動時若已開啟也會取色。
+- 三語新增 24 個字串鍵（預設名稱、色票名稱、取色提示等）。
+
+### 稽核與測試
+
+- `SourceAuditTests` 改寫三項配色稽核：從 `ThemeService.cs` 讀出真實底色後，與經典色盤及全色環 2,000 多組派生色盤逐一合併，檢查所有文字／底色配對、按鈕三態白字、開關與核取方塊（白鈕、白勾、與按鈕同色）。
+- `ThemeAccentAuditTests` 新增：`AccentPalette.Surfaces` 必須等於 App 的真實底色與頂部狀態列底色；`DockTheme` 經典值等於經典色盤；全色環下的啟動台膠囊、扇形膠囊與三種頂部狀態列（黑／白桌面）皆達 AA；`ThemeService` 先套用玻璃與 Dock 再發出 `ThemeChanged`；桌布監聽的防抖、只在開啟時訂閱、`Dispose` 與 `ExitResources` 釋放；設定頁的 5 張預設卡、色票、取色與開關綁定，以及版面順序。
+
+### 沙盒實機驗證（`S:` = `%TEMP%\DeskVault_Shots`）
+
+- **抓到並修正一個嚴重錯誤**：第一次沙盒取色時程式以 `0xC0000374`（堆積損毀）結束。另寫獨立測試程式逐步追蹤，確認是 WIC `CopyPixels` 的 `byte[]` 在 COM 介面中預設以 SAFEARRAY 封送，WIC 把像素寫進 SAFEARRAY 結構而毀損記憶體。改為 `[MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)]` 後，MTA 與 STA 各連續取樣 200 次皆正常；另新增稽核，禁止再出現未標記的 `[Out] byte[]`。
+- 以程式繪製的原創「暮色漸層」1920×1080 PNG（`DESKVAULT_WALLPAPER`）取色得到 `#6A2D8A`：預設卡自動取消選取，第 9 顆「目前的強調色」出現並打勾，按鈕與導覽指示改為紫色。
+- 依序套用 5 套預設，截取主控台與桌面合成圖；再於淺色、深色主題各套用 8 顆色票：按鈕白字、強調字、開關都清楚可讀（例如深色琥珀按鈕自動壓暗為 `#A96517`）。
+- 「更換桌布時自動取色」：開啟後掛上監聽，約 0.64 秒後套用桌布色，退出清單由 5 變 6；關閉後解除，退出清單回到 5；結束碼 0。

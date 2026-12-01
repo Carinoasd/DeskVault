@@ -18,6 +18,12 @@ public class SourceAuditTests
 
     private static readonly string[] Languages = { "zh-TW", "zh-CN", "en" };
 
+    private static readonly Lazy<IReadOnlyList<Theming.AccentPalette>> Palettes = new(() =>
+        new[] { Theming.AccentPalette.Classic }.Concat(ThemingTests.TortureColours().Select(Theming.AccentPalette.Derive)).ToList());
+
+    /// <summary>The classic palette and one derived from every colour of the wheel and the extreme colours (1.3 accents).</summary>
+    internal static IReadOnlyList<Theming.AccentPalette> AccentPalettes() => Palettes.Value;
+
     private static Dictionary<string, string> LoadDictionary(string lang)
     {
         var file = Path.Combine(AppDir, "Strings", $"Strings.{lang}.xaml");
@@ -161,14 +167,25 @@ public class SourceAuditTests
                      "ApplicationBackgroundBrush", "SolidBackgroundFillColorBaseBrush", "NavigationViewContentBackground", "LayerFillColorDefaultBrush",
                      "CardBackgroundFillColorDefaultBrush", "CardBackgroundFillColorSecondaryBrush", "CardStrokeColorDefaultBrush",
                      "ControlFillColorDefaultBrush", "TextFillColorPrimaryBrush", "TextFillColorSecondaryBrush", "DV.WindowBackground", "DV.NavBackground",
-                     "AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush", "AccentFillColorTertiaryBrush",
                      "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSecondaryBrush",
-                     "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed",
                      "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed",
                  })
             Assert.Matches(new Regex(@"Set\(""" + Regex.Escape(key) + @""", ""#[0-9A-F]{6}"", ""#[0-9A-F]{6}""\)"), theme);
+        // 1.3: the accent fills come from the accent palette (opaque in both themes), applied on every theme change.
+        Assert.Contains("foreach (var (key, (light, darkColor)) in accent.ThemeResources) Set(key, light, darkColor);", theme);
+        foreach (var key in new[] { "AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush", "AccentFillColorTertiaryBrush",
+                     "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed" })
+        {
+            Assert.DoesNotContain($"Set(\"{key}\"", theme);
+            foreach (var palette in AccentPalettes())
+            {
+                Assert.Matches(@"^#[0-9A-F]{6}$", palette.ThemeResources[key].Light);
+                Assert.Matches(@"^#[0-9A-F]{6}$", palette.ThemeResources[key].Dark);
+            }
+        }
 
-        // Text on the accent buttons must be readable on every accent shade (WCAG AA, 4.5:1) in both themes.
+        // Text on the accent buttons must be readable on every accent shade (WCAG AA, 4.5:1) in both themes, for the
+        // classic blue and for every colour of the wheel.
         static double Luminance(string hex)
         {
             double Channel(int i)
@@ -183,15 +200,19 @@ public class SourceAuditTests
             var m = Regex.Match(theme, @"Set\(""" + Regex.Escape(key) + @""", ""(#[0-9A-F]{6})"", ""(#[0-9A-F]{6})""\)");
             return (m.Groups[1].Value, m.Groups[2].Value);
         }
-        var text = Colors("AccentButtonForeground");
-        foreach (var background in new[] { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentFillColorDefaultBrush" })
+        foreach (var foreground in new[] { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" })
         {
-            var bg = Colors(background);
-            foreach (var (fg, back) in new[] { (text.Light, bg.Light), (text.Dark, bg.Dark) })
-            {
-                var ratio = (Luminance(fg) + 0.05) / (Luminance(back) + 0.05);
-                Assert.True(ratio >= 4.5, $"{background}: {fg} on {back} is only {ratio:0.00}:1");
-            }
+            var text = Colors(foreground);
+            foreach (var palette in AccentPalettes())
+                foreach (var background in new[] { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentFillColorDefaultBrush" })
+                {
+                    var bg = palette.ThemeResources[background];
+                    foreach (var (fg, back) in new[] { (text.Light, bg.Light), (text.Dark, bg.Dark) })
+                    {
+                        var ratio = (Luminance(fg) + 0.05) / (Luminance(back) + 0.05);
+                        Assert.True(ratio >= 4.5, $"{palette.BaseHex} {background}: {fg} on {back} is only {ratio:0.00}:1");
+                    }
+                }
         }
         var app = File.ReadAllText(Path.Combine(AppDir, "App.xaml.cs"));
         Assert.Contains("FluentWindowTheming.RegisterGlobally()", app);
@@ -393,8 +414,24 @@ public class SourceAuditTests
     public void ThemeTextColours_MeetWcagAA_InBothThemes()
     {
         var theme = File.ReadAllText(Path.Combine(AppDir, "Services", "ThemeService.cs"));
-        var palette = Regex.Matches(theme, @"Set\(""([\w.]+)"", ""(#[0-9A-F]{6}(?:[0-9A-F]{2})?)"", ""(#[0-9A-F]{6}(?:[0-9A-F]{2})?)""\)")
+        var literal = Regex.Matches(theme, @"Set\(""([\w.]+)"", ""(#[0-9A-F]{6}(?:[0-9A-F]{2})?)"", ""(#[0-9A-F]{6}(?:[0-9A-F]{2})?)""\)")
             .ToDictionary(m => m.Groups[1].Value, m => new[] { m.Groups[2].Value, m.Groups[3].Value });
+        // 1.3: the accent keys come from the accent palette; the surfaces stay literal. Every pairing is checked with the
+        // classic palette and with one derived from every colour of the wheel and the extreme colours.
+        foreach (var accent in AccentPalettes())
+        {
+            var palette = new Dictionary<string, string[]>(literal);
+            foreach (var (key, (light, dark)) in accent.ThemeResources)
+            {
+                Assert.False(literal.ContainsKey(key), key + " is set both literally and from the accent palette");
+                palette[key] = new[] { light, dark };
+            }
+            CheckThemeTextColours(palette, accent.BaseHex, alsoNoteBadge: accent.IsClassic);
+        }
+    }
+
+    private static void CheckThemeTextColours(Dictionary<string, string[]> palette, string accentHex, bool alsoNoteBadge)
+    {
         var failures = new List<string>();
 
         static (double A, double R, double G, double B) Parse(string hex)
@@ -420,7 +457,7 @@ public class SourceAuditTests
             {
                 var (l1, l2) = (Luminance(Over(text, 0)), Luminance(Over(surface, backdrop)));
                 var ratio = (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
-                if (ratio < 4.5) failures.Add($"{what}: {text} on {surface} = {ratio:0.00}:1");
+                if (ratio < 4.5) failures.Add($"accent {accentHex}, {what}: {text} on {surface} = {ratio:0.00}:1");
             }
         }
         void Pair(string text, string surface)
@@ -449,24 +486,41 @@ public class SourceAuditTests
         }
         Pair("#FFFFFF", "Popup.Accent");
 
-        var note = File.ReadAllText(Path.Combine(AppDir, "Views", "StickyNoteWindow.xaml"));
-        var badge = Regex.Match(note, @"Background=""(#[0-9A-F]{8})""\s+Visibility=""\{Binding AttentionCount");
-        Assert.True(badge.Success, "the attention badge colour is not found");
-        Check("#FFFFFF", badge.Groups[1].Value, "note attention badge");
+        if (alsoNoteBadge)
+        {
+            var note = File.ReadAllText(Path.Combine(AppDir, "Views", "StickyNoteWindow.xaml"));
+            var badge = Regex.Match(note, @"Background=""(#[0-9A-F]{8})""\s+Visibility=""\{Binding AttentionCount");
+            Assert.True(badge.Success, "the attention badge colour is not found");
+            Check("#FFFFFF", badge.Groups[1].Value, "note attention badge");
+        }
 
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
+    /// <summary>
+    /// Switches and check boxes: a white knob and a white tick on the primary button's accent fill in every state and
+    /// both themes (WCAG AA), for the classic blue (#005FB8 / #1B75D0 as in 1.2) and every derived accent.
+    /// </summary>
     [Fact]
     public void ToggleSwitches_UseTheBrightBlueTrack_AndAWhiteKnob_WithEnoughContrast()
     {
         var theme = File.ReadAllText(Path.Combine(AppDir, "Services", "ThemeService.cs"));
-        (string Light, string Dark) Colors(string key)
+        var found = new Dictionary<string, (string Light, string Dark)>(StringComparer.Ordinal);
+        (string Light, string Dark) Literal(string key)
         {
+            if (found.TryGetValue(key, out var known)) return known;
             var m = Regex.Match(theme, @"Set\(""" + Regex.Escape(key) + @""", ""(#[0-9A-F]{6})"", ""(#[0-9A-F]{6})""\)");
             Assert.True(m.Success, key + " is not set to opaque #RRGGBB colours in both themes");
-            return (m.Groups[1].Value, m.Groups[2].Value);
+            return found[key] = (m.Groups[1].Value, m.Groups[2].Value);
         }
+        Assert.Equal(("#005FB8", "#1B75D0"), Theming.AccentPalette.Classic.ThemeResources["ToggleSwitchFillOn"]);
+        foreach (var accent in AccentPalettes())
+            CheckSwitches(accent.ThemeResources, Literal);
+    }
+
+    private static void CheckSwitches(IReadOnlyDictionary<string, (string Light, string Dark)> accent, Func<string, (string Light, string Dark)> literal)
+    {
+        (string Light, string Dark) Colors(string key) => accent.TryGetValue(key, out var c) ? c : literal(key);
         static double Luminance(string hex)
         {
             double Channel(int i)
@@ -481,7 +535,6 @@ public class SourceAuditTests
             var (l1, l2) = (Luminance(a), Luminance(b));
             return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
         }
-        Assert.Equal(("#005FB8", "#1B75D0"), Colors("ToggleSwitchFillOn"));
         foreach (var state in new[] { "", "PointerOver", "Pressed" })
         {
             var fill = Colors("ToggleSwitchFillOn" + state);
