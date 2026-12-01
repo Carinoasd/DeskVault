@@ -14,7 +14,7 @@
 
 - 點 Dock 程式圖示還原最小化的視窗時，也從圖示播放反向神燈／縮放動畫（與點最小化圖磚一致）；效果設為「無」時直接還原。
 - 手動開啟免打擾時頂部狀態列不再隱藏，月亮圖示亮起強調色，可直接再點一次關閉；全螢幕程式或簡報觸發的自動免打擾照常隱藏。從托盤、Alt+Q 或命令列切換免打擾時，月亮圖示也同步更新。
-- winget 清單的預設語系改為 en-US（發行者與套件網址、授權、著作權與 `deskvault` 別名移到英文清單），繁中與簡中改為一般語系；`New-WingetManifest.ps1 -FromRelease` 的發行日期改取自 GitHub Release。
+- winget 清單的預設語系改為 en-US（發行者與套件網址、授權、著作權與 `deskvault` 別名移到英文清單），繁中與簡中改為一般語系；schema 升到 winget-pkgs 建議的 1.28.0；`New-WingetManifest.ps1 -FromRelease` 的發行日期改取自 GitHub Release。
 - 移除 repo 根目錄的內部文件 `DELIVERY_REPORT.md` 與 `SPEC.md`。
 
 ## [1.2.0] - 2026-11-29

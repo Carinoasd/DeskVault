@@ -102,19 +102,26 @@ public class PolishAuditTests
         string Read(string name) => File.ReadAllText(Path.Combine(dir, name)).Replace("\r\n", "\n");
         Assert.Contains("\nDefaultLocale: en-US\n", Read("Carinoasd.DeskVault.yaml"));
         var en = Read("Carinoasd.DeskVault.locale.en-US.yaml");
-        Assert.StartsWith("# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json", en);
+        Assert.StartsWith("# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json", en);
         Assert.Contains("\nManifestType: defaultLocale\n", en);
         foreach (var field in new[] { "PublisherUrl", "PublisherSupportUrl", "Author", "PackageUrl", "License", "LicenseUrl", "Copyright", "CopyrightUrl", "Moniker", "ShortDescription" })
             Assert.Matches(new Regex("^" + field + @": \S", RegexOptions.Multiline), en);
         foreach (var locale in new[] { "zh-TW", "zh-CN" })
         {
             var text = Read($"Carinoasd.DeskVault.locale.{locale}.yaml");
-            Assert.StartsWith("# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.9.0.schema.json", text);
+            Assert.StartsWith("# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.28.0.schema.json", text);
             Assert.Contains($"\nPackageLocale: {locale}\n", text);
             Assert.Contains("\nManifestType: locale\n", text);
             Assert.DoesNotMatch(new Regex("^(?:Moniker|PublisherUrl|PackageUrl|LicenseUrl|Copyright):", RegexOptions.Multiline), text);
         }
         Assert.Single(Directory.GetFiles(dir, "*.yaml"), f => File.ReadAllText(f).Contains("ManifestType: defaultLocale"));
+        // The schema winget-pkgs recommends, the same in every file.
+        foreach (var file in Directory.GetFiles(dir, "*.yaml"))
+        {
+            var text = File.ReadAllText(file).Replace("\r\n", "\n");
+            Assert.Contains(".1.28.0.schema.json\n", text);
+            Assert.EndsWith("\nManifestVersion: 1.28.0\n", text);
+        }
     }
 
     [Fact]

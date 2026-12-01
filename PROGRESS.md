@@ -875,7 +875,7 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 ### 公開門面與 winget
 
 - 移除內部文件 `DELIVERY_REPORT.md`、`SPEC.md`（沒有測試引用，本檔的出處說明同步改寫）；`CHANGELOG.md` 的「macOS 式」改為「懸浮弧線」。
-- winget：`DefaultLocale` 改為 `en-US`；`PublisherUrl`、`PublisherSupportUrl`、`Author`、`PackageUrl`、`LicenseUrl`、`Copyright`、`CopyrightUrl`、`Moniker` 移到 `locale.en-US.yaml`（`defaultLocale`），`zh-TW`／`zh-CN` 為一般 `locale`。`New-WingetManifest.ps1 -Version 1.2.0 -FromRelease` 產生清單（發行日期改取 Release 的 2026-11-29；SHA-256 與 GitHub 對 Release 資產計算的 digest 一致），`winget validate` 通過。
+- winget：`DefaultLocale` 改為 `en-US`；`PublisherUrl`、`PublisherSupportUrl`、`Author`、`PackageUrl`、`LicenseUrl`、`Copyright`、`CopyrightUrl`、`Moniker` 移到 `locale.en-US.yaml`（`defaultLocale`），`zh-TW`／`zh-CN` 為一般 `locale`。schema 由 1.9.0 升到 winget-pkgs 建議的 1.28.0。`New-WingetManifest.ps1 -Version 1.2.0 -FromRelease` 產生清單（發行日期改取 Release 的 2026-11-29；SHA-256 與 GitHub 對 Release 資產計算的 digest 一致），`winget validate` 通過。
 
 ### 命令列遙控 `--cmd`
 

@@ -1,6 +1,6 @@
 # winget 套件清單
 
-`templates/` 是 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) 使用的多檔清單（schema 1.9.0）：
+`templates/` 是 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) 使用的多檔清單（schema 1.28.0，winget-pkgs 目前建議的版本）：
 
 | 檔案 | 內容 |
 |---|---|
