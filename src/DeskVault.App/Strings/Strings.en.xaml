@@ -233,7 +233,7 @@
 
     <!-- Auto archive page -->
     <sys:String x:Key="S.Tidy.Question">How should loose desktop files be archived?</sys:String>
-    <sys:String x:Key="S.Tidy.Mode.Suggest">Suggest mode (recommended)</sys:String>
+    <sys:String x:Key="S.Tidy.Mode.Suggest">Suggest (recommended)</sys:String>
     <sys:String x:Key="S.Tidy.Mode.Suggest.Desc">Only reminds you; nothing moves until you confirm.</sys:String>
     <sys:String x:Key="S.Tidy.Mode.Auto">Silent auto mode</sys:String>
     <sys:String x:Key="S.Tidy.Mode.Auto.Desc">Archives after the cooldown, one-click undo.</sys:String>
@@ -267,9 +267,9 @@
     <sys:String x:Key="S.Rule.DeleteConfirm">Delete rule "{0}"?</sys:String>
     <sys:String x:Key="S.Rule.ResetConfirm">Restore the engineer rule pack?</sys:String>
     <sys:String x:Key="S.Rule.ResetDetail">All current rules are replaced by the defaults.</sys:String>
-    <sys:String x:Key="S.Rule.And"> and </sys:String>
-    <sys:String x:Key="S.Rule.Or"> or </sys:String>
-    <sys:String x:Key="S.Rule.CooldownShort"> (cooldown {0} days)</sys:String>
+    <sys:String x:Key="S.Rule.And" xml:space="preserve"> and </sys:String>
+    <sys:String x:Key="S.Rule.Or" xml:space="preserve"> or </sys:String>
+    <sys:String x:Key="S.Rule.CooldownShort" xml:space="preserve"> (cooldown {0} days)</sys:String>
     <sys:String x:Key="S.Rule.Field.ExtensionIn">Extension is one of</sys:String>
     <sys:String x:Key="S.Rule.Field.NameContains">Name contains</sys:String>
     <sys:String x:Key="S.Rule.Field.NameStartsWith">Name starts with</sys:String>
@@ -426,7 +426,7 @@
     <sys:String x:Key="S.Set.OpenData">Data folder</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">Logs folder</sys:String>
     <sys:String x:Key="S.Set.SharedFolderConfirm">Other accounts can access this folder. Use it for archives anyway?</sys:String>
-    <sys:String x:Key="S.Set.SharedFolderDetail">{0}
+    <sys:String x:Key="S.Set.SharedFolderDetail" xml:space="preserve">{0}
 Other users of this PC may be able to read archived screenshots and documents. DeskVault does not change the permissions of folders you choose.</sys:String>
 
     <!-- Background archive -->

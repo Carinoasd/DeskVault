@@ -150,6 +150,10 @@ public partial class DashboardWindow
             if (_cache.TryGetValue(serviceType, out var page)) return page;
             if (!typeof(FrameworkElement).IsAssignableFrom(serviceType)) return null;
             page = Activator.CreateInstance(serviceType)!;
+            // The navigation frame stops inherited values (InheritanceBehavior.SkipToAppNow), so a page would otherwise draw
+            // in the system message font (Microsoft JhengHei UI on a Chinese Windows): kanji in Chinese shapes, Cyrillic
+            // without its semibold. Every page takes the interface language's font itself.
+            ((FrameworkElement)page).SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "DV.FontFamily");
             _cache[serviceType] = page;
             return page;
         }

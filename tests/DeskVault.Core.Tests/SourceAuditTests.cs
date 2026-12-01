@@ -6,7 +6,7 @@ using System.Xml.Linq;
 namespace DeskVault.Core.Tests;
 
 /// <summary>
-/// Static audits of the WPF project: every UI string key exists in all three language dictionaries,
+/// Static audits of the WPF project: every UI string key exists in all ten language dictionaries,
 /// the dictionaries stay in sync, and no placeholder code (TODO / NotImplementedException) ships.
 /// </summary>
 public class SourceAuditTests
@@ -16,7 +16,7 @@ public class SourceAuditTests
 
     private static string AppDir => Path.Combine(RepoRoot(), "src", "DeskVault.App");
 
-    private static readonly string[] Languages = { "zh-TW", "zh-CN", "en" };
+    private static readonly string[] Languages = { "zh-TW", "zh-CN", "en", "ja", "ko", "de", "ru", "es", "pt-BR", "fr" };
 
     private static readonly Lazy<IReadOnlyList<Theming.AccentPalette>> Palettes = new(() =>
         new[] { Theming.AccentPalette.Classic }.Concat(ThemingTests.TortureColours().Select(Theming.AccentPalette.Derive)).ToList());

@@ -267,9 +267,9 @@
     <sys:String x:Key="S.Rule.DeleteConfirm">删除规则“{0}”？</sys:String>
     <sys:String x:Key="S.Rule.ResetConfirm">恢复工程师默认规则包？</sys:String>
     <sys:String x:Key="S.Rule.ResetDetail">当前所有规则会被默认规则包替换。</sys:String>
-    <sys:String x:Key="S.Rule.And"> 且 </sys:String>
-    <sys:String x:Key="S.Rule.Or"> 或 </sys:String>
-    <sys:String x:Key="S.Rule.CooldownShort">（冷却 {0} 天）</sys:String>
+    <sys:String x:Key="S.Rule.And" xml:space="preserve"> 且 </sys:String>
+    <sys:String x:Key="S.Rule.Or" xml:space="preserve"> 或 </sys:String>
+    <sys:String x:Key="S.Rule.CooldownShort" xml:space="preserve">（冷却 {0} 天）</sys:String>
     <sys:String x:Key="S.Rule.Field.ExtensionIn">扩展名属于</sys:String>
     <sys:String x:Key="S.Rule.Field.NameContains">文件名包含</sys:String>
     <sys:String x:Key="S.Rule.Field.NameStartsWith">文件名开头为</sys:String>
@@ -426,7 +426,7 @@
     <sys:String x:Key="S.Set.OpenData">数据文件夹</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">日志文件夹</sys:String>
     <sys:String x:Key="S.Set.SharedFolderConfirm">其他账户也能访问这个文件夹，仍要用来存放归档吗？</sys:String>
-    <sys:String x:Key="S.Set.SharedFolderDetail">{0}
+    <sys:String x:Key="S.Set.SharedFolderDetail" xml:space="preserve">{0}
 这台电脑的其他用户可能读到归档进去的截图与文档。DeskVault 不会更改您自选文件夹的权限。</sys:String>
 
     <!-- 后台归档 -->

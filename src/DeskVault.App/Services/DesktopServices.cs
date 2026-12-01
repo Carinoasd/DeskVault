@@ -100,7 +100,7 @@ public sealed class HotkeyService : IDisposable
         Register(HotkeyKind.ToggleDesktop, s.HotkeyToggleDesktop, failed);
         // Alt+L only while the dock is on: upgrading from 1.1 never takes a new key away from other programs.
         Register(HotkeyKind.Launchpad, s.DockEnabled ? s.HotkeyLaunchpad : "", failed);
-        if (failed.Count > 0) ToastService.ShowInfo(Loc.T("S.Toast.HotkeyConflict"), string.Join("、", failed));
+        if (failed.Count > 0) ToastService.ShowInfo(Loc.T("S.Toast.HotkeyConflict"), Loc.JoinList(failed));
         return failed;
     }
 

@@ -20,15 +20,15 @@ public static class DiagnosticsCapture
 
     /// <summary>
     /// Sandbox walkthrough: a monitor-sized picture of DeskVault's own desktop windows (boxes, notes, launchpad, dock and
-    /// its pop-ups) at their places on screen, over a wallpaper gradient. Rendered from DeskVault's visuals, not
-    /// captured from the screen, so nothing else on the computer can appear in it.
+    /// its pop-ups; the dashboard too when asked) at their places on screen, over a wallpaper gradient. Rendered from
+    /// DeskVault's visuals, not captured from the screen, so nothing else on the computer can appear in it.
     /// </summary>
     /// <remarks>
     /// The dock's wave lives in render transforms that a VisualBrush snapshot can miss, so the dock is taken as Windows
     /// composes it (PrintWindow of that one window): for a moment its transparent background becomes the matching crop
     /// of the same wallpaper, so it fits in seamlessly. Everything else is rendered from its visuals.
     /// </remarks>
-    public static void CaptureComposite(string name)
+    public static void CaptureComposite(string name, bool includeDashboard = false)
     {
         if (TargetFolder == null) return;
         var monitor = AppHost.Current.Dock?.Window?.Monitor ?? Win32.DesktopLayerHelper.PrimaryMonitor();
@@ -53,7 +53,7 @@ public static class DiagnosticsCapture
 
         static int Rank(Window w) => w switch
         {
-            Views.LaunchpadWindow => 1,
+            Views.LaunchpadWindow or Views.DashboardWindow => 1,
             Views.DockWindow => 2,
             Views.DockStackPopup or Views.DockPreviewWindow or Views.DockFanPopup or Views.DockWeatherPopup or Views.TopBarWindow => 3,
             Views.GenieOverlayWindow => 4,
@@ -61,7 +61,8 @@ public static class DiagnosticsCapture
         };
         var windows = Application.Current.Windows.OfType<Window>()
             .Where(w => w.IsVisible && w.ActualWidth >= 4 && w.ActualHeight >= 4)
-            .Where(w => w is Views.ShelfBoxWindow or Views.StickyNoteWindow or Views.LaunchpadWindow or Views.DockWindow or Views.DockStackPopup or Views.DockPreviewWindow or Views.DockFanPopup or Views.GenieOverlayWindow or Views.DockWeatherPopup or Views.TopBarWindow)
+            .Where(w => w is Views.ShelfBoxWindow or Views.StickyNoteWindow or Views.LaunchpadWindow or Views.DockWindow or Views.DockStackPopup or Views.DockPreviewWindow or Views.DockFanPopup or Views.GenieOverlayWindow or Views.DockWeatherPopup or Views.TopBarWindow
+                        || includeDashboard && w is Views.DashboardWindow)
             .OrderBy(Rank)
             .ToList();
         Rect Place(Window w)

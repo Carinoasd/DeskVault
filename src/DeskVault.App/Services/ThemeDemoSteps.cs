@@ -78,13 +78,91 @@ public static class ThemeDemoSteps
             }
         }
         Add("v13_reset", () => Appearance.ApplyPreset(StylePresetId.FrostMinimal));
+
+        // 1.3 README pictures: 69 the settings page in the classic light look, 70 "Midnight Glow" on the dashboard and the
+        // desktop together, and (run with --lang ja / de) 71 / 72 the settings page in Japanese and German.
+        Add("v13_shot69", () =>
+        {
+            Appearance.ApplyPreset(StylePresetId.FrostMinimal);
+            Views.DashboardLauncher.DemoOpenAtTop(Views.DashboardPage.Settings);
+        });
+        Add("v13_shot69_cap", () => CaptureDashboard("69-presets-and-accent"));
+        Add("v13_shot70", () =>
+        {
+            Appearance.ApplyPreset(StylePresetId.MidnightGlow);
+            Views.DashboardLauncher.DemoOpenAtTop(Views.DashboardPage.Settings);
+        });
+        Add("v13_shot70_cap", () => DiagnosticsCapture.CaptureComposite("70-preset-midnight-glow", includeDashboard: true));
+        Add("v13_shot_lang", () =>
+        {
+            Appearance.ApplyPreset(StylePresetId.FrostMinimal);
+            Views.DashboardLauncher.DemoOpenAtTop(Views.DashboardPage.Settings);
+        });
+        Add("v13_shot_lang_cap", () => CaptureDashboard(Loc.Current switch
+        {
+            "ja" => "71-i18n-japanese",
+            "de" => "72-i18n-german",
+            var other => "i18n-" + other,
+        }));
+
+        // 1.3 ten languages (run with --lang): the welcome wizard of a fresh sandbox, then every dashboard page and the
+        // longer settings and dock pages further down, each saved with the language in its name for the visual check.
+        Add("v13_wizard_1", () => CaptureWizard(1));
+        Add("v13_wizard_2", () => SetWizardStep(2));
+        Add("v13_wizard_2_cap", () => CaptureWizard(2));
+        Add("v13_wizard_3", () => SetWizardStep(3));
+        Add("v13_wizard_3_cap", () => CaptureWizard(3));
+        Add("v13_wizard_finish", () => Views.OnboardingWizard.Current?.FinishWizard());
+        foreach (var page in Enum.GetValues<Views.DashboardPage>())
+        {
+            Add("v13_page_" + page, () => Views.DashboardLauncher.DemoOpenAtTop(page));
+            Add("v13_page_" + page + "_cap", () => CaptureDashboard($"i18n-{Loc.Current}-{page}", scan: page.ToString()));
+        }
+        foreach (var (page, offset) in new[] { (Views.DashboardPage.Settings, 700), (Views.DashboardPage.Settings, 1400), (Views.DashboardPage.Settings, 2100),
+                     (Views.DashboardPage.Dock, 700), (Views.DashboardPage.Dock, 1400), (Views.DashboardPage.Shelves, 700) })
+        {
+            Add($"v13_page_{page}_{offset}", () => Views.DashboardLauncher.DemoShowScrolled(page, offset));
+            Add($"v13_page_{page}_{offset}_cap", () => CaptureDashboard($"i18n-{Loc.Current}-{page}-{offset}", scan: $"{page} +{offset}"));
+        }
+        // Quick search (its key legend is the longest line of every language) and the drop shelf with a few entries.
+        Add("v13_search", () => AppHost.Current.Search?.ShowWithQuery("de"));
+        Add("v13_search_cap", () => CaptureAndScan<Views.QuickSearchWindow>("search"));
+        Add("v13_dropshelf", () =>
+        {
+            if (AppHost.Current.DropShelf is not { } shelf) return;
+            shelf.ViewModel.Add(Directory.EnumerateFileSystemEntries(DataPaths.UserDesktop).Take(4));
+            shelf.ShowPinned();
+        });
+        Add("v13_dropshelf_cap", () => CaptureAndScan<Views.DropShelfWindow>("drop shelf"));
+    }
+
+    private static void CaptureAndScan<T>(string label) where T : Window
+    {
+        if (Application.Current.Windows.OfType<T>().FirstOrDefault(w => w.IsVisible) is not { } w) return;
+        DiagnosticsCapture.CaptureWindow(w, $"i18n-{Loc.Current}-{label.Replace(' ', '-')}");
+        TruncationScan.Log(w, label);
+    }
+
+    private static void SetWizardStep(int step)
+    {
+        if (Views.OnboardingWizard.Current is { } w) w.ViewModel.Step = step;
+    }
+
+    private static void CaptureWizard(int step)
+    {
+        if (Views.OnboardingWizard.Current is not { } w) return;
+        DiagnosticsCapture.CaptureWindow(w, $"i18n-{Loc.Current}-wizard{step}");
+        TruncationScan.Log(w, "wizard step " + step);
     }
 
     private static void Add(string name, Action step) => DiagnosticsCapture.Steps.Add((name, step));
 
-    private static void CaptureDashboard(string name)
+    /// <summary>Saves the dashboard as <paramref name="name"/>; with <paramref name="scan"/>, also logs every text that does not fit.</summary>
+    private static void CaptureDashboard(string name, string? scan = null)
     {
-        if (Views.DashboardLauncher.Window is { } w) DiagnosticsCapture.CaptureWindow(w, name);
+        if (Views.DashboardLauncher.Window is not { } w) return;
+        DiagnosticsCapture.CaptureWindow(w, name);
+        if (scan != null) TruncationScan.Log(w, scan);
     }
 
     /// <summary>

@@ -87,8 +87,6 @@ public sealed partial class HistoryPageViewModel : ObservableObject
     }
 }
 
-public sealed record LanguageOption(string Code, string Name);
-
 /// <summary>One round accent swatch on the settings page.</summary>
 public sealed partial class AccentSwatch : ObservableObject
 {
@@ -204,12 +202,8 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         Save();
     }
 
-    public IReadOnlyList<LanguageOption> Languages { get; } = new[]
-    {
-        new LanguageOption(CoreText.TraditionalChinese, "繁體中文"),
-        new LanguageOption(CoreText.SimplifiedChinese, "简体中文"),
-        new LanguageOption(CoreText.English, "English"),
-    };
+    /// <summary>The ten interface languages, each by its own name.</summary>
+    public IReadOnlyList<LanguageOption> Languages => Loc.Languages;
 
     public ObservableCollection<string> PinnedPaths { get; } = new();
 
@@ -419,7 +413,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         s.HotkeyLaunchpad = Normalize(HotkeyLaunchpad);
         Save();
         var failed = AppHost.Current.Hotkeys?.RegisterFromSettings() ?? Array.Empty<string>();
-        HotkeyMessage = failed.Count == 0 ? Loc.T("S.Set.HotkeysApplied") : Loc.F("S.Set.HotkeysFailed", string.Join("、", failed));
+        HotkeyMessage = failed.Count == 0 ? Loc.T("S.Set.HotkeysApplied") : Loc.F("S.Set.HotkeysFailed", Loc.JoinList(failed));
     }
 
     private static string Normalize(string text) => HotkeyGesture.TryParse(text, out var g) ? g.ToString() : "";

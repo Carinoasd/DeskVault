@@ -973,7 +973,7 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 
 - `CoreText`：
   - `SupportedLanguages` 擴充為 10 語（zh-TW、zh-CN、en、ja、ko、de、ru、es、pt-BR、fr），每列翻譯依此順序排列。
-  - 預設分類、收納盒、分頁、便箋、預設規則、歸檔子資料夾、處理訊息、操作歷史批次說明、Dock 天氣短詞，共 54 個詞條，皆補齊 7 種新語言的道地翻譯。系統名稱沿用各語言 Windows 的官方用語（ごみ箱、휴지통、Papierkorb、Корзина、Papelera de reciclaje、Lixeira、Corbeille；PC、내 PC、Dieser PC、Этот компьютер、Este equipo、Este Computador、Ce PC）；俄文的數量寫成「(элементов: {0})」，避開複數變格；天氣詞選用 Dock 圖磚放得下的預報短詞（Malооблачно 改為「Малооблачно」、Éclaircies、Poucas nuvens 等）。
+  - 預設分類、收納盒、分頁、便箋、預設規則、歸檔子資料夾、處理訊息、操作歷史批次說明、Dock 天氣短詞，共 53 個詞條，皆補齊 7 種新語言的道地翻譯。系統名稱沿用各語言 Windows 的官方用語（ごみ箱、휴지통、Papierkorb、Корзина、Papelera de reciclaje、Lixeira、Corbeille；PC、내 PC、Dieser PC、Этот компьютер、Este equipo、Este Computador、Ce PC）；俄文的數量寫成「(элементов: {0})」，避開複數變格；天氣詞選用 Dock 圖磚放得下的預報短詞（Малооблачно、Éclaircies、Poucas nuvens 等）。
   - 系統語系偵測只比對語言主標籤：ja→ja、ko→ko、de→de、ru→ru、es→es、pt→pt-BR、fr→fr、zh-Hans/CN/SG→zh-CN、其他中文→zh-TW，其餘一律英文。`kok`、`dsb`、`frr` 這類開頭字母相同的語言不會被誤判。
   - 新增 `Supported()`（只接受完全相符的語言碼）與 `Keys`；`AllTranslations` 涵蓋 10 語，任何語言建立的預設收件匣與分類分頁都能被認出。
 - `AppSettings.Normalize`：語言白名單改讀 `CoreText.Supported`，不再寫死三語。
@@ -986,5 +986,52 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 
 ### 測試
 
-- 新增 `I18nCoreTests`（71 項）：10 語順序；31 種系統語系的偵測（含 `es-419`、`pt-PT`、`zh_CN`、`kok-IN`、`dsb-DE`、空字串）；`Normalize`／`Supported`；每個 Core 詞條 10 語皆有內容、佔位符一致、使用該語言的文字系統，日、韓、俄文沒有直接沿用英文；歸檔資料夾名稱在 10 語下都是合法檔名；各語言的預設名稱辨識與預設規則；日曆月份（含俄文主格與長度上限）；頂部狀態列時鐘（含俄文屬格與一整週）；天氣地名語言與請求網址；語言設定經 `Normalize`、資料庫與設定匯出往返。
+- 新增 `I18nCoreTests`（72 項）：10 語順序；31 種系統語系的偵測（含 `es-419`、`pt-PT`、`zh_CN`、`kok-IN`、`dsb-DE`、空字串）；`Normalize`／`Supported`；每個 Core 詞條 10 語皆有內容、佔位符一致、使用該語言的文字系統，日、韓、俄文沒有直接沿用英文；歸檔資料夾名稱在 10 語下都是合法檔名；各語言的預設名稱辨識與預設規則；日曆月份（含俄文主格與長度上限）；頂部狀態列時鐘（含俄文屬格與一整週）；天氣地名語言與請求網址；語言設定經 `Normalize`、資料庫與設定匯出往返。
 - 既有測試配合規格更新：`ja-JP` 的偵測結果改為 `ja`（另以 `it-IT` 驗證未支援語系仍為英文）；天氣詞改為依語言檢查文字系統；設定修復測試的「無效語言」由已支援的 `fr` 改為 `it`。
+
+## Phase 4：App 層 7 份完整字典、字型、引導精靈、10 語稽核與防截字檢查 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **883 / 883 通過**。
+
+### 7 份新字典
+
+- `Strings.{ja,ko,de,ru,es,pt-BR,fr}.xaml`：各 759 條，鍵與順序和 `Strings.zh-TW.xaml`／`en` 完全一致，含 Phase 2 新增的美學預設、色票與桌布取色字串。
+- 由 7 個翻譯代理平行完成。每份都附語言專屬術語表，與 Core 已用的分類名稱、收件匣、預設便箋名一致，並一律採用該語言 Windows 的正式用語（設定、資源回收筒、此電腦、檔案總管、桌面、下載、工作列、以系統管理員執行、深淺色等）。
+- 各語言語氣：日文です／ます、韓文 -습니다、德文 Sie、法文 vous、西文與葡文採目前 Windows 的 tú／você、俄文 вы 且不用 ё；各用自己的引號。法文在 `: ; ! ?` 前與 « » 內使用不換行空格。俄文數量寫成「Элементов: {0}」，避開複數變格。
+- 每份都通過自訂驗證腳本：鍵順序、`{0}` 佔位符、`{ArchiveRoot}` 等範本變數、換行數、UTF-8 無 BOM。與英文相同的條目逐一確認，只限產品名、單位，以及該語言 Windows 原樣使用的詞（如德文 Desktop／Downloads／Backup、法文 Volume）。
+
+### 字型、語言選單與引導精靈
+
+- `Loc.FontStack`：日文 `Segoe UI Variable Text, Segoe UI, Yu Gothic UI, Meiryo UI`，韓文 `…, Malgun Gothic`，德、俄、西、葡、法與英文 `Segoe UI Variable Text, Segoe UI`，中文維持原樣。
+- `Loc.Languages`：10 語母語自稱（繁體中文、简体中文、English、日本語、한국어、Deutsch、Русский、Español、Português (Brasil)、Français），設定頁與引導精靈共用。
+- 歡迎精靈：步驟指示列右側加上地球圖示＋語言下拉選單，每一步都看得到。切換後整個介面立即換語言並存檔；以舊語言產生的磁碟標籤與智慧分類預覽會重新產生，已選的歸檔位置保留。
+- `DeskVault.App.csproj` 的 `SatelliteResourceLanguages` 加上 7 種新語言，自封裝執行檔也帶上 .NET／WPF 內建文字（例如文字框的剪下、複製、貼上選單）。目標框架不變。
+- 清單分隔符號改用 `Loc.JoinList`：中文與日文用「、」，其他語言用「, 」（快捷鍵衝突訊息）。
+
+### 實機檢查時抓到並修正的問題（其中三個早在 1.2 就存在）
+
+1. **主控台頁面一直沒吃到介面字型**：WPF-UI 以 Frame 承載頁面，而 Frame 會切斷繼承（`InheritanceBehavior.SkipToAppNow`），所以頁面使用的是系統訊息字型（中文 Windows 上是 Microsoft JhengHei UI）。結果日文漢字被畫成中文字形，俄文半粗體標題的西里爾字變成細體。改為建立頁面時直接 `SetResourceReference(TextElement.FontFamilyProperty, "DV.FontFamily")`，並加入稽核。
+2. **XAML 會吃掉字串前後的空白**：所有語言的規則摘要都黏成「…jpgandName contains…」，冷卻期後綴也黏在前一個字上；兩行的共用資料夾警告被壓成一行。10 份字典的 `S.Rule.And`／`S.Rule.Or`／`S.Rule.CooldownShort`／`S.Set.SharedFolderDetail` 都加上 `xml:space="preserve"`，並以稽核要求日後凡有前後空白或換行的字串都必須標記。
+3. **英文本身就有截字**：選擇卡「Suggest mode (recommended)」需要 197–210 px，卡片只有 188 px，改為「Suggest (recommended)」。快速搜尋視窗的按鍵說明列在英文與所有語言都會被截斷，改為可換行。
+4. 操作歷史的操作小標籤原本固定 64 px，迫使西、德、俄文改用不自然的縮寫。改用 `SharedSizeGroup`，所有小標籤自動取該語言最寬的寬度，換回「Renombrar」「Verschoben／Umbenannt」「Переименование」。
+5. 依量測縮短個別譯文：俄文「Место по умолчанию」、德文與法文的選擇卡說明、巴葡的 ZIP 按鈕與「Não incomodar」（Windows 11 巴西版用語）。
+6. Core 用詞對齊介面：韓文「자동 정리」、日文「自動整理」、西文「agregar」「Copiado en」，法文大寫「Bureau」「Corbeille」並加不換行空格。
+
+### 自動截字掃描與目視檢查
+
+- 新增 `TruncationScan`（只在沙盒示範中使用）：依文字本身的字型量測每個可見 TextBlock，單行文字超出可用寬度，或換行文字超出高度上限，就記入日誌。
+- `ThemeDemoSteps` 依序走過：歡迎精靈 3 步、主控台 9 頁、設定頁捲到 700／1400／2100、Dock 頁捲到 700／1400、收納盒頁捲到 700、快速搜尋、暫存架，每種語言 20 個畫面。
+- 結果：修正後，**10 種語言 × 20 個畫面，共 200 個畫面截字 0、錯誤日誌 0**。
+- 在 `%TEMP%` 沙盒（`S:`）目視檢查日、韓、德、俄的主控台、設定頁（預設卡、色票、主題與材質卡）、Dock 設定頁與歡迎精靈：零缺字方塊、零截字、零版面重疊。日文使用 Yu Gothic UI 的日文字形，俄文標題的西里爾字為正確半粗體。
+
+### 稽核與測試
+
+- `SourceAuditTests` 的 `Languages` 擴充為 10 語：10 份字典鍵集合一致、使用中的鍵都存在、動態鍵族完整、沒有空值、佔位符一致、XML 合法。
+- 新增 `I18nAppAuditTests`：
+  - 日、韓、俄文每條都含該語言的文字系統，例外只有日文 Windows 寫作「PC」的此電腦。
+  - 德、西、葡、法文沒有遺留英文（逐條列出允許的同形字），且確實使用該語言的重音字母。
+  - 每個需要空白或換行的字串都有 `xml:space="preserve"`。
+  - 各語言字型堆疊正確，主控台頁面自行套用介面字型。
+  - 設定頁與歡迎精靈的語言選單列出 10 語母語自稱，精靈切換語言時會套用、存檔並重新產生內容。
+  - `SatelliteResourceLanguages` 含 10 語，目標框架不變。
+- `DockResourceAuditTests` 配合 `CaptureComposite` 新增的選用參數調整簽章比對。
