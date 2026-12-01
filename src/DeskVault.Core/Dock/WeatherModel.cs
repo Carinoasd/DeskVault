@@ -42,14 +42,23 @@ public static class WeatherModel
         return clean.Length > MaxCityLength ? clean[..MaxCityLength].Trim() : clean;
     }
 
-    /// <summary>The geocoding request for a city (null for an empty name).</summary>
+    /// <summary>The geocoding request for a city (null for an empty name), with place names in the interface language.</summary>
     public static Uri? GeocodingUri(string city, string language)
     {
         var clean = CleanCity(city);
         if (clean.Length == 0) return null;
-        var lang = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";
-        return new Uri("https://geocoding-api.open-meteo.com/v1/search?name=" + Uri.EscapeDataString(clean) + "&count=1&language=" + lang + "&format=json");
+        return new Uri("https://geocoding-api.open-meteo.com/v1/search?name=" + Uri.EscapeDataString(clean) + "&count=1&language="
+                       + GeocodingLanguage(language) + "&format=json");
     }
+
+    /// <summary>Open-Meteo's language code for place names: zh, en, ja, ko, de, ru, es, pt or fr.</summary>
+    public static string GeocodingLanguage(string? language) =>
+        string.IsNullOrWhiteSpace(language) ? "en" : CoreText.Normalize(language) switch
+        {
+            CoreText.TraditionalChinese or CoreText.SimplifiedChinese => "zh",
+            CoreText.BrazilianPortuguese => "pt",
+            var l => l,
+        };
 
     /// <summary>The forecast request for a place: current weather and today's high and low, in the place's time zone.</summary>
     public static Uri ForecastUri(double latitude, double longitude) =>

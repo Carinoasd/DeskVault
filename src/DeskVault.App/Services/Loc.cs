@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
+using System.Windows.Markup;
 using System.Windows.Media;
 using DeskVault.Core.Infrastructure;
 
@@ -23,7 +25,18 @@ public static class Loc
         var app = Application.Current;
         if (app == null) return;
         var merged = app.Resources.MergedDictionaries;
-        var dict = new ResourceDictionary { Source = new Uri($"pack://application:,,,/DeskVault;component/Strings/Strings.{lang}.xaml", UriKind.Absolute) };
+        ResourceDictionary dict;
+        try
+        {
+            dict = Load(lang);
+        }
+        catch (Exception ex) when (ex is IOException or XamlParseException)
+        {
+            // A dictionary that cannot be read never leaves the interface without text: English stands in.
+            AppLogger.Warn("Strings for " + lang + " could not be loaded; English is used", ex);
+            lang = CoreText.English;
+            dict = Load(lang);
+        }
         var existing = merged.FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains(Marker, StringComparison.OrdinalIgnoreCase)
                                                   || d.Source != null && d.Source.OriginalString.StartsWith("Strings/", StringComparison.OrdinalIgnoreCase));
         if (existing != null) merged[merged.IndexOf(existing)] = dict;
@@ -43,6 +56,9 @@ public static class Loc
         Current = lang;
         LanguageChanged?.Invoke(null, EventArgs.Empty);
     }
+
+    private static ResourceDictionary Load(string lang) =>
+        new() { Source = new Uri($"pack://application:,,,/DeskVault;component/Strings/Strings.{lang}.xaml", UriKind.Absolute) };
 
     public static string T(string key)
     {

@@ -964,3 +964,27 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 - 以程式繪製的原創「暮色漸層」1920×1080 PNG（`DESKVAULT_WALLPAPER`）取色得到 `#6A2D8A`：預設卡自動取消選取，第 9 顆「目前的強調色」出現並打勾，按鈕與導覽指示改為紫色。
 - 依序套用 5 套預設，截取主控台與桌面合成圖；再於淺色、深色主題各套用 8 顆色票：按鈕白字、強調字、開關都清楚可讀（例如深色琥珀按鈕自動壓暗為 `#A96517`）。
 - 「更換桌布時自動取色」：開啟後掛上監聽，約 0.64 秒後套用桌布色，退出清單由 5 變 6；關閉後解除，退出清單回到 5；結束碼 0。
+
+## Phase 3：Core 層全球 10 語基礎設施 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **872 / 872 通過**。
+
+### 變更
+
+- `CoreText`：
+  - `SupportedLanguages` 擴充為 10 語（zh-TW、zh-CN、en、ja、ko、de、ru、es、pt-BR、fr），每列翻譯依此順序排列。
+  - 預設分類、收納盒、分頁、便箋、預設規則、歸檔子資料夾、處理訊息、操作歷史批次說明、Dock 天氣短詞，共 54 個詞條，皆補齊 7 種新語言的道地翻譯。系統名稱沿用各語言 Windows 的官方用語（ごみ箱、휴지통、Papierkorb、Корзина、Papelera de reciclaje、Lixeira、Corbeille；PC、내 PC、Dieser PC、Этот компьютер、Este equipo、Este Computador、Ce PC）；俄文的數量寫成「(элементов: {0})」，避開複數變格；天氣詞選用 Dock 圖磚放得下的預報短詞（Malооблачно 改為「Малооблачно」、Éclaircies、Poucas nuvens 等）。
+  - 系統語系偵測只比對語言主標籤：ja→ja、ko→ko、de→de、ru→ru、es→es、pt→pt-BR、fr→fr、zh-Hans/CN/SG→zh-CN、其他中文→zh-TW，其餘一律英文。`kok`、`dsb`、`frr` 這類開頭字母相同的語言不會被誤判。
+  - 新增 `Supported()`（只接受完全相符的語言碼）與 `Keys`；`AllTranslations` 涵蓋 10 語，任何語言建立的預設收件匣與分類分頁都能被認出。
+- `AppSettings.Normalize`：語言白名單改讀 `CoreText.Supported`，不再寫死三語。
+- `Dock/DateWords.cs`（新）：德、俄、西、葡、法的月份與星期縮寫直接寫在程式裡，不依賴各版 Windows 不同的 NLS／ICU 資料。俄文日曆圖磚用主格（май），日期中用屬格（4 мая）。
+- `DockCalendar.MonthLabel`：日 `12月`、韓 `12월`、德 `Dez.`、俄 `дек.`、西 `dic.`、葡 `dez.`、法 `déc.`（中英文不變）。
+- `SystemMetricsFormatter.Clock`：日 `12月1日(火) 11:34`、韓 `12월 1일 (화) 11:34`、德 `Di., 1. Dez. 11:34`、俄 `вт, 1 дек. 11:34`、西 `mar., 1 dic. 11:34`、葡 `ter., 1 de dez. 11:34`、法 `mar. 1 déc. 11:34`，一律 24 小時制。
+- `WeatherModel.GeocodingLanguage`：Open-Meteo 地名語言依介面語言傳 `zh`／`en`／`ja`／`ko`／`de`／`ru`／`es`／`pt`／`fr`。
+- `DockService.SeedDefaults`：預設收件匣分頁名稱改讀 `CoreText.SupportedLanguages`。
+- `Loc.Apply`：某語言的字典讀不到時改用英文並記錄警告，介面不會變成沒有文字。
+
+### 測試
+
+- 新增 `I18nCoreTests`（71 項）：10 語順序；31 種系統語系的偵測（含 `es-419`、`pt-PT`、`zh_CN`、`kok-IN`、`dsb-DE`、空字串）；`Normalize`／`Supported`；每個 Core 詞條 10 語皆有內容、佔位符一致、使用該語言的文字系統，日、韓、俄文沒有直接沿用英文；歸檔資料夾名稱在 10 語下都是合法檔名；各語言的預設名稱辨識與預設規則；日曆月份（含俄文主格與長度上限）；頂部狀態列時鐘（含俄文屬格與一整週）；天氣地名語言與請求網址；語言設定經 `Normalize`、資料庫與設定匯出往返。
+- 既有測試配合規格更新：`ja-JP` 的偵測結果改為 `ja`（另以 `it-IT` 驗證未支援語系仍為英文）；天氣詞改為依語言檢查文字系統；設定修復測試的「無效語言」由已支援的 `fr` 改為 `it`。

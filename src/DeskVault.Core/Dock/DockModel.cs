@@ -206,11 +206,21 @@ public static class DockStack
 /// <summary>The live calendar icon: the month strip text and when the date changes next.</summary>
 public static class DockCalendar
 {
-    /// <summary>"11月" in Chinese, "NOV" in English.</summary>
-    public static string MonthLabel(DateTime date, string language) =>
-        language.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
-            ? date.Month.ToString(System.Globalization.CultureInfo.InvariantCulture) + "月"
-            : date.ToString("MMM", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant();
+    /// <summary>
+    /// The month strip: "12月" (Chinese, Japanese), "12월" (Korean), "DEC" (English), "Dez." (German), "дек." (Russian),
+    /// "dic." (Spanish), "dez." (Portuguese), "déc." (French).
+    /// </summary>
+    public static string MonthLabel(DateTime date, string language)
+    {
+        var month = date.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Infrastructure.CoreText.Normalize(language) switch
+        {
+            Infrastructure.CoreText.TraditionalChinese or Infrastructure.CoreText.SimplifiedChinese or Infrastructure.CoreText.Japanese => month + "月",
+            Infrastructure.CoreText.Korean => month + "월",
+            Infrastructure.CoreText.English => date.ToString("MMM", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant(),
+            var european => DateWords.CalendarMonth(european, date.Month),
+        };
+    }
 
     /// <summary>Time until the next midnight (at least one second, so a timer never spins).</summary>
     public static TimeSpan UntilMidnight(DateTime now)

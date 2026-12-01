@@ -2,7 +2,7 @@ namespace DeskVault.Core.Models;
 
 public sealed class AppSettings
 {
-    /// <summary>"zh-TW", "zh-CN" or "en". Empty means detect from the OS on first start.</summary>
+    /// <summary>One of CoreText.SupportedLanguages ("zh-TW", "zh-CN", "en", "ja", "ko", "de", "ru", "es", "pt-BR", "fr"). Empty means detect from the OS on first start.</summary>
     public string Language { get; set; } = "";
     public ThemeMode Theme { get; set; } = ThemeMode.Light;
     public BoxMaterial Material { get; set; } = BoxMaterial.Frost;
@@ -150,9 +150,8 @@ public sealed class AppSettings
     public AppSettings Normalize()
     {
         var d = new AppSettings();
-        Language = Language is { } lang && new[] { "zh-TW", "zh-CN", "en" }.FirstOrDefault(l => l.Equals(lang, StringComparison.OrdinalIgnoreCase)) is { } known
-            ? known
-            : "";
+        // Only one of the interface languages (spelled as CoreText spells it); anything else is detected again on start-up.
+        Language = Infrastructure.CoreText.Supported(Language) ?? "";
         if (!Enum.IsDefined(Theme)) Theme = d.Theme;
         if (!Enum.IsDefined(Material)) Material = d.Material;
         if (!Enum.IsDefined(LayoutStyle)) LayoutStyle = d.LayoutStyle;

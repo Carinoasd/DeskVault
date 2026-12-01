@@ -285,7 +285,10 @@ public class WeatherModelTests
                 var word = WeatherModel.Label(kind, true, lang);
                 Assert.False(string.IsNullOrWhiteSpace(word));
                 Assert.NotEqual("Weather." + kind, word);
-                if (lang != "en") Assert.Contains(word, w => w >= 0x4E00 && w <= 0x9FFF);
+                // Written in the language's own script.
+                if (lang is "zh-TW" or "zh-CN" or "ja") Assert.Contains(word, w => w >= 0x4E00 && w <= 0x9FFF);
+                if (lang == "ko") Assert.Contains(word, w => w >= 0xAC00 && w <= 0xD7A3);
+                if (lang == "ru") Assert.Contains(word, w => w >= 0x0400 && w <= 0x04FF);
             }
         Assert.Equal("晴夜", WeatherModel.Label(WeatherKind.Clear, false, "zh-TW"));
         Assert.Equal("Rain", WeatherModel.Label(WeatherKind.Rain, false, "en"));

@@ -215,7 +215,7 @@ public class EdgeCaseTests : IDisposable
     public void ValidSettingsJson_WithImpossibleValues_IsRepaired()
     {
         _repo.SetValue("app", """
-            {"Language":"fr","Theme":99,"Material":-1,"TidyMode":42,"LayoutStyle":7,"DropShelfEdge":9,"AutoIntakeStrategy":5,
+            {"Language":"it","Theme":99,"Material":-1,"TidyMode":42,"LayoutStyle":7,"DropShelfEdge":9,"AutoIntakeStrategy":5,
              "BoxOpacity":-3,"IconSize":100000,"BoxFontSize":2,"BoxCornerRadius":99,"ScanIntervalMinutes":0,"ClipboardMaxItems":-1,
              "ArchiveRoot":"C:relative","WatchFolders":null,"WhitelistExtensions":[null,"  ",".lnk"],"WhitelistNames":null,"PinnedPaths":null,
              "UnreviewedWorkspaces":null,"HotkeySearch":null,"HotkeyDropShelf":null,"HotkeyToggleDesktop":null}
