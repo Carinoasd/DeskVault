@@ -12,6 +12,8 @@
 [![Release](https://github.com/Carinoasd/DeskVault/actions/workflows/release.yml/badge.svg)](https://github.com/Carinoasd/DeskVault/actions/workflows/release.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
+<img src="docs/screenshots/00-hero-demo.gif" alt="DeskVault 1.2: deep-dark dock wave magnification, fan stack and full-screen app launcher" width="960">
+
 </div>
 
 DeskVault gathers scattered shortcuts, portable tools, screenshots, documents and renewal reminders into translucent tabbed shelf boxes and sticky notes, and tidies desktop clutter safely with cool-down periods, a suggestion mode, dry runs and one-click undo. Since 1.2 there is also an optional floating glass dock with live window previews, fan stacks, the genie effect, a top bar, dock weather and a full-screen launchpad. One portable executable, no network access except the update check and the weather (off by default), no injection into Explorer.
@@ -97,9 +99,9 @@ Some screenshots show the Traditional Chinese interface; every text follows the 
 | Quiet mode | Full-screen games, videos and presentations pause the edge strip, wallpaper double-click and notifications; turn it on by hand for an hour or until turned off |
 | Floating dock (1.2) | A glass capsule on the bottom, left or right edge (classic glass, deep dark, minimal flat); cosine wave magnification (1.0×–1.7×) with name bubbles; pinned and running programs (one icon per program, running dots); This PC, launchpad, live calendar, dashboard badge, quick search; drop to pin, drag to reorder, drag out to unpin, drop files on a program to open them, drop on the Recycle Bin; smart auto-hide tied to full-screen quiet mode; main monitor only or follow the mouse |
 | Live window previews | Rest on a running program for live DWM thumbnails of each of its windows; click to focus, `×` closes it with `WM_CLOSE` |
-| Folder stacks | Downloads, the desktop archive, shelf tabs and more: up to 8 entries fan out along a macOS-style arc (tilted icons, name capsules, "Open in File Explorer" on top), more open as a grid of the newest 24; arrow keys, `Enter`, `Space` for quick preview, `Esc` |
+| Folder stacks | Downloads, the desktop archive, shelf tabs and more: up to 8 entries fan out along a floating arc (tilted icons, name capsules, "Open in File Explorer" on top), more open as a grid of the newest 24; arrow keys, `Enter`, `Space` for quick preview, `Esc` |
 | Genie effect (1.2) | Clicking the foreground program's dock icon pours its window into the dock along a funnel (or scales it, or no effect); the picture lives in memory only, never on disk. Minimised windows line up on the right of the dock (thumbnail and program badge): click to restore with the reverse genie, right-click to restore or close |
-| Top bar (1.2, off by default) | A 28 DIP macOS-style bar: foreground program, network speed, CPU and memory, search / launchpad / do not disturb / volume, date and time; always show (reserves its room like a docked toolbar), auto-hide, or hide when a window is maximised; hidden for full-screen programs |
+| Top bar (1.2, off by default) | A 28 DIP floating glass top bar: foreground program, network speed, CPU and memory, search / launchpad / do not disturb / volume, date and time; always show (reserves its room like a docked toolbar), auto-hide, or hide when a window is maximised; hidden for full-screen programs |
 | Dock weather (1.2, off by default) | A live weather tile with a red temperature badge and a detail card, from Open-Meteo (HTTPS, no key, only the city name is sent), every 30 minutes; no network request at all while off |
 | Full-screen launchpad | `Alt+L` or the dock's rocket: every shelf item and pinned program as large icons, tab pills, pinyin search, arrow-key navigation |
 
@@ -114,7 +116,8 @@ See [CHANGELOG.md](CHANGELOG.md) (Traditional Chinese) for every release.
    Get-FileHash .\DeskVault.exe -Algorithm SHA256
    ```
 
-3. Run it and follow the welcome wizard: pick a language, let Smart categorize put your desktop shortcuts into boxes, and decide whether to hide the Windows desktop icons.
+3. Run it. If Windows SmartScreen shows "Windows protected your PC" on the first run (common for a new release that has not built up download reputation yet), check that the hash from step 2 matches `SHA256SUMS.txt`, then choose **More info → Run anyway**.
+4. Follow the welcome wizard: pick a language, let Smart categorize put your desktop shortcuts into boxes, and decide whether to hide the Windows desktop icons.
 
 | Shortcut | Action |
 |---|---|
