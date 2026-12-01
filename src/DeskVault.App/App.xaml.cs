@@ -31,6 +31,14 @@ public partial class App
         var suffix = string.IsNullOrWhiteSpace(home)
             ? ""
             : "." + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(home.ToLowerInvariant())))[..12];
+        // DeskVault.exe --cmd <command>: hands one whitelisted command to the running DeskVault and ends; it never
+        // starts DeskVault or takes the single-instance mutex.
+        if (RemoteCommand.IsRequested(e.Args))
+        {
+            _cleanedUp = true;
+            Shutdown(SendRemoteCommand(e.Args, suffix));
+            return;
+        }
         _mutex = new Mutex(true, MutexName + suffix, out var isFirst);
         _activateName = ActivateEventName + suffix;
         _openPipeName = OpenRequestListener.PipeName(suffix);
@@ -76,7 +84,9 @@ public partial class App
 
         StartDesktop(backupFile);
         ListenForActivation();
-        _openRequests = new OpenRequestListener(_openPipeName, path => Dispatcher.BeginInvoke(() => OpenBackupFile(path)));
+        _openRequests = new OpenRequestListener(_openPipeName,
+            path => Dispatcher.BeginInvoke(() => OpenBackupFile(path)),
+            command => Dispatcher.BeginInvoke(() => RemoteCommands.Run(command)));
         _openRequests.Start();
         FullBackupCommands.RefreshAssociation();
         if (DataPaths.IsSandboxed && e.Args.Contains("--demo", StringComparer.OrdinalIgnoreCase)) DemoSteps.Register();
@@ -99,6 +109,27 @@ public partial class App
             return Task.CompletedTask;
         }
         return FullBackupCommands.OpenFromShellAsync(path);
+    }
+
+    /// <summary>
+    /// <c>--cmd</c>: 0 when the running DeskVault took the command, 1 when it is not a valid command, 2 when no DeskVault
+    /// runs for this user and session (checked through its mutex first, so nothing waits when none runs).
+    /// </summary>
+    private static int SendRemoteCommand(string[] args, string suffix)
+    {
+        if (!RemoteCommand.TryParse(args, out var command)) return RemoteCommand.ExitInvalid;
+        try
+        {
+            if (!Mutex.TryOpenExisting(MutexName + suffix, out var running)) return RemoteCommand.ExitNotRunning;
+            running.Dispose();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Exists but cannot be opened: let the pipe (current user only) decide.
+        }
+        return OpenRequestListener.TrySend(OpenRequestListener.PipeName(suffix), command.ToMessage())
+            ? RemoteCommand.ExitOk
+            : RemoteCommand.ExitNotRunning;
     }
 
     private static string? ArgValue(string[] args, string name)

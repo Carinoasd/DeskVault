@@ -186,6 +186,21 @@ DeskVault.sln
 | `--theme Light \| Dark \| System` | 指定主題 |
 | `--capture <資料夾>` | 診斷：把所有視窗渲染成 PNG 後結束 |
 | `--demo` | 僅限沙盒（設定 `DESKVAULT_DESKTOP`）：搭配 `--capture` 自動走過各畫面 |
+| `--cmd <指令>` | 遙控執行中的 DeskVault（下表）；結束碼 `0` 成功、`1` 指令無效、`2` DeskVault 未執行 |
+
+| `--cmd` 指令 | 動作 |
+|---|---|
+| `toggle-desktop` | 顯示／隱藏全部盒子與便箋 |
+| `toggle-dock` | 開關浮動 Dock |
+| `toggle-topbar` | 開關頂部狀態列 |
+| `toggle-quiet` | 開關免打擾 |
+| `toggle-theme` | 切換深色／淺色 |
+| `search` | 極速搜尋 |
+| `launchpad` | 啟動台 |
+| `dropshelf` | 檔案暫存架 |
+| `dashboard [頁面]` | 主控台：`shelves` `tidy` `notes` `workspaces` `duplicates` `radar` `history` `settings` `dock` |
+| `tidy-preview` | 立即預覽大掃除 |
+| `workspace <名稱>` | 啟動工作場景（照常安全檢查；備份還原的需先確認） |
 
 環境變數 `DESKVAULT_HOME`、`DESKVAULT_DESKTOP`、`DESKVAULT_PUBLIC_DESKTOP`、`DESKVAULT_DOWNLOADS` 可把所有路徑導向沙盒。
 

@@ -658,6 +658,7 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Cmd.Quiet">Toggle quiet mode</sys:String>
     <sys:String x:Key="S.Cmd.Archive">Open the archive folder</sys:String>
     <sys:String x:Key="S.Cmd.RefreshIcons">Refresh all icons</sys:String>
+    <sys:String x:Key="S.Cmd.WorkspaceMissing">No workspace named "{0}"</sys:String>
     <sys:String x:Key="S.RuleTest.Title">Test a file name</sys:String>
     <sys:String x:Key="S.RuleTest.Name">File name, e.g. quote.pdf</sys:String>
     <sys:String x:Key="S.RuleTest.SizeMB">Size (MB)</sys:String>

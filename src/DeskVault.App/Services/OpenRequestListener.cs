@@ -7,24 +7,27 @@ using DeskVault.Core.Infrastructure;
 namespace DeskVault.App.Services;
 
 /// <summary>
-/// Lets a second DeskVault started for a .deskvault file (a double-click with the file association, or a file dropped
-/// on the exe) hand that file to the running one. A named pipe that only the current user can open
-/// (PipeOptions.CurrentUserOnly, also checked by the sending side), one short UTF-8 path per connection, read with a
-/// size and time limit and checked like a launch argument before the usual restore confirmation. Released on every
-/// kind of exit, like the hooks.
+/// Lets a second DeskVault hand something to the running one: a .deskvault file (a double-click with the file
+/// association, or a file dropped on the exe) or a <c>--cmd</c> command. A named pipe that only the current user can
+/// open (PipeOptions.CurrentUserOnly, also checked by the sending side), one short UTF-8 message per connection, read
+/// with a size and time limit. A command is checked against the <see cref="RemoteCommand"/> whitelist again; anything
+/// else is checked like a launch argument before the usual restore confirmation. Released on every kind of exit, like
+/// the hooks.
 /// </summary>
 public sealed class OpenRequestListener : IDisposable
 {
     private const int MaxMessageBytes = 8192;
     private readonly string _name;
     private readonly Action<string> _onBackupFile;
+    private readonly Action<RemoteCommand> _onCommand;
     private readonly CancellationTokenSource _cts = new();
     private IDisposable? _exitToken;
 
-    public OpenRequestListener(string name, Action<string> onBackupFile)
+    public OpenRequestListener(string name, Action<string> onBackupFile, Action<RemoteCommand> onCommand)
     {
         _name = name;
         _onBackupFile = onBackupFile;
+        _onCommand = onCommand;
     }
 
     /// <summary>Per user and per session (like the single-instance mutex), plus the sandbox suffix.</summary>
@@ -37,7 +40,7 @@ public sealed class OpenRequestListener : IDisposable
 
     public void Start()
     {
-        _exitToken = ExitResources.Shared.Register("Named pipe (open .deskvault)", () => _cts.Cancel());
+        _exitToken = ExitResources.Shared.Register("Named pipe (open .deskvault, --cmd)", () => _cts.Cancel());
         _ = Task.Run(ListenAsync);
     }
 
@@ -53,7 +56,13 @@ public sealed class OpenRequestListener : IDisposable
                 await server.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
                 failures = 0;
                 var text = await ReadMessageAsync(server).ConfigureAwait(false);
-                if (text != null && BackupFileAssociation.BackupArgument(new[] { text }) is { } path) _onBackupFile(path);
+                if (RemoteCommand.IsMessage(text))
+                {
+                    // Never treated as a path: a command off the whitelist is dropped.
+                    if (RemoteCommand.TryParseMessage(text, out var command)) _onCommand(command);
+                    else AppLogger.Warn("Ignored a command that is not on the --cmd list.");
+                }
+                else if (text != null && BackupFileAssociation.BackupArgument(new[] { text }) is { } path) _onBackupFile(path);
             }
             catch (OperationCanceledException) when (_cts.IsCancellationRequested)
             {
@@ -84,21 +93,24 @@ public sealed class OpenRequestListener : IDisposable
         return total is 0 or > MaxMessageBytes ? null : Encoding.UTF8.GetString(buffer, 0, total);
     }
 
-    /// <summary>Second instance: sends <paramref name="path"/> to the running DeskVault. False when nobody is listening.</summary>
-    public static bool TrySend(string name, string path)
+    /// <summary>
+    /// Second instance: sends a backup file's path or a <see cref="RemoteCommand.ToMessage"/> to the running DeskVault
+    /// (allowed to come to the front once). False when nobody is listening.
+    /// </summary>
+    public static bool TrySend(string name, string message)
     {
         try
         {
             using var client = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect(2000);
             Win32.ForegroundRights.AllowNextActivation();
-            client.Write(Encoding.UTF8.GetBytes(path));
+            client.Write(Encoding.UTF8.GetBytes(message));
             client.Flush();
             return true;
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
         {
-            AppLogger.Warn("Could not hand the backup file to the running DeskVault.", ex);
+            AppLogger.Warn("Could not reach the running DeskVault.", ex);
             return false;
         }
     }

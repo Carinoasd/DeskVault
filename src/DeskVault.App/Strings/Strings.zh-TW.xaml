@@ -658,6 +658,7 @@
     <sys:String x:Key="S.Cmd.Quiet">切換免打擾模式</sys:String>
     <sys:String x:Key="S.Cmd.Archive">開啟歸檔資料夾</sys:String>
     <sys:String x:Key="S.Cmd.RefreshIcons">重新整理全部圖示</sys:String>
+    <sys:String x:Key="S.Cmd.WorkspaceMissing">找不到名為「{0}」的工作場景</sys:String>
     <sys:String x:Key="S.RuleTest.Title">測試檔名</sys:String>
     <sys:String x:Key="S.RuleTest.Name">檔名，例如 報價單.pdf</sys:String>
     <sys:String x:Key="S.RuleTest.SizeMB">大小 (MB)</sys:String>

@@ -18,6 +18,9 @@ public sealed class QuietModeService : IDisposable
 
     public QuietReason Reason { get; private set; }
 
+    /// <summary>What automatic quiet sees right now (a full-screen program or presentation), even while turned on by hand.</summary>
+    public QuietReason AutomaticReason { get; private set; }
+
     public bool IsQuiet => Reason != QuietReason.None;
 
     /// <summary>Turned on by hand and still running.</summary>
@@ -46,9 +49,11 @@ public sealed class QuietModeService : IDisposable
             : QuietMode.AcceptsNotifications;
         var covers = s.QuietOnFullScreen && FullScreenDetector.ForegroundCoversMonitor();
         var reason = QuietMode.Decide(now, s.QuietUntil, s.QuietOnFullScreen, state, covers);
-        if (reason == Reason) return;
+        var automatic = QuietMode.Decide(now, null, s.QuietOnFullScreen, state, covers);
+        if (reason == Reason && automatic == AutomaticReason) return;
+        if (reason != Reason) AppLogger.Info("Quiet mode: " + reason);
         Reason = reason;
-        AppLogger.Info("Quiet mode: " + reason);
+        AutomaticReason = automatic;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

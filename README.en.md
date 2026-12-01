@@ -178,6 +178,21 @@ Pushing a `v*` tag runs the [release workflow](.github/workflows/release.yml), w
 | `--theme Light \| Dark \| System` | Theme |
 | `--capture <folder>` | Diagnostics: renders every window to PNG and exits |
 | `--demo` | Sandbox only (`DESKVAULT_DESKTOP` set): walks through the screens together with `--capture` |
+| `--cmd <command>` | Remote-controls the running DeskVault (below); exit code `0` done, `1` not a valid command, `2` DeskVault is not running |
+
+| `--cmd` command | Action |
+|---|---|
+| `toggle-desktop` | Show / hide all shelves and notes |
+| `toggle-dock` | Floating dock on / off |
+| `toggle-topbar` | Top bar on / off |
+| `toggle-quiet` | Quiet mode on / off |
+| `toggle-theme` | Dark / light |
+| `search` | Quick search |
+| `launchpad` | Launchpad |
+| `dropshelf` | Drop shelf |
+| `dashboard [page]` | Dashboard: `shelves` `tidy` `notes` `workspaces` `duplicates` `radar` `history` `settings` `dock` |
+| `tidy-preview` | Preview a clean-up now |
+| `workspace <name>` | Starts a workspace (same safety checks; one restored from a backup is confirmed first) |
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 

@@ -41,7 +41,7 @@ public partial class WorkspaceCaptureDialog
 
     public static IReadOnlyList<AppWindowInfo> Pick(Window owner)
     {
-        var windows = WindowEnumerator.GetAppWindows(Environment.ProcessId);
+        var windows = WindowEnumerator.GetAppWindows(Environment.ProcessId, includeFrameHosted: false);
         var dialog = new WorkspaceCaptureDialog(windows) { Owner = owner };
         return dialog.ShowDialog() == true ? dialog._rows.Where(r => r.IsChecked).Select(r => r.Info).ToList() : Array.Empty<AppWindowInfo>();
     }

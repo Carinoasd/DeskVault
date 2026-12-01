@@ -671,7 +671,9 @@ public sealed class DockService : IDisposable
                         LaunchNew(slot, entry, admin: false);
                         break;
                     case DockClickAction.Activate:
-                        DockHitTestHelper.Activate(entry.Windows[0].Handle);
+                        // A minimised window comes back out of this icon with the same reversed effect as its tile.
+                        if (DockHitTestHelper.IsMinimized(entry.Windows[0].Handle)) RestoreWithEffect(slot, entry.Windows[0].Handle);
+                        else DockHitTestHelper.Activate(entry.Windows[0].Handle);
                         break;
                     case DockClickAction.Minimize:
                         MinimizeWithEffect(slot, entry.Windows[0].Handle);
@@ -737,9 +739,14 @@ public sealed class DockService : IDisposable
     }
 
     /// <summary>A minimised window's tile: its picture flies out of the dock (240 ms), then the window is restored.</summary>
-    private void RestoreMinimized(DockSlotData slot)
+    private void RestoreMinimized(DockSlotData slot) => RestoreWithEffect(slot, slot.WindowHandle);
+
+    /// <summary>
+    /// Restores <paramref name="hwnd"/> out of <paramref name="origin"/> (its minimised tile, or its program's icon): the
+    /// reversed genie or scale effect first, then the window; with the None effect it is simply restored.
+    /// </summary>
+    private void RestoreWithEffect(DockSlotData origin, IntPtr hwnd)
     {
-        var hwnd = slot.WindowHandle;
         var s = AppHost.Current.Settings;
         _minimizedOrder.Forget(hwnd.ToInt64());
         var thumbnail = MinimizedThumbnails.TryGet(hwnd);
@@ -749,9 +756,9 @@ public sealed class DockService : IDisposable
             DockHitTestHelper.Activate(hwnd);
             return;
         }
-        var rect = w.ScreenRectOf(slot);
+        var rect = w.ScreenRectOf(origin);
         var from = rect.IsEmpty ? new Point(double.NaN, double.NaN) : new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
-        var picture = thumbnail ?? (ImageSource)GenieEffects.GlassCard(CachedIcon(slot.IconPath), bounds.Width, bounds.Height, DockTheme.IsDarkSurface(s.DockStyle));
+        var picture = thumbnail ?? (ImageSource)GenieEffects.GlassCard(CachedIcon(origin.IconPath), bounds.Width, bounds.Height, DockTheme.IsDarkSurface(s.DockStyle));
         GenieOverlayWindow.Play(picture, bounds, from, s.DockEdge, restore: true, s.DockMinimizeEffect, () => DockHitTestHelper.Activate(hwnd));
     }
 
@@ -768,8 +775,17 @@ public sealed class DockService : IDisposable
         return icon;
     }
 
+    /// <summary>A UWP app shown only through its open windows: it can be brought forward but not started from its file.</summary>
+    private bool IsFrameHosted(DockEntry entry) =>
+        entry.Pinned == null && entry.Windows.Count > 0 && entry.Windows.All(w => _windows.Any(x => x.Handle == w.Handle && x.FrameHosted));
+
     private void LaunchNew(DockSlotData slot, DockEntry entry, bool admin)
     {
+        if (IsFrameHosted(entry))
+        {
+            DockHitTestHelper.Activate(entry.Windows[0].Handle);
+            return;
+        }
         var path = entry.LaunchPath;
         if (string.IsNullOrWhiteSpace(path)) return;
         ShellActions.Launch(path, forceAdmin: admin || (entry.Pinned?.RunAsAdmin ?? false));
@@ -865,7 +881,7 @@ public sealed class DockService : IDisposable
             case DockSlotKind.App when slot.Entry is { } entry:
             {
                 var path = entry.LaunchPath;
-                var offline = !File.Exists(path) && !Directory.Exists(path);
+                var offline = IsFrameHosted(entry) || (!File.Exists(path) && !Directory.Exists(path));
                 m.Item(entry.IsRunning ? "S.Dock.NewWindow" : "S.Common.Open", "\uE8A7", () => LaunchNew(slot, entry, false), !offline);
                 m.Item("S.Item.RunAsAdmin", "\uE7EF", () => LaunchNew(slot, entry, true), !offline && !Directory.Exists(path));
                 if (entry.Pinned is { } pinned)
@@ -947,6 +963,8 @@ public sealed class DockService : IDisposable
         {
             case DockSlotKind.RecycleBin:
                 ShelfCommands.RecycleDropped(files, Array.Empty<long>());
+                return;
+            case DockSlotKind.App when target.Entry is { } hosted && IsFrameHosted(hosted):
                 return;
             case DockSlotKind.App when target.Entry is { } entry && !Directory.Exists(entry.LaunchPath)
                                        && DockModel.IsPinnable(entry.LaunchPath, false):

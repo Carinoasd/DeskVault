@@ -5,6 +5,8 @@
     Writes manifests\c\Carinoasd\DeskVault\<version>\ (the layout of microsoft/winget-pkgs) under -OutDir.
     The SHA-256 must be the one of the DeskVault.exe attached to the GitHub release: pass it with -Sha256 (from the
     release's SHA256SUMS.txt or its notes), or -FromRelease to read SHA256SUMS.txt from the release itself.
+    The release date is the day the GitHub release was published (UTC) with -FromRelease, else today, unless
+    -ReleaseDate is given.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\packaging\winget\New-WingetManifest.ps1 -Version 1.2.0 -FromRelease
 #>
@@ -12,7 +14,7 @@ param(
     [Parameter(Mandatory)] [string]$Version,
     [string]$Sha256,
     [switch]$FromRelease,
-    [string]$ReleaseDate = (Get-Date -Format 'yyyy-MM-dd'),
+    [string]$ReleaseDate,
     [string]$OutDir
 )
 $ErrorActionPreference = 'Stop'
@@ -20,7 +22,6 @@ $ErrorActionPreference = 'Stop'
 $here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 if (-not $OutDir) { $OutDir = Join-Path $here 'out' }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.1.0: $Version" }
-if ($ReleaseDate -notmatch '^\d{4}-\d{2}-\d{2}$') { throw "ReleaseDate must look like 2026-11-29: $ReleaseDate" }
 
 if ($FromRelease) {
     $url = "https://github.com/Carinoasd/DeskVault/releases/download/v$Version/SHA256SUMS.txt"
@@ -29,7 +30,13 @@ if ($FromRelease) {
     $line = ($text -split "`n") | Where-Object { $_ -match '\bDeskVault\.exe\s*$' } | Select-Object -First 1
     if (-not $line) { throw "SHA256SUMS.txt of v$Version does not list DeskVault.exe" }
     $Sha256 = ($line.Trim() -split '\s+')[0]
+    if (-not $ReleaseDate) {
+        $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/Carinoasd/DeskVault/releases/tags/v$Version"
+        $ReleaseDate = ([DateTimeOffset]$release.published_at).UtcDateTime.ToString('yyyy-MM-dd')
+    }
 }
+if (-not $ReleaseDate) { $ReleaseDate = Get-Date -Format 'yyyy-MM-dd' }
+if ($ReleaseDate -notmatch '^\d{4}-\d{2}-\d{2}$') { throw "ReleaseDate must look like 2026-11-29: $ReleaseDate" }
 if ($Sha256 -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Pass -Sha256 <64 hex characters> or -FromRelease.' }
 
 $target = Join-Path $OutDir "manifests\c\Carinoasd\DeskVault\$Version"

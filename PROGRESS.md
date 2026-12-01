@@ -1,6 +1,6 @@
 # DeskVault 開發進度
 
-> 規格來源：`SPEC.md`（最終定版規格書 V1）。每個 Phase 完成後皆實際執行 `dotnet build` 與 `dotnet test`，0 錯誤且全數通過才進入下一階段並 `git commit`。
+> 依最終定版規格書 V1 開發（內部文件，1.2.1 起不再收錄於 repo）。每個 Phase 完成後皆實際執行 `dotnet build` 與 `dotnet test`，0 錯誤且全數通過才進入下一階段並 `git commit`。
 
 ## 環境
 
@@ -130,7 +130,7 @@
 ### 新增檔案
 
 - `Views/OnboardingWizard.xaml(.cs)` + `ViewModels/OnboardingViewModel.cs`：Step 1 選擇歸檔根目錄（列出固定磁碟與可用空間，推薦空間充足的非系統磁碟）→ Step 2 掃描桌面產生智慧分箱預覽（可調整）＋建議建立「待辦與續費」便箋盒 → Step 3 選擇歸檔模式，「開始使用」立即生效；略過或關閉會採用安全預設且不再打擾；設定頁可重新執行。引導完成前背景歸檔不會運作。
-- `publish.ps1`（建置 → 測試 → 發布）、`.github/workflows/build.yml`（`windows-latest`：restore / build / test / publish / 上傳產物與測試結果）、`README.md`、`DELIVERY_REPORT.md`、`docs/screenshots/*`（由發布版 exe 在沙盒渲染）
+- `publish.ps1`（建置 → 測試 → 發布）、`.github/workflows/build.yml`（`windows-latest`：restore / build / test / publish / 上傳產物與測試結果）、`README.md`、`DELIVERY_REPORT.md`（1.2.1 起移除）、`docs/screenshots/*`（由發布版 exe 在沙盒渲染）
 
 ### 審計結果
 
@@ -863,3 +863,35 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 - `publish.ps1 -Output publish\v1.2.0`：自封裝單一 `DeskVault.exe`（68.2 MB），`SHA256SUMS.txt`：`847A7B8E38D9655997BF4710644663FBE38951685633BB012781482F372AF31C`。
 - 以 ISO-8859-1 逐位元組比對 UTF-8 與 UTF-16 兩種編碼，確認 exe 與 `SHA256SUMS.txt` 不含使用者資料夾名稱、`C:\Users\` 路徑或 Email。
 - `publish\win-x64` 未變動；未建立 Release、未合併。
+
+---
+
+# 1.2.1：收尾、命令列遙控與微優化
+
+> 分支 `feat/v1.2.1-polish-and-cli`。`dotnet build` 0 警告 0 錯誤＋`dotnet test` 全過後才提交；未合併、未建立 Release。
+
+**自檢閘門**：`dotnet build DeskVault.sln -c Release` 0 警告 0 錯誤；`dotnet test` **747 / 747 通過**（1.2.0 為 717 項）。
+
+### 公開門面與 winget
+
+- 移除內部文件 `DELIVERY_REPORT.md`、`SPEC.md`（沒有測試引用，本檔的出處說明同步改寫）；`CHANGELOG.md` 的「macOS 式」改為「懸浮弧線」。
+- winget：`DefaultLocale` 改為 `en-US`；`PublisherUrl`、`PublisherSupportUrl`、`Author`、`PackageUrl`、`LicenseUrl`、`Copyright`、`CopyrightUrl`、`Moniker` 移到 `locale.en-US.yaml`（`defaultLocale`），`zh-TW`／`zh-CN` 為一般 `locale`。`New-WingetManifest.ps1 -Version 1.2.0 -FromRelease` 產生清單（發行日期改取 Release 的 2026-11-29；SHA-256 與 GitHub 對 Release 資產計算的 digest 一致），`winget validate` 通過。
+
+### 命令列遙控 `--cmd`
+
+- `Core/Infrastructure/RemoteCommand.cs`：11 個指令的白名單（大小寫不拘）、`dashboard` 的 9 個頁面、工作場景名稱（1–100 字、不含控制字元、可不加引號跨多個字）、管道訊息（`|cmd|` 開頭；`|` 不可能出現在檔案路徑，不會被當成 `.deskvault`）與結束碼。
+- `App.xaml.cs`：`--cmd` 在建立單一執行個體 mutex 之前處理：先驗證（無效 → 1），再以 `Mutex.TryOpenExisting` 確認 DeskVault 是否執行（沒有 → 2，不等待管道、不啟動），最後經 `OpenRequestListener.TrySend` 送出（→ 0）。
+- `OpenRequestListener`：同一條 `PipeOptions.CurrentUserOnly` 管道、同樣的大小與時間上限；`|cmd|` 開頭的訊息只交給白名單再驗一次，其餘照舊走 `.deskvault` 檢查；`AllowNextActivation()` 與退出清單不變。
+- `Services/RemoteCommands.cs`：在 UI 執行緒執行與快速鍵、托盤、Alt+Q 相同的動作；工作場景經 `WorkspaceLauncher`（安全檢查、還原後確認），找不到名稱只顯示提示；深淺切換抽成 `ThemeService.ToggleLightDark()` 與 Alt+Q 共用。三語 README 補指令表。
+
+### Dock 與頂部狀態列
+
+- `WindowEnumerator`：可見、未 cloaked 的 `ApplicationFrameWindow` 以唯讀 `EnumChildWindows` 找出不屬於 `ApplicationFrameHost.exe` 的子視窗，以該程式顯示；空框架略過；最小化後沿用先前辨識到的程式（程式結束即失效）。工作場景擷取（`includeFrameHosted: false`）維持不收 UWP；Dock 對 UWP 程式停用新視窗、系統管理員、釘選、開啟位置與拖檔啟動；頂部狀態列以 `ProgramProcessOf` 顯示 UWP 程式名稱。
+- `DockService`：`DockClickAction.Activate` 遇到最小化視窗改走 `RestoreWithEffect`（與最小化圖磚共用：反向神燈／縮放後再 `Activate`；效果為「無」時直接還原）。
+- `QuietModeService.AutomaticReason`＋`TopBarLayout.StepsAsideForQuiet`：頂部狀態列只為全螢幕程式或簡報讓位，手動免打擾時維持顯示並亮起月亮；任何入口切換免打擾都會更新月亮。
+
+### 測試與實測
+
+- 新增 `RemoteCommandTests`（解析、拒絕清單、訊息往返與偽造訊息、送出端與執行端稽核、三語 README）與 `PolishAuditTests`（頂部狀態列讓位規則、UWP 唯讀辨識、反向神燈、winget 清單結構、公開檔案）；`AddonAuditTests` 跟著新的還原與讓位寫法更新。
+- `%TEMP%` 沙盒跨行程實測：未執行時 `--cmd toggle-dock` 結束碼 2（約 1.1 秒，沒有等待管道）、`format` 與缺名稱的 `workspace` 為 1；沙盒 DeskVault 執行中 11 個指令（19 次呼叫）皆為 0，日誌依序出現 `Command line: …`、`Dock stopped`／`started`、`Top bar started`／`stopped`、`Quiet mode: Manual`／`None`；`toggle-dock now` 為 1 且未送出；直接寫進管道的偽造 `|cmd|format c:` 被丟棄並記錄警告；沒有錯誤。
+- 以產品的 `WindowEnumerator` 對自行開啟的一個計算機視窗實測：辨識為 `CalculatorApp.exe`（與框架擁有者的 PID 不同），最小化後仍辨識、還原正常、工作場景擷取不含它，測完以 `WM_CLOSE` 關閉。
