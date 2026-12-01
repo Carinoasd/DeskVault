@@ -22,9 +22,10 @@ public static class TopBarLayout
     public static bool ReservesSpace(TopBarVisibility mode) => mode == TopBarVisibility.AlwaysShow;
 
     /// <summary>
-    /// Whether the bar is on screen: never while quiet mode is on (a full-screen game, video or presentation); always
-    /// in "always show"; when called back (the pointer at the top edge, or on the bar or its menu) in "auto-hide"; and
-    /// in "hide when maximised" unless the active window on that monitor is maximised and it was not called back.
+    /// Whether the bar is on screen: never while a full-screen game, video or presentation is in front
+    /// (<paramref name="quiet"/>, see <see cref="StepsAsideForQuiet"/>); always in "always show"; when called back (the
+    /// pointer at the top edge, or on the bar or its menu) in "auto-hide"; and in "hide when maximised" unless the
+    /// active window on that monitor is maximised and it was not called back.
     /// </summary>
     public static bool IsShown(TopBarVisibility mode, bool quiet, bool maximizedOnMonitor, bool revealed)
     {
@@ -36,6 +37,14 @@ public static class TopBarLayout
             _ => true,
         };
     }
+
+    /// <summary>
+    /// The quiet that sends the bar away (the <c>quiet</c> of <see cref="IsShown"/>): a full-screen game, video or
+    /// presentation, seen by automatic quiet or reported by Windows. Quiet mode turned on by hand keeps the bar on
+    /// screen, its moon lit, so the same click turns it off again.
+    /// </summary>
+    public static bool StepsAsideForQuiet(QuietReason automaticReason, bool fullScreenApp) =>
+        fullScreenApp || automaticReason is QuietReason.FullScreen or QuietReason.Presentation;
 
     /// <summary>Whether the reveal strip is out: the bar is away, it can be called back, and nothing is full screen.</summary>
     public static bool ArmsStrip(TopBarVisibility mode, bool quiet, bool shown) => !quiet && !shown && mode != TopBarVisibility.AlwaysShow;

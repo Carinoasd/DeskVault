@@ -15,10 +15,10 @@ namespace DeskVault.App.Services;
 /// <summary>
 /// The optional top bar (off by default): one bar on the primary monitor or on every monitor, the readings it shows
 /// once a second (network speed, CPU and memory use; only while a bar is on screen and those parts are on), the clock
-/// turning over on the minute, and the foreground program's name. It steps away while quiet mode is on (a full-screen
-/// game, video or presentation) and follows the dock's style and the theme. Windows, reserved space, timers and the
-/// foreground hook are created when it is turned on and released when it is turned off or DeskVault exits (the exit
-/// list also gives the reserved space back if DeskVault ends unexpectedly).
+/// turning over on the minute, and the foreground program's name. It steps away for a full-screen game, video or
+/// presentation (quiet mode turned on by hand keeps it, its moon lit) and follows the dock's style and the theme.
+/// Windows, reserved space, timers and the foreground hook are created when it is turned on and released when it is
+/// turned off or DeskVault exits (the exit list also gives the reserved space back if DeskVault ends unexpectedly).
 /// </summary>
 public sealed class TopBarService : IDisposable
 {
@@ -192,14 +192,19 @@ public sealed class TopBarService : IDisposable
         AppLogger.Info("Top bar stopped");
     }
 
-    private void OnQuietChanged(object? sender, EventArgs e) => Evaluate();
+    /// <summary>The moon follows quiet mode however it was turned on or off (bar, tray, Alt+Q, --cmd, the hour ending).</summary>
+    private void OnQuietChanged(object? sender, EventArgs e)
+    {
+        ApplyContent();
+        Evaluate();
+    }
 
     /// <summary>Shows or hides each bar (and arms its reveal strip) for the current mode, quiet state and windows.</summary>
     private void Evaluate()
     {
         if (!IsOn) return;
         var s = AppHost.Current.Settings;
-        var quiet = AppHost.Current.Quiet?.IsQuiet == true || _fullScreenApp;
+        var quiet = TopBarLayout.StepsAsideForQuiet(AppHost.Current.Quiet?.AutomaticReason ?? QuietReason.None, _fullScreenApp);
         var foreground = DockHitTestHelper.Foreground();
         var maximizedOn = s.TopBarVisibility == TopBarVisibility.HideWhenMaximized && DockHitTestHelper.IsMaximized(foreground)
             ? DesktopLayerHelper.MonitorOfWindow(foreground)?.DeviceName
@@ -320,7 +325,7 @@ public sealed class TopBarService : IDisposable
         string name;
         if (hwnd != IntPtr.Zero && DockHitTestHelper.ProcessIdOf(hwnd) == (uint)Environment.ProcessId) name = "DeskVault";
         else if (hwnd == IntPtr.Zero || DesktopForegroundWatcher.IsDesktopWindow(hwnd)) name = Loc.T("S.TopBar.Desktop");
-        else name = NameOf(DockHitTestHelper.ProcessIdOf(hwnd));
+        else name = NameOf(WindowEnumerator.ProgramProcessOf(hwnd));
         ShowName(name.Length == 0 ? Loc.T("S.TopBar.Desktop") : name);
     }
 

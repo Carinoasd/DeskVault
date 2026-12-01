@@ -148,7 +148,7 @@ public class AddonAuditTests
         var service = App("Services", "DockService.cs");
         Assert.Contains("MinimizedThumbnails.Prune(minimized.Select(w => w.Handle));", DockAppAuditTests.MethodBody(service, "private List<DockSlotData> BuildSlots()"));
         Assert.Contains("MinimizedThumbnails.Clear();", DockAppAuditTests.MethodBody(service, "private void Stop()"));
-        Assert.Contains("MinimizedThumbnails.Remove(hwnd);", DockAppAuditTests.MethodBody(service, "private void RestoreMinimized(DockSlotData slot)"));
+        Assert.Contains("MinimizedThumbnails.Remove(hwnd);", DockAppAuditTests.MethodBody(service, "private void RestoreWithEffect(DockSlotData origin, IntPtr hwnd)"));
         Assert.DoesNotMatch(DiskOrClipboard, App("Views", "GenieOverlayWindow.cs"));
     }
 
@@ -197,9 +197,10 @@ public class AddonAuditTests
         Assert.Contains("GenieEffects.GlassCard(", minimise);
         // The picture covers the window first, then the window is minimised underneath it.
         Assert.True(minimise.IndexOf("GenieOverlayWindow.Play(", StringComparison.Ordinal) < minimise.LastIndexOf("DockHitTestHelper.Minimize(hwnd);", StringComparison.Ordinal));
-        var restore = DockAppAuditTests.MethodBody(service, "private void RestoreMinimized(DockSlotData slot)");
+        var restore = DockAppAuditTests.MethodBody(service, "private void RestoreWithEffect(DockSlotData origin, IntPtr hwnd)");
         Assert.Contains("restore: true, s.DockMinimizeEffect, () => DockHitTestHelper.Activate(hwnd));", restore);
         Assert.Contains("DockHitTestHelper.RestoredBounds(hwnd)", restore);
+        Assert.Contains("private void RestoreMinimized(DockSlotData slot) => RestoreWithEffect(slot, slot.WindowHandle);", service);
         Assert.Contains("case DockSlotKind.MinimizedWindow:\n                RestoreMinimized(slot);", service);
         var menu = DockAppAuditTests.MethodBody(service, "private void BuildMenu(MenuBuilder m, DockSlotData slot)");
         Assert.Contains("m.Item(\"S.Dock.RestoreWindow\"", menu);
@@ -224,7 +225,8 @@ public class AddonAuditTests
     /// <summary>
     /// Phase 10: the top bar's readings are read-only Win32 / .NET queries once a second (no WMI, no performance
     /// counters anywhere in DeskVault), taken only while a bar shows them; the bar is off by default, 28 DIP, topmost,
-    /// never activated, steps aside in quiet mode and for full-screen programs, and everything it creates is released.
+    /// never activated, steps aside for full-screen programs (1.2.1: not for quiet mode turned on by hand), and everything
+    /// it creates is released.
     /// </summary>
     [Fact]
     public void TopBar_IsLight_OffByDefault_AndReleased()
@@ -246,7 +248,7 @@ public class AddonAuditTests
         var service = App("Services", "TopBarService.cs");
         Assert.Contains("Interval = TimeSpan.FromSeconds(1)", service);
         var evaluate = DockAppAuditTests.MethodBody(service, "private void Evaluate()");
-        Assert.Contains("var quiet = AppHost.Current.Quiet?.IsQuiet == true || _fullScreenApp;", evaluate);
+        Assert.Contains("var quiet = TopBarLayout.StepsAsideForQuiet(AppHost.Current.Quiet?.AutomaticReason ?? QuietReason.None, _fullScreenApp);", evaluate);
         Assert.Contains("var sample = anyShown && (s.TopBarShowNetwork || s.TopBarShowSystem);", evaluate);
         Assert.Contains("quiet.Changed += OnQuietChanged;", service);
         Assert.Contains("ExitResources.Shared.Register(\"Top bar windows, reserved space, timers and foreground hook\", ReleaseOnExit);", service);

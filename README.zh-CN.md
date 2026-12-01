@@ -178,6 +178,21 @@ powershell -ExecutionPolicy Bypass -File .\tools\smoke.ps1 -Fresh -ExtraArgs --d
 | `--theme Light \| Dark \| System` | 指定主题 |
 | `--capture <文件夹>` | 诊断：把所有窗口渲染成 PNG 后退出 |
 | `--demo` | 仅限沙盒（设置 `DESKVAULT_DESKTOP`）：配合 `--capture` 自动走过各画面 |
+| `--cmd <指令>` | 遥控正在运行的 DeskVault（下表）；退出码 `0` 成功、`1` 指令无效、`2` DeskVault 未运行 |
+
+| `--cmd` 指令 | 动作 |
+|---|---|
+| `toggle-desktop` | 显示／隐藏全部盒子与便笺 |
+| `toggle-dock` | 开关浮动 Dock |
+| `toggle-topbar` | 开关顶部状态栏 |
+| `toggle-quiet` | 开关免打扰 |
+| `toggle-theme` | 切换深色／浅色 |
+| `search` | 极速搜索 |
+| `launchpad` | 启动台 |
+| `dropshelf` | 文件暂存架 |
+| `dashboard [页面]` | 控制台：`shelves` `tidy` `notes` `workspaces` `duplicates` `radar` `history` `settings` `dock` |
+| `tidy-preview` | 立即预览大扫除 |
+| `workspace <名称>` | 启动工作场景（照常安全检查；备份还原的需先确认） |
 
 参与开发请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

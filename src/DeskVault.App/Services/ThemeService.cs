@@ -20,6 +20,15 @@ public static class ThemeService
 
     public static event EventHandler? ThemeChanged;
 
+    /// <summary>Dark ↔ light (from "follow Windows" too: the opposite of what shows), saved. Alt+Q "&gt; theme" and --cmd.</summary>
+    public static void ToggleLightDark()
+    {
+        var s = AppHost.Current.Settings;
+        s.Theme = IsDark ? ThemeMode.Light : ThemeMode.Dark;
+        ApplyTheme(s.Theme);
+        AppHost.Current.SaveSettings();
+    }
+
     public static void ApplyTheme(ThemeMode mode)
     {
         var dark = mode switch

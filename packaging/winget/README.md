@@ -1,15 +1,15 @@
 # winget 套件清單
 
-`templates/` 是 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) 使用的多檔清單（schema 1.9.0）：
+`templates/` 是 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) 使用的多檔清單（schema 1.28.0，winget-pkgs 目前建議的版本）：
 
 | 檔案 | 內容 |
 |---|---|
-| `Carinoasd.DeskVault.yaml` | 版本清單，預設語系 zh-TW |
+| `Carinoasd.DeskVault.yaml` | 版本清單，預設語系 en-US |
 | `Carinoasd.DeskVault.installer.yaml` | `portable` 單一執行檔、x64、Windows 10 2004（19041）以上、下載網址與 SHA-256、命令 `deskvault` |
-| `Carinoasd.DeskVault.locale.zh-TW.yaml` | 預設語系：發行者、GPL-3.0 授權、說明、標籤、更新紀錄連結 |
-| `Carinoasd.DeskVault.locale.zh-CN.yaml`、`…en-US.yaml` | 簡中與英文說明 |
+| `Carinoasd.DeskVault.locale.en-US.yaml` | 預設語系：發行者與網址、GPL-3.0 授權與著作權、`deskvault` 別名、說明、標籤、更新紀錄連結 |
+| `Carinoasd.DeskVault.locale.zh-TW.yaml`、`…zh-CN.yaml` | 繁中與簡中說明（其餘欄位沿用預設語系） |
 
-`{{VERSION}}`、`{{SHA256}}`、`{{RELEASE_DATE}}` 由 `New-WingetManifest.ps1` 填入。SHA-256 一定要是 **GitHub Release 上那個 `DeskVault.exe`** 的值（release 工作流程產生的 `SHA256SUMS.txt`）；本機 `publish.ps1` 的輸出雜湊不同，不能拿來送審。
+`{{VERSION}}`、`{{SHA256}}`、`{{RELEASE_DATE}}` 由 `New-WingetManifest.ps1` 填入（`-FromRelease` 時發行日期取自 GitHub Release）。SHA-256 一定要是 **GitHub Release 上那個 `DeskVault.exe`** 的值（release 工作流程產生的 `SHA256SUMS.txt`）；本機 `publish.ps1` 的輸出雜湊不同，不能拿來送審。
 
 ## 送審步驟
 

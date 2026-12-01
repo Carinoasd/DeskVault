@@ -1,6 +1,5 @@
 using DeskVault.App.ViewModels;
 using DeskVault.App.Views;
-using DeskVault.Core.Models;
 using DeskVault.Core.Search;
 using DeskVault.Win32;
 
@@ -57,7 +56,7 @@ public static class QuickRows
         ("S.Cmd.Lock", "\uE72E", "lock computer screen", () => SessionCommands.Lock()),
         ("S.Cmd.EmptyBin", "\uE74D", "empty recycle bin trash", () => ShelfCommands.EmptyRecycleBin(null)),
         ("S.Cmd.TidyPreview", "\uE8B3", "tidy clean up preview", DryRunPreviewDialog.ShowSuggested),
-        ("S.Cmd.Theme", "\uE790", "theme dark light mode", ToggleTheme),
+        ("S.Cmd.Theme", "\uE790", "theme dark light mode", ThemeService.ToggleLightDark),
         ("S.Cmd.Quiet", "\uE708", "quiet do not disturb focus dnd", () => AppHost.Current.Quiet?.ToggleManual()),
         ("S.Cmd.Archive", "\uE8B7", "open archive folder", OpenArchive),
         ("S.Cmd.RefreshIcons", "\uE72C", "refresh reload icons", RefreshIcons),
@@ -77,14 +76,6 @@ public static class QuickRows
             scored.Add((new QuickRow(QuickRowKind.Command, name, "", Loc.T("S.Cmd.Badge"), glyph, Run: run), score));
         }
         return scored.OrderByDescending(s => s.Score).Select(s => s.Row).ToList();
-    }
-
-    private static void ToggleTheme()
-    {
-        var s = AppHost.Current.Settings;
-        s.Theme = ThemeService.IsDark ? ThemeMode.Light : ThemeMode.Dark;
-        ThemeService.ApplyTheme(s.Theme);
-        AppHost.Current.SaveSettings();
     }
 
     private static void OpenArchive()
