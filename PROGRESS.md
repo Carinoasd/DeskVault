@@ -895,3 +895,40 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 - 新增 `RemoteCommandTests`（解析、拒絕清單、訊息往返與偽造訊息、送出端與執行端稽核、三語 README）與 `PolishAuditTests`（頂部狀態列讓位規則、UWP 唯讀辨識、反向神燈、winget 清單結構、公開檔案）；`AddonAuditTests` 跟著新的還原與讓位寫法更新。
 - `%TEMP%` 沙盒跨行程實測：未執行時 `--cmd toggle-dock` 結束碼 2（約 1.1 秒，沒有等待管道）、`format` 與缺名稱的 `workspace` 為 1；沙盒 DeskVault 執行中 11 個指令（19 次呼叫）皆為 0，日誌依序出現 `Command line: …`、`Dock stopped`／`started`、`Top bar started`／`stopped`、`Quiet mode: Manual`／`None`；`toggle-dock now` 為 1 且未送出；直接寫進管道的偽造 `|cmd|format c:` 被丟棄並記錄警告；沒有錯誤。
 - 以產品的 `WindowEnumerator` 對自行開啟的一個計算機視窗實測：辨識為 `CalculatorApp.exe`（與框架擁有者的 PID 不同），最小化後仍辨識、還原正常、工作場景擷取不含它，測完以 `WM_CLOSE` 關閉。
+
+---
+
+# 1.3：一鍵美學主題、桌布取色與全球 10 語
+
+> 分支 `feat/v1.3-themes-and-i18n`（疊在尚未合併的 1.2.1 分支之上）。每個 Phase 都在 `dotnet build` 0 警告 0 錯誤、`dotnet test` 全過之後才提交；未合併、未建立 Release。
+
+## Phase 1：Core 色彩引擎（預設、全色環 WCAG AA 派色、主色抽取）與 Win32 桌布讀取 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **793 / 793 通過**（1.2.1 為 747 項）。
+
+### 新增檔案
+
+- `Core/Theming/ColorMath.cs`：`Rgb`（`#RRGGBB`／`RRGGBB`／`#RGB` 解析）、HSL 互轉、WCAG 相對亮度與對比度（與原始碼稽核相同的 0.03928 門檻）、`Surface`（半透明底色分別疊在黑、白桌面上計算，雙精度、不先取整）。
+- `Core/Theming/AccentPalette.cs`：
+  - 淺色與深色各九種色階：`Button`／`ButtonHover`／`ButtonPressed`（白字）、`Text`（強調字）、`Soft`（柔和選取底）、`OnText`（強調色徽章上的字）、`BarActive`（頂部狀態列亮起的圖示）、`Outline`、`Wire`，另有透明玻璃材質的強調色。
+  - 派色只移動 HSL 明度、保留色相與飽和度：以二分法找出「最接近原色、且對每一個底色都達到 4.6:1」的明度。明度增加時亮度單調不減，所以黑色（變暗時）或白色（變亮時）永遠是合格的端點，二分法的結果一定合格。懸停與按下若無法再變亮，就改為變暗，確保看得出回饋。
+  - 保證的底色集中在 `AccentPalette.Surfaces`：淺色的卡片、視窗、懸停卡片與導覽內容，深色的四種底色，加上自己的 `Soft`；頂部狀態列淺色的玻璃（疊黑／白）與平面，深色的玻璃、平面與兩種主題下的深邃黑。
+  - 空字串、無效值與 `#005FB8` 本身都對應 1.2 手調的經典色盤（`Classic`），既有使用者畫面一個像素都不變；其餘顏色一律由演算法派生。
+  - `ThemeResources`（23 個主控台資源鍵）、`DockResources`（5 個 Dock／啟動台／扇形／頂部狀態列鍵）與 `GlassResources(材質)`：強調色與資源鍵的對應集中在 Core，App 只負責套用，測試能直接驗證。
+  - 8 顆精選色票 `Swatches`。
+- `Core/Theming/DominantColor.cs`：排除亮度 < 0.12、> 0.90 與飽和度 < 0.18 的像素，依 24 個 15° 色相桶以「中飽和、中明度最重」加權累計，取最強的桶（含左右鄰桶各半）做環狀平均，再把飽和度限制在 0.35–0.78、明度限制在 0.36–0.62。彩色像素少於 3% 時（純黑、純白、純灰、只有一小角有顏色）回傳 `null`，不硬配色。`FitWithin` 計算最長邊 ≤ 96 的取樣尺寸。
+- `Core/Theming/StylePresets.cs`：五套預設（極簡白霜、深夜流光、通透光影、極暗專注、商務平貼）依規格表定值。`ApplyTo` 只寫主題、材質、不透明度、圓角、Dock 樣式與不透明度、強調色，並關閉「隨桌布取色」（預設自帶強調色）；Dock 開關／位置／圖示大小、頂部狀態列開關、收納盒座標等一律不動。`Match` 只有在預設的每個值都還在時才回傳該預設，任何微調都會自動取消選取。
+- `Win32/WallpaperAccentExtractor.cs`：
+  - `SystemParametersInfo(SPI_GETDESKWALLPAPER)` 取得桌布檔；檔案不見時改用 Windows 的 `TranscodedWallpaper`；純色背景（路徑為空）不取色。
+  - 以 `FileShare.ReadWrite | FileShare.Delete` 唯讀開啟，複製進記憶體後立刻關檔（不鎖桌布、不寫磁碟），再交給 WIC 從記憶體解碼，直接縮放到最長邊 ≤ 96 px（Fant），轉成 BGRA；`finally` 以 `Marshal.FinalReleaseComObject` 釋放全部 COM 物件。
+  - 不截圖、不記錄路徑；沙盒（`DESKVAULT_DESKTOP`）只讀 `DESKVAULT_WALLPAPER` 指定的測試圖，永遠碰不到真實桌布。
+- `AppSettings`：`AccentColorHex`（預設 `""` = 經典藍，`Normalize` 統一為大寫 `#RRGGBB`，經典藍與無效值存成 `""`）與 `AutoWallpaperAccent`（預設關閉）。兩者隨設定 JSON、`.deskvault` 完整備份與設定匯出一起往返；1.2 的舊檔沒有這兩個欄位時取預設值。
+
+### 測試
+
+- `ThemingTests`（44 項）：
+  - 全色環每 5°、4 種飽和度、7 種明度，加上黑、白、灰、螢光綠／黃／洋紅等極端色，以及 8 顆色票與 5 套預設，共 2,000 組以上色盤。逐一驗證淺／深色按鈕三態的白字、強調字在所有底色與 `Soft` 上、徽章字、頂部狀態列，全部 ≥ 4.6:1（另一項以 WCAG AA 的 4.5:1 再驗一次）。
+  - 經典色盤逐值等於 1.2 的配色且同樣合格；色相保持（±6°）；懸停／按下與按鈕必定不同；資源對應表完整且格式正確。
+  - `DominantColor` 的單色、漸層、兩色面積比較、純黑白灰降級、3% 門檻、透明像素、螢光色收斂，以及 `FitWithin`。
+  - 五套預設的定值、只改外觀、任何微調取消選取，以及設定 JSON／匯出匯入／`.deskvault` 備份往返與舊檔預設。
+- `ThemeAccentAuditTests`：桌布讀取的唯讀共用開檔、先關檔再解碼、`finally` 釋放每個 COM 物件、零截圖／零寫檔／日誌不含路徑、沙盒替身圖；色彩引擎不含任何 P/Invoke 或截圖 API。

@@ -135,6 +135,12 @@ public sealed class AppSettings
     public string DockWeatherResolvedName { get; set; } = "";
     public string DockWeatherResolvedFor { get; set; } = "";
 
+    // ---- 1.3: accent colour and the wallpaper's colour
+    /// <summary>"#RRGGBB" accent of the whole app; "" is the classic Fluent blue (#005FB8).</summary>
+    public string AccentColorHex { get; set; } = "";
+    /// <summary>Take the accent from the wallpaper at start-up and whenever the wallpaper changes (off by default).</summary>
+    public bool AutoWallpaperAccent { get; set; }
+
     public bool IsTidyPaused(DateTime now) => TidyPausedUntil is { } until && until > now;
 
     /// <summary>
@@ -174,6 +180,8 @@ public sealed class AppSettings
             DockWeatherLongitude = null;
             DockWeatherResolvedFor = "";
         }
+        // A colour the palette cannot read (or the classic blue spelled out) is stored as "" (classic blue).
+        AccentColorHex = Theming.AccentPalette.ToSetting(AccentColorHex);
         BoxOpacity = InRange(BoxOpacity, d.BoxOpacity, 0.3, 1.0);
         BoxFontSize = InRange(BoxFontSize, d.BoxFontSize, 11, 16);
         BoxCornerRadius = InRange(BoxCornerRadius, d.BoxCornerRadius, 0, 16);
