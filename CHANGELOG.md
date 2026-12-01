@@ -3,7 +3,7 @@
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 每個版本的單一執行檔與 SHA-256 都在 [GitHub Releases](https://github.com/Carinoasd/DeskVault/releases)。
 
-## [1.3.0] - 待發布
+## [1.3.0] - 2026-12-01
 
 ### 新增
 
