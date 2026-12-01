@@ -63,18 +63,37 @@ public static class SystemMetricsFormatter
 
     public static string Download(double bytesPerSecond) => "↓ " + FormatRate(bytesPerSecond);
 
-    /// <summary>"11月29日 週日 08:45" (Traditional Chinese), "11月29日 周日 08:45" (Simplified), "Sun Nov 29 08:45" (English).</summary>
+    /// <summary>
+    /// Date, short weekday and 24-hour time as each language writes them: "11月29日 週日 08:45" (Traditional Chinese),
+    /// "11月29日 周日 08:45" (Simplified), "Sun Nov 29 08:45" (English), "12月1日(火) 11:34" (Japanese),
+    /// "12월 1일 (화) 11:34" (Korean), "Di., 1. Dez. 11:34" (German), "вт, 1 дек. 11:34" (Russian),
+    /// "mar., 1 dic. 11:34" (Spanish), "ter., 1 de dez. 11:34" (Portuguese), "mar. 1 déc. 11:34" (French).
+    /// </summary>
     public static string Clock(DateTime now, string language)
     {
         var time = now.ToString("HH:mm", CultureInfo.InvariantCulture);
-        if (language.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+        var lang = Infrastructure.CoreText.Normalize(language);
+        string Text(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
+        switch (lang)
         {
-            var simplified = language.Equals("zh-CN", StringComparison.OrdinalIgnoreCase);
-            var day = "日一二三四五六"[(int)now.DayOfWeek];
-            var week = simplified ? "周" : "週";
-            return string.Create(CultureInfo.InvariantCulture, $"{now.Month}月{now.Day}日 {week}{day} {time}");
+            case Infrastructure.CoreText.TraditionalChinese:
+            case Infrastructure.CoreText.SimplifiedChinese:
+                var day = "日一二三四五六"[(int)now.DayOfWeek];
+                var week = lang == Infrastructure.CoreText.SimplifiedChinese ? "周" : "週";
+                return Text($"{now.Month}月{now.Day}日 {week}{day} {time}");
+            case Infrastructure.CoreText.English:
+                return now.ToString("ddd MMM d", CultureInfo.InvariantCulture) + " " + time;
         }
-        return now.ToString("ddd MMM d", CultureInfo.InvariantCulture) + " " + time;
+        var wd = DateWords.Weekday(lang, now.DayOfWeek);
+        return lang switch
+        {
+            Infrastructure.CoreText.Japanese => Text($"{now.Month}月{now.Day}日({wd}) {time}"),
+            Infrastructure.CoreText.Korean => Text($"{now.Month}월 {now.Day}일 ({wd}) {time}"),
+            Infrastructure.CoreText.German => Text($"{wd}, {now.Day}. {DateWords.DateMonth(lang, now.Month)} {time}"),
+            Infrastructure.CoreText.BrazilianPortuguese => Text($"{wd}, {now.Day} de {DateWords.DateMonth(lang, now.Month)} {time}"),
+            Infrastructure.CoreText.French => Text($"{wd} {now.Day} {DateWords.DateMonth(lang, now.Month)} {time}"),
+            _ => Text($"{wd}, {now.Day} {DateWords.DateMonth(lang, now.Month)} {time}"), // Russian, Spanish
+        };
     }
 
     /// <summary>Time to the next whole minute (at least 50 ms), so the clock turns over on the minute.</summary>

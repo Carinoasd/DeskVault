@@ -8,8 +8,9 @@ namespace DeskVault.App.Services;
 
 /// <summary>
 /// Sandbox-only resource check (--leakcheck N, tools\leakcheck.ps1): N times it opens the dashboard on every page and
-/// closes it, opens the quick preview on a text file and a picture, the dry-run and license windows, and switches the
-/// theme to dark and back. Every 5 rounds it logs GDI and USER objects, handles and managed memory after a full
+/// closes it, opens the quick preview on a text file and a picture, the dry-run and license windows, switches the
+/// theme to dark and back and (1.3) goes through the style presets, an accent and the wallpaper colour. Every 5 rounds
+/// it logs GDI and USER objects, handles and managed memory after a full
 /// collection, and how many of the closed dashboards and their page view models are still alive. Then it exits.
 /// </summary>
 internal static class LeakProbe
@@ -28,6 +29,8 @@ internal static class LeakProbe
         settings.DockVisibility = DockVisibility.AlwaysShow;
         // Whatever happens to be full screen on this computer does not hide the dock or the top bar during the check.
         settings.QuietOnFullScreen = false;
+        // 1.3: an original gradient picture stands in for the wallpaper (a sandbox never reads the real one).
+        Environment.SetEnvironmentVariable("DESKVAULT_WALLPAPER", ThemeDemoSteps.SampleWallpaper());
         AppHost.Current.SaveSettings();
         AppHost.Current.Quiet?.Evaluate();
         await Task.Delay(1500);
@@ -67,10 +70,39 @@ internal static class LeakProbe
             await Task.Delay(100);
             ThemeService.ApplyTheme(ThemeMode.Light);
             await Task.Delay(100);
+            await LookRound(round);
             await DockRound(closed);
             if (round % 5 == 0 || round == rounds) Log(round, closed);
         }
         App.ExitApplication();
+    }
+
+    /// <summary>
+    /// 1.3: the five style presets in turn (theme, glass, corner radius, dock style and accent each time), one of the
+    /// swatches, the colour of the sandbox's stand-in wallpaper picture (read, decoded and released), and following the
+    /// wallpaper switched on (system listener attached, picture read after the 600 ms wait) and off again. Ends on the
+    /// classic look.
+    /// </summary>
+    private static async Task LookRound(int round)
+    {
+        foreach (var preset in Core.Theming.StylePresets.All)
+        {
+            Appearance.ApplyPreset(preset.Id);
+            await Task.Delay(80);
+        }
+        Appearance.SetAccent(Core.Theming.AccentPalette.Swatches[round % Core.Theming.AccentPalette.Swatches.Count]);
+        await Task.Delay(80);
+        await Appearance.PickFromWallpaperAsync(notify: false);
+        var host = AppHost.Current;
+        host.Settings.AutoWallpaperAccent = true;
+        host.SaveSettings();
+        await Task.Delay(900);
+        host.Settings.AutoWallpaperAccent = false;
+        host.SaveSettings();
+        await Task.Delay(80);
+        Appearance.ApplyPreset(Core.Theming.StylePresetId.FrostMinimal);
+        Appearance.SetAccent("");
+        await Task.Delay(80);
     }
 
     /// <summary>
@@ -174,6 +206,7 @@ internal static class LeakProbe
                        $"user={Win32.ProcessResources.UserObjects()}, handles={process.HandleCount}, alive={closed.Count(w => w.IsAlive)}/{closed.Count}, " +
                        $"dwm={Win32.DwmThumbnail.LiveCount}, genie={Views.GenieOverlayWindow.LiveCount}, thumbnails={MinimizedThumbnails.Count}, " +
                        $"topBars={AppHost.Current.TopBar?.Bars.Count ?? 0}, weatherClient={AppHost.Current.Weather?.HasClient == true}, " +
+                       $"wallpaperListener={AppHost.Current.WallpaperAccent?.IsListening == true}, accent={ThemeService.Accent.BaseHex}, " +
                        $"exitList={ExitResources.Shared.Count}");
     }
 }

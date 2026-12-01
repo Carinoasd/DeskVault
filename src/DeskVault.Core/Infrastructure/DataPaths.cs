@@ -62,6 +62,12 @@ public static class DataPaths
         }
     }
 
+    /// <summary>
+    /// Sandboxed runs never look at the real wallpaper: the picture named by DESKVAULT_WALLPAPER stands in for it ("" when
+    /// none is named). Null outside a sandbox, where the Windows wallpaper is read.
+    /// </summary>
+    public static string? SandboxWallpaper => IsSandboxed ? Environment.GetEnvironmentVariable("DESKVAULT_WALLPAPER")?.Trim() ?? "" : null;
+
     public static string Downloads
     {
         get

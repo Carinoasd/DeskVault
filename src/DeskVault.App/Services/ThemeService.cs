@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using DeskVault.Core.Models;
+using DeskVault.Core.Theming;
 using Microsoft.Win32;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
@@ -8,15 +9,22 @@ using Wpf.Ui.Controls;
 namespace DeskVault.App.Services;
 
 /// <summary>
-/// Dashboard light/dark theme (WPF-UI + DeskVault palette, Fluent accent #005FB8) and the
-/// independent glass material of desktop boxes and notes (frost / dark / clear).
-/// No Mica or other Windows 11-only backdrop is ever used.
+/// Dashboard light/dark theme (WPF-UI + DeskVault palette) with the user's accent colour, and the independent glass
+/// material of desktop boxes and notes (frost / dark / clear). Every accent shade comes from <see cref="AccentPalette"/>
+/// (the classic Fluent blue #005FB8 unless the user picked another colour), which keeps white text on buttons and accent
+/// text on every surface at WCAG AA. No Mica or other Windows 11-only backdrop is ever used.
 /// </summary>
 public static class ThemeService
 {
-    public static readonly Color FluentBlue = Color.FromRgb(0x00, 0x5F, 0xB8);
-
     public static bool IsDark { get; private set; }
+
+    /// <summary>The accent palette in use (the classic blue until a colour is applied).</summary>
+    public static AccentPalette Accent { get; private set; } = AccentPalette.Classic;
+
+    /// <summary>The theme last applied (light, dark or following Windows).</summary>
+    public static ThemeMode Mode { get; private set; }
+
+    private static BoxMaterial _material = BoxMaterial.Frost;
 
     public static event EventHandler? ThemeChanged;
 
@@ -29,7 +37,16 @@ public static class ThemeService
         AppHost.Current.SaveSettings();
     }
 
-    public static void ApplyTheme(ThemeMode mode)
+    /// <summary>Applies <paramref name="mode"/> with the accent colour in use.</summary>
+    public static void ApplyTheme(ThemeMode mode) => ApplyTheme(mode, Accent);
+
+    /// <summary>Applies <paramref name="mode"/> with the accent of a setting value ("" = classic blue).</summary>
+    public static void ApplyTheme(ThemeMode mode, string? accentHex) => ApplyTheme(mode, AccentPalette.For(accentHex));
+
+    /// <summary>A new accent colour for the dashboard, pop-ups, dock, launchpad, top bar and desktop glass, at once.</summary>
+    public static void ApplyAccent(string? accentHex) => ApplyTheme(Mode, accentHex);
+
+    private static void ApplyTheme(ThemeMode mode, AccentPalette accent)
     {
         var dark = mode switch
         {
@@ -37,10 +54,12 @@ public static class ThemeService
             ThemeMode.System => IsSystemDark(),
             _ => false,
         };
+        Mode = mode;
         IsDark = dark;
+        Accent = accent;
         var appTheme = dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
         ApplicationThemeManager.Apply(appTheme, WindowBackdropType.None, false);
-        ApplicationAccentColorManager.Apply(dark ? Color.FromRgb(0x4C, 0xC2, 0xFF) : FluentBlue, appTheme, false, false);
+        ApplicationAccentColorManager.Apply(ToColor(accent.SystemAccent(dark)), appTheme, false, false);
 
         var res = Application.Current.Resources;
         void Set(string key, string light, string darkColor) => res[key] = Brush(dark ? darkColor : light);
@@ -59,38 +78,22 @@ public static class ThemeService
         Set("TextFillColorPrimaryBrush", "#1B1B1F", "#F3F4F6");
         Set("TextFillColorSecondaryBrush", "#5F6672", "#B8BEC9");
 
-        // Primary (accent) buttons, check boxes and switches: WPF-UI pairs its dark-theme accent with black text.
-        // A bright blue with pure white text stays readable in both themes (white on #1B75D0 is 4.7:1, on #005FB8 6.3:1);
-        // hover and pressed shades keep at least 4.5:1.
-        Set("AccentFillColorDefaultBrush", "#005FB8", "#1B75D0");
-        Set("AccentFillColorSecondaryBrush", "#1A6FC2", "#1A6CC0");
-        Set("AccentFillColorTertiaryBrush", "#2A76BF", "#155DA8");
+        // Primary (accent) buttons, check boxes and switches: WPF-UI pairs its dark-theme accent with black text, a black
+        // knob and a black tick. Every accent shade of both themes carries pure white instead: AccentPalette keeps white at
+        // 4.6:1 or more on the default, hover and pressed shades of any colour (on the classic #005FB8 it is 6.3:1, on the
+        // dark theme's #1B75D0 4.7:1), so the switches and check boxes of the dark dashboard match its buttons.
         Set("TextOnAccentFillColorPrimaryBrush", "#FFFFFF", "#FFFFFF");
-        Set("TextOnAccentFillColorSecondaryBrush", "#F2F7FD", "#F2F7FD");
-        Set("AccentButtonBackground", "#005FB8", "#1B75D0");
-        Set("AccentButtonBackgroundPointerOver", "#1A6FC2", "#1A6CC0");
-        Set("AccentButtonBackgroundPressed", "#2A76BF", "#155DA8");
-        Set("AccentButtonBorderBrushPressed", "#2A76BF", "#155DA8");
+        Set("TextOnAccentFillColorSecondaryBrush", "#FFFFFF", "#FFFFFF");
         Set("AccentButtonForeground", "#FFFFFF", "#FFFFFF");
         Set("AccentButtonForegroundPointerOver", "#FFFFFF", "#FFFFFF");
-        Set("AccentButtonForegroundPressed", "#F2F7FD", "#F2F7FD");
-
-        // Switches: WPF-UI's dark theme puts a black knob on its light accent. Both themes use the same bright blue
-        // track with a pure white knob (white on #1B75D0 is 4.7:1), so every switch in the dark dashboard matches.
-        Set("ToggleSwitchFillOn", "#005FB8", "#1B75D0");
-        Set("ToggleSwitchFillOnPointerOver", "#1A6FC2", "#1A6CC0");
-        Set("ToggleSwitchFillOnPressed", "#2A76BF", "#155DA8");
-        Set("ToggleSwitchStrokeOn", "#005FB8", "#1B75D0");
-        Set("ToggleSwitchStrokeOnPointerOver", "#1A6FC2", "#1A6CC0");
-        Set("ToggleSwitchStrokeOnPressed", "#2A76BF", "#155DA8");
+        Set("AccentButtonForegroundPressed", "#FFFFFF", "#FFFFFF");
         Set("ToggleSwitchKnobFillOn", "#FFFFFF", "#FFFFFF");
         Set("ToggleSwitchKnobFillOnPointerOver", "#FFFFFF", "#FFFFFF");
         Set("ToggleSwitchKnobFillOnPressed", "#FFFFFF", "#FFFFFF");
-        // Check boxes follow the same pairing (WPF-UI draws a black tick on its light accent in the dark theme).
-        Set("CheckBoxCheckBackgroundFillChecked", "#005FB8", "#1B75D0");
-        Set("CheckBoxCheckBackgroundFillCheckedPointerOver", "#1A6FC2", "#1A6CC0");
-        Set("CheckBoxCheckBackgroundFillCheckedPressed", "#2A76BF", "#155DA8");
         Set("CheckBoxCheckGlyphForeground", "#FFFFFF", "#FFFFFF");
+        // Fills of buttons, switches and check boxes, accent text and its soft selection colour, the text on accent badges,
+        // the wireframe accent and the pop-up highlights: AccentPalette.ThemeResources.
+        foreach (var (key, (light, darkColor)) in accent.ThemeResources) Set(key, light, darkColor);
 
         Set("DV.WindowBackground", "#F3F4F8", "#1C1E24");
         Set("DV.NavBackground", "#F3F4F8", "#1C1E24");
@@ -98,9 +101,6 @@ public static class ThemeService
         Set("DV.CardHover", "#F9F9FB", "#323640");
         Set("DV.CardBorder", "#E3E5EA", "#3D424E");
         Set("DV.PreviewBackground", "#E8EFF7", "#2D3846");
-        Set("DV.Accent", "#005FB8", "#4CC2FF");
-        Set("DV.AccentSoft", "#E1ECF7", "#1F3B57");
-        Set("DV.OnAccent", "#FFFFFF", "#00131F");
         Set("DV.TextPrimary", "#1B1B1F", "#F3F4F6");
         Set("DV.TextSecondary", "#5F6672", "#B8BEC9");
         Set("DV.TextTertiary", "#687080", "#9AA0AC");
@@ -110,7 +110,6 @@ public static class ThemeService
         Set("DV.WireFrame", "#FFFFFF", "#3A414D");
         Set("DV.WireStroke", "#9AA5B5", "#7D8796");
         Set("DV.WireBlock", "#C6D1DF", "#59667A");
-        Set("DV.WireAccent", "#7FA8D6", "#4C8FD6");
         Set("DV.WireDesk", "#B9CFE6", "#3B4C61");
         Set("DV.Danger", "#C42B1C", "#FF99A4");
         // Danger buttons (empty the Recycle Bin, delete duplicates): white text on a deep red in both themes, never black
@@ -130,10 +129,11 @@ public static class ThemeService
         Set("Popup.Title", "#0F002040", "#14FFFFFF");
         Set("Popup.Text", "#1B1B1F", "#F2F3F5");
         Set("Popup.SubText", "#5F6672", "#AEB4BF");
-        Set("Popup.Hover", "#1A005FB8", "#24FFFFFF");
-        Set("Popup.Selected", "#2E005FB8", "#3AFFFFFF");
-        Set("Popup.Accent", "#005FB8", "#1B75D0");
         Set("Popup.Input", "#FFFFFFFF", "#FF2B2F38");
+
+        // The desktop glass, the dock, the launchpad, fan stacks and the top bar take the same accent.
+        ApplyGlassAccent();
+        DockTheme.UseAccent(accent);
         ThemeChanged?.Invoke(null, EventArgs.Empty);
     }
 
@@ -185,10 +185,10 @@ public static class ThemeService
     {
         var a = (byte)Math.Round(Math.Clamp(opacity, 0.3, 1.0) * 255);
         var res = Application.Current.Resources;
+        _material = material;
         switch (material)
         {
             case BoxMaterial.Dark:
-                res["Glass.Marquee"] = Brush(Color.FromArgb(0x38, 0x4C, 0xC2, 0xFF));
                 res["Glass.Background"] = Brush(Color.FromArgb(a, 0x1F, 0x22, 0x29));
                 res["Glass.Border"] = Brush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
@@ -196,11 +196,9 @@ public static class ThemeService
                 res["Glass.SubText"] = Brush(Color.FromRgb(0xAE, 0xB4, 0xBF));
                 res["Glass.Hover"] = Brush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
                 res["Glass.Selected"] = Brush(Color.FromArgb(0x48, 0xFF, 0xFF, 0xFF));
-                res["Glass.Accent"] = Brush(Color.FromRgb(0x4C, 0xC2, 0xFF));
                 res["Glass.Input"] = Brush(Color.FromArgb(0x30, 0x00, 0x00, 0x00));
                 break;
             case BoxMaterial.Clear:
-                res["Glass.Marquee"] = Brush(Color.FromArgb(0x40, 0x8F, 0xD3, 0xFF));
                 res["Glass.Background"] = Brush(Color.FromArgb((byte)(a * 0.45), 0x10, 0x14, 0x1C));
                 res["Glass.Border"] = Brush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x33, 0x00, 0x00, 0x00));
@@ -208,25 +206,33 @@ public static class ThemeService
                 res["Glass.SubText"] = Brush(Color.FromRgb(0xE2, 0xE6, 0xEC));
                 res["Glass.Hover"] = Brush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
                 res["Glass.Selected"] = Brush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF));
-                res["Glass.Accent"] = Brush(Color.FromRgb(0x8F, 0xD3, 0xFF));
                 res["Glass.Input"] = Brush(Color.FromArgb(0x40, 0x00, 0x00, 0x00));
                 break;
             default:
-                res["Glass.Marquee"] = Brush(Color.FromArgb(0x30, 0x00, 0x5F, 0xB8));
                 res["Glass.Background"] = Brush(Color.FromArgb(a, 0xF7, 0xF8, 0xFA));
                 res["Glass.Border"] = Brush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
                 res["Glass.Title"] = Brush(Color.FromArgb(0x14, 0x00, 0x20, 0x40));
                 res["Glass.Text"] = Brush(Color.FromRgb(0x1B, 0x1B, 0x1F));
                 res["Glass.SubText"] = Brush(Color.FromRgb(0x5F, 0x66, 0x72));
-                res["Glass.Hover"] = Brush(Color.FromArgb(0x22, 0x00, 0x5F, 0xB8));
-                res["Glass.Selected"] = Brush(Color.FromArgb(0x38, 0x00, 0x5F, 0xB8));
-                res["Glass.Accent"] = Brush(FluentBlue);
                 res["Glass.Input"] = Brush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
                 break;
         }
+        ApplyGlassAccent();
     }
 
-    public static SolidColorBrush Brush(string hex) => Brush((Color)ColorConverter.ConvertFromString(hex));
+    /// <summary>
+    /// The accent of the desktop glass (selection frame and marquee, tab underline, drop hint, insertion line): it follows
+    /// the box material (light shades on frost, bright ones on the dark and clear glass), in the user's accent colour.
+    /// </summary>
+    private static void ApplyGlassAccent()
+    {
+        var res = Application.Current.Resources;
+        foreach (var (key, hex) in Accent.GlassResources(_material)) res[key] = Brush(hex);
+    }
+
+    private static Color ToColor(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    public static SolidColorBrush Brush(string hex) => Brush(ToColor(hex));
 
     public static SolidColorBrush Brush(Color c)
     {

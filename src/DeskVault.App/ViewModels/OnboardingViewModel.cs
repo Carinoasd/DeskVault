@@ -55,6 +55,30 @@ public sealed partial class OnboardingViewModel : ObservableObject
 
     public bool NativeIconsAvailable => AppHost.Current.NativeIcons.IsAvailable;
 
+    /// <summary>The ten interface languages, each by its own name (preselected from Windows on the first start).</summary>
+    public IReadOnlyList<LanguageOption> Languages => Loc.Languages;
+
+    [ObservableProperty] private string _language = Loc.Current;
+
+    /// <summary>
+    /// Switches the whole interface at once and keeps the choice. Names already made in the previous language (the
+    /// drive labels, the categories of the preview) are made again; the chosen archive folder stays.
+    /// </summary>
+    partial void OnLanguageChanged(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value == Loc.Current) return;
+        var host = AppHost.Current;
+        host.Settings.Language = value;
+        Loc.Apply(value);
+        host.SaveSettings();
+        var archive = ArchiveRoot;
+        LoadDrives();
+        var match = Drives.FirstOrDefault(d => DataPaths.PathEquals(d.ArchivePath, archive));
+        foreach (var d in Drives) d.IsSelected = d == match;
+        ArchiveRoot = archive;
+        Categorize.Load(skipAlreadyShelved: true);
+    }
+
     public bool IsStep1 => Step == 1;
     public bool IsStep2 => Step == 2;
     public bool IsStep3 => Step == 3;

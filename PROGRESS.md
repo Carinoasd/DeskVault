@@ -895,3 +895,190 @@ Dock 全部文字／底色組合在三種樣式與深淺色、黑白桌布上都
 - 新增 `RemoteCommandTests`（解析、拒絕清單、訊息往返與偽造訊息、送出端與執行端稽核、三語 README）與 `PolishAuditTests`（頂部狀態列讓位規則、UWP 唯讀辨識、反向神燈、winget 清單結構、公開檔案）；`AddonAuditTests` 跟著新的還原與讓位寫法更新。
 - `%TEMP%` 沙盒跨行程實測：未執行時 `--cmd toggle-dock` 結束碼 2（約 1.1 秒，沒有等待管道）、`format` 與缺名稱的 `workspace` 為 1；沙盒 DeskVault 執行中 11 個指令（19 次呼叫）皆為 0，日誌依序出現 `Command line: …`、`Dock stopped`／`started`、`Top bar started`／`stopped`、`Quiet mode: Manual`／`None`；`toggle-dock now` 為 1 且未送出；直接寫進管道的偽造 `|cmd|format c:` 被丟棄並記錄警告；沒有錯誤。
 - 以產品的 `WindowEnumerator` 對自行開啟的一個計算機視窗實測：辨識為 `CalculatorApp.exe`（與框架擁有者的 PID 不同），最小化後仍辨識、還原正常、工作場景擷取不含它，測完以 `WM_CLOSE` 關閉。
+
+---
+
+# 1.3：一鍵美學主題、桌布取色與全球 10 語
+
+> 分支 `feat/v1.3-themes-and-i18n`（疊在尚未合併的 1.2.1 分支之上）。每個 Phase 都在 `dotnet build` 0 警告 0 錯誤、`dotnet test` 全過之後才提交；未合併、未建立 Release。
+
+## Phase 1：Core 色彩引擎（預設、全色環 WCAG AA 派色、主色抽取）與 Win32 桌布讀取 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **793 / 793 通過**（1.2.1 為 747 項）。
+
+### 新增檔案
+
+- `Core/Theming/ColorMath.cs`：`Rgb`（`#RRGGBB`／`RRGGBB`／`#RGB` 解析）、HSL 互轉、WCAG 相對亮度與對比度（與原始碼稽核相同的 0.03928 門檻）、`Surface`（半透明底色分別疊在黑、白桌面上計算，雙精度、不先取整）。
+- `Core/Theming/AccentPalette.cs`：
+  - 淺色與深色各九種色階：`Button`／`ButtonHover`／`ButtonPressed`（白字）、`Text`（強調字）、`Soft`（柔和選取底）、`OnText`（強調色徽章上的字）、`BarActive`（頂部狀態列亮起的圖示）、`Outline`、`Wire`，另有透明玻璃材質的強調色。
+  - 派色只移動 HSL 明度、保留色相與飽和度：以二分法找出「最接近原色、且對每一個底色都達到 4.6:1」的明度。明度增加時亮度單調不減，所以黑色（變暗時）或白色（變亮時）永遠是合格的端點，二分法的結果一定合格。懸停與按下若無法再變亮，就改為變暗，確保看得出回饋。
+  - 保證的底色集中在 `AccentPalette.Surfaces`：淺色的卡片、視窗、懸停卡片與導覽內容，深色的四種底色，加上自己的 `Soft`；頂部狀態列淺色的玻璃（疊黑／白）與平面，深色的玻璃、平面與兩種主題下的深邃黑。
+  - 空字串、無效值與 `#005FB8` 本身都對應 1.2 手調的經典色盤（`Classic`），既有使用者畫面一個像素都不變；其餘顏色一律由演算法派生。
+  - `ThemeResources`（23 個主控台資源鍵）、`DockResources`（5 個 Dock／啟動台／扇形／頂部狀態列鍵）與 `GlassResources(材質)`：強調色與資源鍵的對應集中在 Core，App 只負責套用，測試能直接驗證。
+  - 8 顆精選色票 `Swatches`。
+- `Core/Theming/DominantColor.cs`：排除亮度 < 0.12、> 0.90 與飽和度 < 0.18 的像素，依 24 個 15° 色相桶以「中飽和、中明度最重」加權累計，取最強的桶（含左右鄰桶各半）做環狀平均，再把飽和度限制在 0.35–0.78、明度限制在 0.36–0.62。彩色像素少於 3% 時（純黑、純白、純灰、只有一小角有顏色）回傳 `null`，不硬配色。`FitWithin` 計算最長邊 ≤ 96 的取樣尺寸。
+- `Core/Theming/StylePresets.cs`：五套預設（極簡白霜、深夜流光、通透光影、極暗專注、商務平貼）依規格表定值。`ApplyTo` 只寫主題、材質、不透明度、圓角、Dock 樣式與不透明度、強調色，並關閉「隨桌布取色」（預設自帶強調色）；Dock 開關／位置／圖示大小、頂部狀態列開關、收納盒座標等一律不動。`Match` 只有在預設的每個值都還在時才回傳該預設，任何微調都會自動取消選取。
+- `Win32/WallpaperAccentExtractor.cs`：
+  - `SystemParametersInfo(SPI_GETDESKWALLPAPER)` 取得桌布檔；檔案不見時改用 Windows 的 `TranscodedWallpaper`；純色背景（路徑為空）不取色。
+  - 以 `FileShare.ReadWrite | FileShare.Delete` 唯讀開啟，複製進記憶體後立刻關檔（不鎖桌布、不寫磁碟），再交給 WIC 從記憶體解碼，直接縮放到最長邊 ≤ 96 px（Fant），轉成 BGRA；`finally` 以 `Marshal.FinalReleaseComObject` 釋放全部 COM 物件。
+  - 不截圖、不記錄路徑；沙盒（`DESKVAULT_DESKTOP`）只讀 `DESKVAULT_WALLPAPER` 指定的測試圖，永遠碰不到真實桌布。
+- `AppSettings`：`AccentColorHex`（預設 `""` = 經典藍，`Normalize` 統一為大寫 `#RRGGBB`，經典藍與無效值存成 `""`）與 `AutoWallpaperAccent`（預設關閉）。兩者隨設定 JSON、`.deskvault` 完整備份與設定匯出一起往返；1.2 的舊檔沒有這兩個欄位時取預設值。
+
+### 測試
+
+- `ThemingTests`（44 項）：
+  - 全色環每 5°、4 種飽和度、7 種明度，加上黑、白、灰、螢光綠／黃／洋紅等極端色，以及 8 顆色票與 5 套預設，共 2,000 組以上色盤。逐一驗證淺／深色按鈕三態的白字、強調字在所有底色與 `Soft` 上、徽章字、頂部狀態列，全部 ≥ 4.6:1（另一項以 WCAG AA 的 4.5:1 再驗一次）。
+  - 經典色盤逐值等於 1.2 的配色且同樣合格；色相保持（±6°）；懸停／按下與按鈕必定不同；資源對應表完整且格式正確。
+  - `DominantColor` 的單色、漸層、兩色面積比較、純黑白灰降級、3% 門檻、透明像素、螢光色收斂，以及 `FitWithin`。
+  - 五套預設的定值、只改外觀、任何微調取消選取，以及設定 JSON／匯出匯入／`.deskvault` 備份往返與舊檔預設。
+- `ThemeAccentAuditTests`：桌布讀取的唯讀共用開檔、先關檔再解碼、`finally` 釋放每個 COM 物件、零截圖／零寫檔／日誌不含路徑、沙盒替身圖；色彩引擎不含任何 P/Invoke 或截圖 API。
+
+## Phase 2：全 App 動態強調色連動＋主控台一鍵美學預設與桌布取色 UI ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **799 / 799 通過**。
+
+### 強調色連動
+
+- `ThemeService`：`ApplyTheme(mode, accentHex)` 與保留目前強調色的 `ApplyTheme(mode)`、`ApplyAccent(hex)`。按鈕、`ToggleSwitch`、`CheckBox` 三態、`DV.Accent`／`DV.AccentSoft`／`DV.OnAccent`／`DV.WireAccent`、`Popup.Hover`／`Selected`／`Accent` 一律由 `AccentPalette.ThemeResources` 套用；WPF-UI 的系統強調色同步。白字、白色開關鈕與白色勾選固定為 `#FFFFFF`（按下時的文字也由 `#F2F7FD` 改為純白：經典色盤原本在按下狀態只有 4.39:1）。
+- 桌面玻璃：`ApplyMaterial` 記住目前材質，`Glass.Accent`／`Glass.Marquee`（霧白材質另含 `Glass.Hover`／`Glass.Selected`）由 `AccentPalette.GlassResources(材質)` 套用，切換主題或強調色時一併更新。
+- `DockTheme.UseAccent`：啟動台選中膠囊（也是 Dock 拖放插入標記）、啟動台選取框、頂部狀態列亮起的圖示、扇形選中膠囊與外框，在 `ThemeChanged` 之前換成新強調色；原本的 `P(...)` 保留經典藍，1.2 的 Dock 對比稽核照常檢查。
+- 啟動、`.deskvault` 還原與設定匯入都會帶入備份中的強調色。
+
+### 主控台設定頁
+
+- 頁首下方依序為「一鍵美學主題」（5 張預設卡）→「強調色與桌布取色」→「主控台主題」→「桌面盒子與便箋質感」。`SelectorCard` 沒有說明文字時自動收起說明列，預設卡只放圖與名稱。
+- `Wireframes.xaml`：5 幅純 XAML 向量示意圖，各有專屬漸層桌布，加上該預設的玻璃材質、透明度與圓角收納盒、該主題的迷你主控台（強調色按鈕與開關），以及該樣式與透明度的 Dock。
+- 8 顆圓形色票（`DV.Swatch`：選中時外圈＋白勾，鍵盤焦點也會顯示外圈）。強調色不在 8 色之中（來自桌布或預設）時，多一顆「目前的強調色」。「取色」與「重設為預設藍」按鈕，以及「更換桌布時自動取色」開關。
+- `Services/Appearance.cs`：`ApplyPreset` 一次套用主題、材質、圓角並存檔（Dock 依存檔後的設定換樣式與透明度）；`SetAccent`（色票、重設）會關閉「隨桌布取色」；`PickFromWallpaperAsync` 在背景執行緒取色，沒有桌布圖或沒有明顯顏色時以通知說明，強調色保持不變。
+- `Services/WallpaperAccentService.cs`：只有在設定開啟時才訂閱 `SystemEvents.UserPreferenceChanged`，只處理 `Desktop` 類別，600 ms 防抖後在背景取色，較舊的結果直接丟棄。訂閱同時登記到 `ExitResources`（強制退出也會解除），關閉設定或 `Dispose` 時解除；`AppHost.Dispose` 第一個釋放它。開啟設定時立即取色一次，啟動時若已開啟也會取色。
+- 三語新增 24 個字串鍵（預設名稱、色票名稱、取色提示等）。
+
+### 稽核與測試
+
+- `SourceAuditTests` 改寫三項配色稽核：從 `ThemeService.cs` 讀出真實底色後，與經典色盤及全色環 2,000 多組派生色盤逐一合併，檢查所有文字／底色配對、按鈕三態白字、開關與核取方塊（白鈕、白勾、與按鈕同色）。
+- `ThemeAccentAuditTests` 新增：`AccentPalette.Surfaces` 必須等於 App 的真實底色與頂部狀態列底色；`DockTheme` 經典值等於經典色盤；全色環下的啟動台膠囊、扇形膠囊與三種頂部狀態列（黑／白桌面）皆達 AA；`ThemeService` 先套用玻璃與 Dock 再發出 `ThemeChanged`；桌布監聽的防抖、只在開啟時訂閱、`Dispose` 與 `ExitResources` 釋放；設定頁的 5 張預設卡、色票、取色與開關綁定，以及版面順序。
+
+### 沙盒實機驗證（`S:` = `%TEMP%\DeskVault_Shots`）
+
+- **抓到並修正一個嚴重錯誤**：第一次沙盒取色時程式以 `0xC0000374`（堆積損毀）結束。另寫獨立測試程式逐步追蹤，確認是 WIC `CopyPixels` 的 `byte[]` 在 COM 介面中預設以 SAFEARRAY 封送，WIC 把像素寫進 SAFEARRAY 結構而毀損記憶體。改為 `[MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)]` 後，MTA 與 STA 各連續取樣 200 次皆正常；另新增稽核，禁止再出現未標記的 `[Out] byte[]`。
+- 以程式繪製的原創「暮色漸層」1920×1080 PNG（`DESKVAULT_WALLPAPER`）取色得到 `#6A2D8A`：預設卡自動取消選取，第 9 顆「目前的強調色」出現並打勾，按鈕與導覽指示改為紫色。
+- 依序套用 5 套預設，截取主控台與桌面合成圖；再於淺色、深色主題各套用 8 顆色票：按鈕白字、強調字、開關都清楚可讀（例如深色琥珀按鈕自動壓暗為 `#A96517`）。
+- 「更換桌布時自動取色」：開啟後掛上監聽，約 0.64 秒後套用桌布色，退出清單由 5 變 6；關閉後解除，退出清單回到 5；結束碼 0。
+
+## Phase 3：Core 層全球 10 語基礎設施 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **872 / 872 通過**。
+
+### 變更
+
+- `CoreText`：
+  - `SupportedLanguages` 擴充為 10 語（zh-TW、zh-CN、en、ja、ko、de、ru、es、pt-BR、fr），每列翻譯依此順序排列。
+  - 預設分類、收納盒、分頁、便箋、預設規則、歸檔子資料夾、處理訊息、操作歷史批次說明、Dock 天氣短詞，共 53 個詞條，皆補齊 7 種新語言的道地翻譯。系統名稱沿用各語言 Windows 的官方用語（ごみ箱、휴지통、Papierkorb、Корзина、Papelera de reciclaje、Lixeira、Corbeille；PC、내 PC、Dieser PC、Этот компьютер、Este equipo、Este Computador、Ce PC）；俄文的數量寫成「(элементов: {0})」，避開複數變格；天氣詞選用 Dock 圖磚放得下的預報短詞（Малооблачно、Éclaircies、Poucas nuvens 等）。
+  - 系統語系偵測只比對語言主標籤：ja→ja、ko→ko、de→de、ru→ru、es→es、pt→pt-BR、fr→fr、zh-Hans/CN/SG→zh-CN、其他中文→zh-TW，其餘一律英文。`kok`、`dsb`、`frr` 這類開頭字母相同的語言不會被誤判。
+  - 新增 `Supported()`（只接受完全相符的語言碼）與 `Keys`；`AllTranslations` 涵蓋 10 語，任何語言建立的預設收件匣與分類分頁都能被認出。
+- `AppSettings.Normalize`：語言白名單改讀 `CoreText.Supported`，不再寫死三語。
+- `Dock/DateWords.cs`（新）：德、俄、西、葡、法的月份與星期縮寫直接寫在程式裡，不依賴各版 Windows 不同的 NLS／ICU 資料。俄文日曆圖磚用主格（май），日期中用屬格（4 мая）。
+- `DockCalendar.MonthLabel`：日 `12月`、韓 `12월`、德 `Dez.`、俄 `дек.`、西 `dic.`、葡 `dez.`、法 `déc.`（中英文不變）。
+- `SystemMetricsFormatter.Clock`：日 `12月1日(火) 11:34`、韓 `12월 1일 (화) 11:34`、德 `Di., 1. Dez. 11:34`、俄 `вт, 1 дек. 11:34`、西 `mar., 1 dic. 11:34`、葡 `ter., 1 de dez. 11:34`、法 `mar. 1 déc. 11:34`，一律 24 小時制。
+- `WeatherModel.GeocodingLanguage`：Open-Meteo 地名語言依介面語言傳 `zh`／`en`／`ja`／`ko`／`de`／`ru`／`es`／`pt`／`fr`。
+- `DockService.SeedDefaults`：預設收件匣分頁名稱改讀 `CoreText.SupportedLanguages`。
+- `Loc.Apply`：某語言的字典讀不到時改用英文並記錄警告，介面不會變成沒有文字。
+
+### 測試
+
+- 新增 `I18nCoreTests`（72 項）：10 語順序；31 種系統語系的偵測（含 `es-419`、`pt-PT`、`zh_CN`、`kok-IN`、`dsb-DE`、空字串）；`Normalize`／`Supported`；每個 Core 詞條 10 語皆有內容、佔位符一致、使用該語言的文字系統，日、韓、俄文沒有直接沿用英文；歸檔資料夾名稱在 10 語下都是合法檔名；各語言的預設名稱辨識與預設規則；日曆月份（含俄文主格與長度上限）；頂部狀態列時鐘（含俄文屬格與一整週）；天氣地名語言與請求網址；語言設定經 `Normalize`、資料庫與設定匯出往返。
+- 既有測試配合規格更新：`ja-JP` 的偵測結果改為 `ja`（另以 `it-IT` 驗證未支援語系仍為英文）；天氣詞改為依語言檢查文字系統；設定修復測試的「無效語言」由已支援的 `fr` 改為 `it`。
+
+## Phase 4：App 層 7 份完整字典、字型、引導精靈、10 語稽核與防截字檢查 ✅
+
+**自檢閘門**：`dotnet build DeskVault.sln`（Debug／Release）0 警告 0 錯誤；`dotnet test` **883 / 883 通過**。
+
+### 7 份新字典
+
+- `Strings.{ja,ko,de,ru,es,pt-BR,fr}.xaml`：各 759 條，鍵與順序和 `Strings.zh-TW.xaml`／`en` 完全一致，含 Phase 2 新增的美學預設、色票與桌布取色字串。
+- 由 7 個翻譯代理平行完成。每份都附語言專屬術語表，與 Core 已用的分類名稱、收件匣、預設便箋名一致，並一律採用該語言 Windows 的正式用語（設定、資源回收筒、此電腦、檔案總管、桌面、下載、工作列、以系統管理員執行、深淺色等）。
+- 各語言語氣：日文です／ます、韓文 -습니다、德文 Sie、法文 vous、西文與葡文採目前 Windows 的 tú／você、俄文 вы 且不用 ё；各用自己的引號。法文在 `: ; ! ?` 前與 « » 內使用不換行空格。俄文數量寫成「Элементов: {0}」，避開複數變格。
+- 每份都通過自訂驗證腳本：鍵順序、`{0}` 佔位符、`{ArchiveRoot}` 等範本變數、換行數、UTF-8 無 BOM。與英文相同的條目逐一確認，只限產品名、單位，以及該語言 Windows 原樣使用的詞（如德文 Desktop／Downloads／Backup、法文 Volume）。
+
+### 字型、語言選單與引導精靈
+
+- `Loc.FontStack`：日文 `Segoe UI Variable Text, Segoe UI, Yu Gothic UI, Meiryo UI`，韓文 `…, Malgun Gothic`，德、俄、西、葡、法與英文 `Segoe UI Variable Text, Segoe UI`，中文維持原樣。
+- `Loc.Languages`：10 語母語自稱（繁體中文、简体中文、English、日本語、한국어、Deutsch、Русский、Español、Português (Brasil)、Français），設定頁與引導精靈共用。
+- 歡迎精靈：步驟指示列右側加上地球圖示＋語言下拉選單，每一步都看得到。切換後整個介面立即換語言並存檔；以舊語言產生的磁碟標籤與智慧分類預覽會重新產生，已選的歸檔位置保留。
+- `DeskVault.App.csproj` 的 `SatelliteResourceLanguages` 加上 7 種新語言，自封裝執行檔也帶上 .NET／WPF 內建文字（例如文字框的剪下、複製、貼上選單）。目標框架不變。
+- 清單分隔符號改用 `Loc.JoinList`：中文與日文用「、」，其他語言用「, 」（快捷鍵衝突訊息）。
+
+### 實機檢查時抓到並修正的問題（其中三個早在 1.2 就存在）
+
+1. **主控台頁面一直沒吃到介面字型**：WPF-UI 以 Frame 承載頁面，而 Frame 會切斷繼承（`InheritanceBehavior.SkipToAppNow`），所以頁面使用的是系統訊息字型（中文 Windows 上是 Microsoft JhengHei UI）。結果日文漢字被畫成中文字形，俄文半粗體標題的西里爾字變成細體。改為建立頁面時直接 `SetResourceReference(TextElement.FontFamilyProperty, "DV.FontFamily")`，並加入稽核。
+2. **XAML 會吃掉字串前後的空白**：所有語言的規則摘要都黏成「…jpgandName contains…」，冷卻期後綴也黏在前一個字上；兩行的共用資料夾警告被壓成一行。10 份字典的 `S.Rule.And`／`S.Rule.Or`／`S.Rule.CooldownShort`／`S.Set.SharedFolderDetail` 都加上 `xml:space="preserve"`，並以稽核要求日後凡有前後空白或換行的字串都必須標記。
+3. **英文本身就有截字**：選擇卡「Suggest mode (recommended)」需要 197–210 px，卡片只有 188 px，改為「Suggest (recommended)」。快速搜尋視窗的按鍵說明列在英文與所有語言都會被截斷，改為可換行。
+4. 操作歷史的操作小標籤原本固定 64 px，迫使西、德、俄文改用不自然的縮寫。改用 `SharedSizeGroup`，所有小標籤自動取該語言最寬的寬度，換回「Renombrar」「Verschoben／Umbenannt」「Переименование」。
+5. 依量測縮短個別譯文：俄文「Место по умолчанию」、德文與法文的選擇卡說明、巴葡的 ZIP 按鈕與「Não incomodar」（Windows 11 巴西版用語）。
+6. Core 用詞對齊介面：韓文「자동 정리」、日文「自動整理」、西文「agregar」「Copiado en」，法文大寫「Bureau」「Corbeille」並加不換行空格。
+
+### 自動截字掃描與目視檢查
+
+- 新增 `TruncationScan`（只在沙盒示範中使用）：依文字本身的字型量測每個可見 TextBlock，單行文字超出可用寬度，或換行文字超出高度上限，就記入日誌。
+- `ThemeDemoSteps` 依序走過：歡迎精靈 3 步、主控台 9 頁、設定頁捲到 700／1400／2100、Dock 頁捲到 700／1400、收納盒頁捲到 700、快速搜尋、暫存架，每種語言 20 個畫面。
+- 結果：修正後，**10 種語言 × 20 個畫面，共 200 個畫面截字 0、錯誤日誌 0**。
+- 在 `%TEMP%` 沙盒（`S:`）目視檢查日、韓、德、俄的主控台、設定頁（預設卡、色票、主題與材質卡）、Dock 設定頁與歡迎精靈：零缺字方塊、零截字、零版面重疊。日文使用 Yu Gothic UI 的日文字形，俄文標題的西里爾字為正確半粗體。
+
+### 稽核與測試
+
+- `SourceAuditTests` 的 `Languages` 擴充為 10 語：10 份字典鍵集合一致、使用中的鍵都存在、動態鍵族完整、沒有空值、佔位符一致、XML 合法。
+- 新增 `I18nAppAuditTests`：
+  - 日、韓、俄文每條都含該語言的文字系統，例外只有日文 Windows 寫作「PC」的此電腦。
+  - 德、西、葡、法文沒有遺留英文（逐條列出允許的同形字），且確實使用該語言的重音字母。
+  - 每個需要空白或換行的字串都有 `xml:space="preserve"`。
+  - 各語言字型堆疊正確，主控台頁面自行套用介面字型。
+  - 設定頁與歡迎精靈的語言選單列出 10 語母語自稱，精靈切換語言時會套用、存檔並重新產生內容。
+  - `SatelliteResourceLanguages` 含 10 語，目標框架不變。
+- `DockResourceAuditTests` 配合 `CaptureComposite` 新增的選用參數調整簽章比對。
+
+## Phase 5：30 輪資源檢查、截圖、文件與發布 ✅
+
+**自檢閘門**：`dotnet build`（Debug／Release）0 警告 0 錯誤；`dotnet test` **883 / 883 通過**；30 輪沙盒資源檢查全部走平；`publish.ps1 -Output publish\v1.3.0` 成功。
+
+### 版本與介面收尾
+
+- `Directory.Build.props` 版本改為 1.3.0。
+- 設定頁移除頁首的「主控台要使用哪種主題？」：1.3 起頁面最上方是一鍵美學主題，這句只描述下方的主控台主題區段。10 份字典同步刪除 `S.Set.Question`（各 758 條）；`PageHeader` 沒有副標題也沒有開關時收起第二列，標題下不留空白。
+
+### 30 輪沙盒資源檢查（`tools\leakcheck.ps1 -Rounds 30`）
+
+`LeakProbe` 每輪新增 1.3 的外觀操作：依序套用 5 套美學預設、換一顆色票、從沙盒測試圖（程式自繪的漸層，不是真實桌布）取色、開啟「更換桌布時自動取色」900 ms 後關閉，最後回到極簡白霜與預設強調色。日誌新增 `wallpaperListener`（是否仍訂閱 `UserPreferenceChanged`）與 `accent`。
+
+| 輪 | GDI 物件 | USER 物件 | 控制代碼 | 受控記憶體 | 已關閉視窗／ViewModel 存活 |
+|---|---|---|---|---|---|
+| 0 | 108 | 66 | 869 | 9,135 KB | 0 / 0 |
+| 5 | 143 | 83 | 923 | 13,906 KB | 3 / 85 |
+| 10 | 149 | 86 | 923 | 13,938 KB | 3 / 170 |
+| 15 | 147 | 86 | 923 | 14,026 KB | 3 / 255 |
+| 20 | 147 | 86 | 930 | 13,978 KB | 3 / 340 |
+| 25 | 149 | 86 | 925 | 13,984 KB | 3 / 425 |
+| 30 | 149 | 85 | 923 | 13,995 KB | 3 / 510 |
+
+- 每次記錄時 DWM 縮圖、神燈、最小化縮圖、頂部狀態列皆為 0，天氣連線與桌布監聽皆關閉，強調色回到 `#005FB8`，退出清單固定 5 項，日誌零錯誤。
+- 第 0 輪是尚未開過任何頁面的基準。第 10 輪起 GDI 在 147–149 之間來回、控制代碼 923–930、受控記憶體 13.9–14.0 MB，存活數固定 3，沒有隨輪數累積。與 1.2 的結果（GDI 137–145、控制代碼 921–931、13.87–13.99 MB）相當。
+
+### 截圖
+
+- 每張都在 `%TEMP%` 沙盒（`subst` 磁碟機 `S:`，路徑不含使用者名稱）全新建立，桌面只放示範捷徑（`.url` 指向 example.com，圖示取自 `shell32.dll`）。
+- `69-presets-and-accent`：繁中設定頁（極簡白霜、預設藍）。
+- `70-preset-midnight-glow`：深夜流光同時套用在主控台、收納盒、便箋與 Dock 的合成畫面；背景是程式自繪的漸層，不是桌布。
+- `71-i18n-japanese`：日文設定頁。`72-i18n-german`：德文 Dock 設定頁。
+- 四張圖逐位元組確認不含使用者資料夾名稱、`C:\Users\` 或 Email。
+
+### 文件
+
+- 三語 README：介紹、10 種語言、69–72 截圖、功能表（一鍵美學主題、強調色與桌布取色、10 種語言）、安全設計（桌布取色只讀圖片檔）、`--lang` 的 10 個語言碼。
+- `CHANGELOG.md`：`[1.3.0] - 待發布`，尚未發布的 1.2.1 項目一併列入。
+- `CONTRIBUTING.md`：十語同步規則、新增或改進語言的步驟、網路規則加上桌布取色。
+
+### 發布
+
+- `publish.ps1 -Output publish\v1.3.0`（Release 建置 0 警告 0 錯誤 → 883 項測試 → 自封裝單一 exe）：`DeskVault.exe` 71.3 MB（74,790,819 位元組），檔案版本 1.3.0.0；`SHA256SUMS.txt`：`AB830F940274AE7DA57CB1532C5797D2A1E4C731974618F899CB4545505320B8`。
+- 以本提交前的工作目錄建置，程式內容與本提交相同，因此 ProductVersion 中的提交編號是 `d03076f`。
+- 以 ISO-8859-1 逐位元組比對 UTF-8 與 UTF-16 兩種編碼，確認 exe 與 `SHA256SUMS.txt` 不含使用者資料夾名稱、`C:\Users\` 路徑或 Email。
+- `publish\win-x64` 未變動；未建立 Release、未合併。

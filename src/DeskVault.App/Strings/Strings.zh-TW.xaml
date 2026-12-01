@@ -267,9 +267,9 @@
     <sys:String x:Key="S.Rule.DeleteConfirm">刪除規則「{0}」？</sys:String>
     <sys:String x:Key="S.Rule.ResetConfirm">還原工程師預設規則包？</sys:String>
     <sys:String x:Key="S.Rule.ResetDetail">目前的所有規則會被預設規則包取代。</sys:String>
-    <sys:String x:Key="S.Rule.And"> 且 </sys:String>
-    <sys:String x:Key="S.Rule.Or"> 或 </sys:String>
-    <sys:String x:Key="S.Rule.CooldownShort">（冷卻 {0} 天）</sys:String>
+    <sys:String x:Key="S.Rule.And" xml:space="preserve"> 且 </sys:String>
+    <sys:String x:Key="S.Rule.Or" xml:space="preserve"> 或 </sys:String>
+    <sys:String x:Key="S.Rule.CooldownShort" xml:space="preserve">（冷卻 {0} 天）</sys:String>
     <sys:String x:Key="S.Rule.Field.ExtensionIn">副檔名屬於</sys:String>
     <sys:String x:Key="S.Rule.Field.NameContains">檔名包含</sys:String>
     <sys:String x:Key="S.Rule.Field.NameStartsWith">檔名開頭為</sys:String>
@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">收納盒</sys:String>
 
     <!-- 設定 -->
-    <sys:String x:Key="S.Set.Question">主控台要使用哪種主題？</sys:String>
     <sys:String x:Key="S.Theme.Light">淺色</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">清爽明亮的 Fluent 淺色模式。</sys:String>
     <sys:String x:Key="S.Theme.Dark">深色</sys:String>
@@ -426,7 +425,7 @@
     <sys:String x:Key="S.Set.OpenData">資料資料夾</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">日誌資料夾</sys:String>
     <sys:String x:Key="S.Set.SharedFolderConfirm">其他帳號也能存取這個資料夾，仍要用來存放歸檔嗎？</sys:String>
-    <sys:String x:Key="S.Set.SharedFolderDetail">{0}
+    <sys:String x:Key="S.Set.SharedFolderDetail" xml:space="preserve">{0}
 這台電腦的其他使用者可能讀到歸檔進去的截圖與文件。DeskVault 不會更改您自選資料夾的權限。</sys:String>
 
     <!-- 背景歸檔 -->
@@ -800,4 +799,30 @@
     <sys:String x:Key="S.Tray.Dock">浮動 Dock</sys:String>
     <sys:String x:Key="S.Set.HotkeyLaunchpad">全螢幕啟動台（需開啟浮動 Dock）</sys:String>
     <sys:String x:Key="S.Onb.EnableDock">開啟浮動 Dock 與全螢幕啟動台</sys:String>
+
+    <!-- 1.3 一鍵美學主題與強調色 -->
+    <sys:String x:Key="S.Set.Theme">主控台主題</sys:String>
+    <sys:String x:Key="S.Preset.Title">一鍵美學主題</sys:String>
+    <sys:String x:Key="S.Preset.FrostMinimal">極簡白霜</sys:String>
+    <sys:String x:Key="S.Preset.MidnightGlow">深夜流光</sys:String>
+    <sys:String x:Key="S.Preset.CrystalClear">通透光影</sys:String>
+    <sys:String x:Key="S.Preset.ObsidianFocus">極暗專注</sys:String>
+    <sys:String x:Key="S.Preset.BusinessClean">商務平貼</sys:String>
+    <sys:String x:Key="S.Accent.Section">強調色與桌布取色</sys:String>
+    <sys:String x:Key="S.Accent.Color">強調色</sys:String>
+    <sys:String x:Key="S.Accent.Wallpaper">從目前桌布取色</sys:String>
+    <sys:String x:Key="S.Accent.PickNow">取色</sys:String>
+    <sys:String x:Key="S.Accent.Reset">重設為預設藍</sys:String>
+    <sys:String x:Key="S.Accent.Auto">更換桌布時自動取色</sys:String>
+    <sys:String x:Key="S.Accent.NoWallpaper">找不到桌布圖片，強調色保持不變</sys:String>
+    <sys:String x:Key="S.Accent.NoColour">桌布沒有明顯的顏色，強調色保持不變</sys:String>
+    <sys:String x:Key="S.Accent.Blue">經典藍</sys:String>
+    <sys:String x:Key="S.Accent.Ocean">深海藍</sys:String>
+    <sys:String x:Key="S.Accent.Sky">天空青</sys:String>
+    <sys:String x:Key="S.Accent.Emerald">翡翠綠</sys:String>
+    <sys:String x:Key="S.Accent.Amber">暖琥珀</sys:String>
+    <sys:String x:Key="S.Accent.Coral">珊瑚紅</sys:String>
+    <sys:String x:Key="S.Accent.Berry">莓果紫</sys:String>
+    <sys:String x:Key="S.Accent.Indigo">沉穩靛</sys:String>
+    <sys:String x:Key="S.Accent.Custom">目前的強調色</sys:String>
 </ResourceDictionary>

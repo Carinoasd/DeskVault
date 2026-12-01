@@ -1,5 +1,6 @@
 using System.Windows.Media;
 using DeskVault.Core.Models;
+using DeskVault.Core.Theming;
 
 namespace DeskVault.App.Services;
 
@@ -131,8 +132,19 @@ public static class DockTheme
         P("Preview.Close", "#C42B1C", "#FF99A4");
     }
 
+    /// <summary>
+    /// Colours that follow the user's accent (selected launchpad pill and the dock's insertion marker, launchpad
+    /// selection, lit top bar glyphs, selected fan capsule and its outline). The entries above hold the classic blue,
+    /// which is what <see cref="AccentPalette.Classic"/> hands out too; every other accent replaces them here.
+    /// </summary>
+    private static IReadOnlyDictionary<string, (string Light, string Dark)> _accent = AccentPalette.Classic.DockResources;
+
+    /// <summary>Called by ThemeService before it announces a theme or accent change.</summary>
+    public static void UseAccent(AccentPalette palette) => _accent = palette.DockResources;
+
     /// <summary>Hex colour (#RRGGBB or #AARRGGBB) of <paramref name="key"/> in the given theme.</summary>
-    public static string Hex(string key, bool dark) => dark ? Palette[key].Dark : Palette[key].Light;
+    public static string Hex(string key, bool dark) =>
+        _accent.TryGetValue(key, out var accent) ? (dark ? accent.Dark : accent.Light) : dark ? Palette[key].Dark : Palette[key].Light;
 
     public static SolidColorBrush Brush(string key, bool dark) => Frozen((Color)ColorConverter.ConvertFromString(Hex(key, dark)));
 

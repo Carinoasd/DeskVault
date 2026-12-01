@@ -42,13 +42,25 @@ powershell -ExecutionPolicy Bypass -File .\tools\leakcheck.ps1 -Rounds 30
 `SourceAuditTests` 會自動檢查其中大部分：
 
 - **圖示**：Segoe MDL2 圖示一律寫成 ASCII 跳脫（C# 用反斜線 u 加四位十六進位，XAML 用 `&#xE70E;`），不得貼上原始私用區字元或留空。
-- **三語同步**：新增或修改字串時，`Strings.zh-TW.xaml`、`Strings.zh-CN.xaml`、`Strings.en.xaml` 三份都要有，佔位符 `{0}` 一致，中文檔不得留英文原文。
+- **十語同步**：新增或修改字串時，`src/DeskVault.App/Strings/` 的 10 份字典（`zh-TW`、`zh-CN`、`en`、`ja`、`ko`、`de`、`ru`、`es`、`pt-BR`、`fr`）都要有同一個鍵，佔位符 `{0}` 一致，各語言不得留英文原文；Core 層字串在 `CoreText` 的同一列補齊 10 語。德、俄、西、葡、法文的按鈕、側欄與卡片標題請盡量精簡，避免截字。
 - **對比度**：文字與背景在淺色、深色兩種主題都要達到 WCAG AA 4.5:1。
 - **不注入 Explorer／WorkerW**：盒子是獨立視窗；新增的 Hook、剪貼簿監聽、計時器與原生資源都要在退出保底（`ExitGuard`）中釋放。
 - **檔案安全**：刪除一律送資源回收筒；搬移永不覆蓋；公用桌面永不自動修改。
 - **資料庫升級**：Schema 變更要在 `SchemaMigrations` 加新版本、升級前自動備份，並附 1.0.x 資料無損遷移的測試。
-- **網路**：除了檢查更新（只連 GitHub 官方 Release）以外不連網，不加入遙測。
+- **網路**：除了檢查更新（只連 GitHub 官方 Release）與預設關閉的 Dock 天氣（只連 Open-Meteo）以外不連網，不加入遙測；桌布取色只讀桌布圖片檔，從不截取螢幕。
 - **檔案格式**：UTF-8（無 BOM）、LF 換行。
+
+
+### 新增或改進語言（歡迎社群貢獻）
+
+DeskVault 目前支援 10 種介面語言，歡迎協助改進現有翻譯或加入新語言：
+
+- **改進翻譯**：直接修改對應的 `src/DeskVault.App/Strings/Strings.<語言碼>.xaml`（以及 `CoreText` 中該語言的欄位），保留鍵、順序、`{0}` 佔位符與 `{ArchiveRoot}` 這類範本變數。
+- **加入新語言**：
+  1. 複製 `Strings.en.xaml` 為 `Strings.<語言碼>.xaml` 並逐條翻譯，使用該語言 Windows 的正式用語。
+  2. 在 `CoreText` 加上語言碼（`SupportedLanguages`、每一列翻譯、`DetectFromCulture`），在 `DateWords` 補上月份與星期縮寫，在 `Loc.Languages` 加上母語自稱、`Loc.FontStack` 指定字型。
+  3. 把語言碼加進 `SourceAuditTests` 的 `Languages` 與 `DeskVault.App.csproj` 的 `SatelliteResourceLanguages`。
+  4. 以 `tools\smoke.ps1 -Lang <語言碼> -Fresh -ExtraArgs --demo` 在沙盒逐頁確認沒有缺字方塊、截字或版面重疊，PR 附上截圖。
 
 ### 授權
 
@@ -77,13 +89,25 @@ Thanks for improving DeskVault! Please use the [issue templates](https://github.
 Most of these are enforced by `SourceAuditTests`:
 
 - Segoe MDL2 icons are ASCII escapes (a backslash-u escape in C#, `&#xE70E;` in XAML), never raw private-use characters or empty strings.
-- Every string exists in `Strings.zh-TW.xaml`, `Strings.zh-CN.xaml` and `Strings.en.xaml` with the same `{0}` placeholders; the Chinese files contain no untranslated English.
+- Every string exists in all ten dictionaries in `src/DeskVault.App/Strings/` (`zh-TW`, `zh-CN`, `en`, `ja`, `ko`, `de`, `ru`, `es`, `pt-BR`, `fr`) with the same `{0}` placeholders and no English left untranslated; Core strings get all ten columns of their `CoreText` row. Keep German, Russian, Spanish, Portuguese and French buttons, navigation items and card titles short so nothing is cut off.
 - Text reaches WCAG AA 4.5:1 contrast in both the light and the dark theme.
 - No injection into Explorer or WorkerW; every new hook, clipboard listener, timer and native resource is released by the exit guard (`ExitGuard`).
 - Deletions go to the Recycle Bin, moves never overwrite, and the public desktop is never modified automatically.
 - Schema changes add a new version in `SchemaMigrations`, back up the database before upgrading and come with a lossless 1.0.x migration test.
-- No network access other than the update check (GitHub releases only) and no telemetry.
+- No network access other than the update check (GitHub releases only) and the dock weather, which is off by default (Open-Meteo only); no telemetry. The wallpaper colour is read from the wallpaper picture file, never from the screen.
 - UTF-8 without BOM and LF line endings.
+
+
+### Translations (contributions welcome)
+
+DeskVault speaks ten interface languages. Help with better wording or a new language is very welcome:
+
+- **Improve a translation**: edit `src/DeskVault.App/Strings/Strings.<code>.xaml` (and the language's column in `CoreText`), keeping the keys, their order, the `{0}` placeholders and template variables such as `{ArchiveRoot}`.
+- **Add a language**:
+  1. Copy `Strings.en.xaml` to `Strings.<code>.xaml` and translate every entry, using the official Windows terminology of that language.
+  2. Add the code to `CoreText` (`SupportedLanguages`, every translation row, `DetectFromCulture`), month and weekday abbreviations to `DateWords`, the language's own name to `Loc.Languages` and its font to `Loc.FontStack`.
+  3. Add the code to `Languages` in `SourceAuditTests` and to `SatelliteResourceLanguages` in `DeskVault.App.csproj`.
+  4. Check every page in a sandbox with `tools\smoke.ps1 -Lang <code> -Fresh -ExtraArgs --demo` (no missing-glyph boxes, nothing cut off, nothing overlapping) and attach the screenshots to the pull request.
 
 ### License
 

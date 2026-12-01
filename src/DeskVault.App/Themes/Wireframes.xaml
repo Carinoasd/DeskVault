@@ -317,4 +317,202 @@
             <Rectangle Canvas.Left="85" Canvas.Top="56" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FFFFC83D" />
         </Canvas>
     </Viewbox>
+
+    <!-- ===================== 1.3 one-click style presets =====================
+         Each card shows the whole look: a gradient wallpaper, a box in the preset's glass, opacity and corner radius, the
+         dashboard in its theme with the accent on a button and a switch, and the dock in its style. The colours are the
+         preset's own (its accent palette), whatever accent is in use right now. -->
+
+    <Viewbox x:Key="WF.Preset.FrostMinimal" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FFB9D3F0" Offset="0" />
+                        <GradientStop Color="#FFDCE6F5" Offset="0.55" />
+                        <GradientStop Color="#FFF3E4EF" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="44" RadiusX="4" RadiusY="4" Fill="#DBF7F8FA" Stroke="#CCFFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="8" RadiusX="4" RadiusY="4" Fill="#14002040" />
+            <Rectangle Canvas.Left="11" Canvas.Top="14" Width="9" Height="1.6" Fill="#FF005FB8" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="20" Fill="#FF005FB8" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="20" Fill="#FFC6D1DF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="30" Canvas.Top="20" Fill="#FFC6D1DF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="29" Fill="#FFC6D1DF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="29" Fill="#FFC6D1DF" />
+            <Rectangle Canvas.Left="54" Canvas.Top="7" Width="60" Height="40" RadiusX="3" RadiusY="3" Fill="#FFF3F4F8" Stroke="#FFC9D1DC" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="54.3" Canvas.Top="7.3" Width="15" Height="39.4" RadiusX="2.7" RadiusY="2.7" Fill="#FFE9ECF2" />
+            <Rectangle Canvas.Left="57" Canvas.Top="13" Width="2" Height="4" Fill="#FF005FB8" />
+            <Rectangle Canvas.Left="60" Canvas.Top="13.5" Width="7" Height="3" RadiusX="1" RadiusY="1" Fill="#FFC9D1DC" />
+            <Rectangle Canvas.Left="74" Canvas.Top="12" Width="35" Height="14" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFDDE2E8" StrokeThickness="0.5" />
+            <Rectangle Canvas.Left="78" Canvas.Top="16" Width="18" Height="2.5" RadiusX="1" RadiusY="1" Fill="#FFC9D1DC" />
+            <Rectangle Canvas.Left="74" Canvas.Top="33" Width="17" Height="7" RadiusX="2" RadiusY="2" Fill="#FF005FB8" />
+            <Rectangle Canvas.Left="96" Canvas.Top="34" Width="12" Height="5.5" RadiusX="2.75" RadiusY="2.75" Fill="#FF005FB8" />
+            <Ellipse Canvas.Left="102.8" Canvas.Top="34.9" Width="3.8" Height="3.8" Fill="#FFFFFFFF" />
+            <Rectangle Canvas.Left="22" Canvas.Top="57" Width="76" Height="13" RadiusX="6" RadiusY="6" Fill="#DBF3F5F9" Stroke="#CCFFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="28" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="39" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFC83D" />
+            <Rectangle Canvas.Left="50" Canvas.Top="58.5" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF005FB8" />
+            <Rectangle Canvas.Left="63" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="76" Canvas.Top="60" Width="0.8" Height="7" Fill="#40000000" />
+            <Rectangle Canvas.Left="81" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.6" />
+            <Ellipse Canvas.Left="54.2" Canvas.Top="68.6" Width="1.6" Height="1.6" Fill="#FF1B1B1F" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Preset.MidnightGlow" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FF0B1026" Offset="0" />
+                        <GradientStop Color="#FF1B2A5C" Offset="0.6" />
+                        <GradientStop Color="#FF2B7DE9" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="44" RadiusX="4" RadiusY="4" Fill="#D11F2229" Stroke="#55FFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="8" RadiusX="4" RadiusY="4" Fill="#26FFFFFF" />
+            <Rectangle Canvas.Left="11" Canvas.Top="14" Width="9" Height="1.6" Fill="#FF6AA3EF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="20" Fill="#FF6AA3EF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="20" Fill="#FF59667A" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="30" Canvas.Top="20" Fill="#FF59667A" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="29" Fill="#FF59667A" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="29" Fill="#FF59667A" />
+            <Rectangle Canvas.Left="54" Canvas.Top="7" Width="60" Height="40" RadiusX="3" RadiusY="3" Fill="#FF1C1E24" Stroke="#FF3D424E" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="54.3" Canvas.Top="7.3" Width="15" Height="39.4" RadiusX="2.7" RadiusY="2.7" Fill="#FF22252C" />
+            <Rectangle Canvas.Left="57" Canvas.Top="13" Width="2" Height="4" Fill="#FF6AA3EF" />
+            <Rectangle Canvas.Left="60" Canvas.Top="13.5" Width="7" Height="3" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="74" Canvas.Top="12" Width="35" Height="14" RadiusX="2" RadiusY="2" Fill="#FF2B2F38" Stroke="#FF3D424E" StrokeThickness="0.5" />
+            <Rectangle Canvas.Left="78" Canvas.Top="16" Width="18" Height="2.5" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="74" Canvas.Top="33" Width="17" Height="7" RadiusX="2" RadiusY="2" Fill="#FF2D74D2" />
+            <Rectangle Canvas.Left="96" Canvas.Top="34" Width="12" Height="5.5" RadiusX="2.75" RadiusY="2.75" Fill="#FF2D74D2" />
+            <Ellipse Canvas.Left="102.8" Canvas.Top="34.9" Width="3.8" Height="3.8" Fill="#FFFFFFFF" />
+            <Rectangle Canvas.Left="22" Canvas.Top="57" Width="76" Height="13" RadiusX="6" RadiusY="6" Fill="#E00A1229" Stroke="#663D63B8" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="28" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="39" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFC83D" />
+            <Rectangle Canvas.Left="50" Canvas.Top="58.5" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF2D74D2" />
+            <Rectangle Canvas.Left="63" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="76" Canvas.Top="60" Width="0.8" Height="7" Fill="#50FFFFFF" />
+            <Rectangle Canvas.Left="81" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.6" />
+            <Ellipse Canvas.Left="54.2" Canvas.Top="68.6" Width="1.6" Height="1.6" Fill="#FFBFE6FF" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Preset.CrystalClear" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FF22D3EE" Offset="0" />
+                        <GradientStop Color="#FF0EA5E9" Offset="0.45" />
+                        <GradientStop Color="#FF7C3AED" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="44" RadiusX="4.7" RadiusY="4.7" Fill="#4710141C" Stroke="#66FFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="8" RadiusX="4.7" RadiusY="4.7" Fill="#33000000" />
+            <Rectangle Canvas.Left="11" Canvas.Top="14" Width="9" Height="1.6" Fill="#FF95DAF9" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="20" Fill="#FF95DAF9" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="20" Fill="#EEFFFFFF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="30" Canvas.Top="20" Fill="#EEFFFFFF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="29" Fill="#EEFFFFFF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="29" Fill="#EEFFFFFF" />
+            <Rectangle Canvas.Left="54" Canvas.Top="7" Width="60" Height="40" RadiusX="3" RadiusY="3" Fill="#FF1C1E24" Stroke="#FF3D424E" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="54.3" Canvas.Top="7.3" Width="15" Height="39.4" RadiusX="2.7" RadiusY="2.7" Fill="#FF22252C" />
+            <Rectangle Canvas.Left="57" Canvas.Top="13" Width="2" Height="4" Fill="#FF3FBBF3" />
+            <Rectangle Canvas.Left="60" Canvas.Top="13.5" Width="7" Height="3" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="74" Canvas.Top="12" Width="35" Height="14" RadiusX="2" RadiusY="2" Fill="#FF2B2F38" Stroke="#FF3D424E" StrokeThickness="0.5" />
+            <Rectangle Canvas.Left="78" Canvas.Top="16" Width="18" Height="2.5" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="74" Canvas.Top="33" Width="17" Height="7" RadiusX="2" RadiusY="2" Fill="#FF1D7DA9" />
+            <Rectangle Canvas.Left="96" Canvas.Top="34" Width="12" Height="5.5" RadiusX="2.75" RadiusY="2.75" Fill="#FF1D7DA9" />
+            <Ellipse Canvas.Left="102.8" Canvas.Top="34.9" Width="3.8" Height="3.8" Fill="#FFFFFFFF" />
+            <Rectangle Canvas.Left="22" Canvas.Top="57" Width="76" Height="13" RadiusX="6" RadiusY="6" Fill="#BD1D212B" Stroke="#55FFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="28" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="39" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFC83D" />
+            <Rectangle Canvas.Left="50" Canvas.Top="58.5" Width="10" Height="10" RadiusX="2.5" RadiusY="2.5" Fill="#FF1D7DA9" />
+            <Rectangle Canvas.Left="63" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="76" Canvas.Top="60" Width="0.8" Height="7" Fill="#50FFFFFF" />
+            <Rectangle Canvas.Left="81" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.6" />
+            <Ellipse Canvas.Left="54.2" Canvas.Top="68.6" Width="1.6" Height="1.6" Fill="#FFBFE6FF" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Preset.ObsidianFocus" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FF0E0F13" Offset="0" />
+                        <GradientStop Color="#FF1F2230" Offset="0.6" />
+                        <GradientStop Color="#FF353B66" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="44" RadiusX="2.7" RadiusY="2.7" Fill="#EB1F2229" Stroke="#55FFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="8" RadiusX="2.7" RadiusY="2.7" Fill="#26FFFFFF" />
+            <Rectangle Canvas.Left="11" Canvas.Top="14" Width="9" Height="1.6" Fill="#FF939AE8" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="20" Fill="#FF939AE8" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="20" Fill="#FF59667A" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="30" Canvas.Top="20" Fill="#FF59667A" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="29" Fill="#FF59667A" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="29" Fill="#FF59667A" />
+            <Rectangle Canvas.Left="54" Canvas.Top="7" Width="60" Height="40" RadiusX="3" RadiusY="3" Fill="#FF1C1E24" Stroke="#FF3D424E" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="54.3" Canvas.Top="7.3" Width="15" Height="39.4" RadiusX="2.7" RadiusY="2.7" Fill="#FF22252C" />
+            <Rectangle Canvas.Left="57" Canvas.Top="13" Width="2" Height="4" Fill="#FF939AE8" />
+            <Rectangle Canvas.Left="60" Canvas.Top="13.5" Width="7" Height="3" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="74" Canvas.Top="12" Width="35" Height="14" RadiusX="2" RadiusY="2" Fill="#FF2B2F38" Stroke="#FF3D424E" StrokeThickness="0.5" />
+            <Rectangle Canvas.Left="78" Canvas.Top="16" Width="18" Height="2.5" RadiusX="1" RadiusY="1" Fill="#FF4A4F59" />
+            <Rectangle Canvas.Left="74" Canvas.Top="33" Width="17" Height="7" RadiusX="2" RadiusY="2" Fill="#FF636BCE" />
+            <Rectangle Canvas.Left="96" Canvas.Top="34" Width="12" Height="5.5" RadiusX="2.75" RadiusY="2.75" Fill="#FF636BCE" />
+            <Ellipse Canvas.Left="102.8" Canvas.Top="34.9" Width="3.8" Height="3.8" Fill="#FFFFFFFF" />
+            <Rectangle Canvas.Left="22" Canvas.Top="57" Width="76" Height="13" RadiusX="6" RadiusY="6" Fill="#F02B2F38" Stroke="#FF3D424E" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="28" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="39" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFC83D" />
+            <Rectangle Canvas.Left="50" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF636BCE" />
+            <Rectangle Canvas.Left="61" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="76" Canvas.Top="60" Width="0.8" Height="7" Fill="#50FFFFFF" />
+            <Rectangle Canvas.Left="81" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.6" />
+        </Canvas>
+    </Viewbox>
+
+    <Viewbox x:Key="WF.Preset.BusinessClean" x:Shared="False" Height="80">
+        <Canvas Width="120" Height="76">
+            <Rectangle Width="120" Height="76" RadiusX="4" RadiusY="4">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FFDCE4EE" Offset="0" />
+                        <GradientStop Color="#FFC3CFDC" Offset="0.55" />
+                        <GradientStop Color="#FFE9EEF3" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="44" RadiusX="2" RadiusY="2" Fill="#F0F7F8FA" Stroke="#CCFFFFFF" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="7" Canvas.Top="7" Width="40" Height="8" RadiusX="2" RadiusY="2" Fill="#14002040" />
+            <Rectangle Canvas.Left="11" Canvas.Top="14" Width="9" Height="1.6" Fill="#FF0F6BBA" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="20" Fill="#FF0F6BBA" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="20" Fill="#FFC6D1DF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="30" Canvas.Top="20" Fill="#FFC6D1DF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="12" Canvas.Top="29" Fill="#FFC6D1DF" />
+            <Rectangle Style="{StaticResource WF.Block}" Canvas.Left="21" Canvas.Top="29" Fill="#FFC6D1DF" />
+            <Rectangle Canvas.Left="54" Canvas.Top="7" Width="60" Height="40" RadiusX="3" RadiusY="3" Fill="#FFF3F4F8" Stroke="#FFC9D1DC" StrokeThickness="0.6" />
+            <Rectangle Canvas.Left="54.3" Canvas.Top="7.3" Width="15" Height="39.4" RadiusX="2.7" RadiusY="2.7" Fill="#FFE9ECF2" />
+            <Rectangle Canvas.Left="57" Canvas.Top="13" Width="2" Height="4" Fill="#FF0F6CBD" />
+            <Rectangle Canvas.Left="60" Canvas.Top="13.5" Width="7" Height="3" RadiusX="1" RadiusY="1" Fill="#FFC9D1DC" />
+            <Rectangle Canvas.Left="74" Canvas.Top="12" Width="35" Height="14" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFDDE2E8" StrokeThickness="0.5" />
+            <Rectangle Canvas.Left="78" Canvas.Top="16" Width="18" Height="2.5" RadiusX="1" RadiusY="1" Fill="#FFC9D1DC" />
+            <Rectangle Canvas.Left="74" Canvas.Top="33" Width="17" Height="7" RadiusX="2" RadiusY="2" Fill="#FF0F6CBD" />
+            <Rectangle Canvas.Left="96" Canvas.Top="34" Width="12" Height="5.5" RadiusX="2.75" RadiusY="2.75" Fill="#FF0F6CBD" />
+            <Ellipse Canvas.Left="102.8" Canvas.Top="34.9" Width="3.8" Height="3.8" Fill="#FFFFFFFF" />
+            <Rectangle Canvas.Left="22" Canvas.Top="57" Width="76" Height="13" RadiusX="6" RadiusY="6" Fill="#F2F4F5F7" Stroke="#FFD0D4DA" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="28" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF4CC2FF" />
+            <Rectangle Canvas.Left="39" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFC83D" />
+            <Rectangle Canvas.Left="50" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF0F6CBD" />
+            <Rectangle Canvas.Left="61" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FF6CCB5F" />
+            <Rectangle Canvas.Left="76" Canvas.Top="60" Width="0.8" Height="7" Fill="#40000000" />
+            <Rectangle Canvas.Left="81" Canvas.Top="59.5" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF" Stroke="#FFC42B1C" StrokeThickness="0.6" />
+        </Canvas>
+    </Viewbox>
 </ResourceDictionary>

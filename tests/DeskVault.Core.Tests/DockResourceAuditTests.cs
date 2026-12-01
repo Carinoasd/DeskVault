@@ -108,7 +108,7 @@ public class DockResourceAuditTests
         Assert.DoesNotMatch(@"GetDesktopWindow|CopyFromScreen|BitBlt", snapshot);
         var capture = DockAppAuditTests.App("Services", "DiagnosticsCapture.cs");
         Assert.Contains("Win32.WindowSnapshot.Capture(", capture);
-        Assert.Contains("if (TargetFolder == null) return;", DockAppAuditTests.MethodBody(capture, "public static void CaptureComposite(string name)"));
+        Assert.Contains("if (TargetFolder == null) return;", DockAppAuditTests.MethodBody(capture, "public static void CaptureComposite(string name"));
         var users = Directory.EnumerateFiles(DockAppAuditTests.AppPath(), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
             .Where(f => File.ReadAllText(f).Contains("WindowSnapshot.Capture(", StringComparison.Ordinal))

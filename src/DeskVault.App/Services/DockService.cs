@@ -375,7 +375,8 @@ public sealed class DockService : IDisposable
     private static void SeedDefaults()
     {
         var repo = AppHost.Current.Repository;
-        var inboxNames = new[] { CoreText.TraditionalChinese, CoreText.SimplifiedChinese, CoreText.English }
+        // The inbox tab in any of the interface languages (a box made before the language was switched keeps its name).
+        var inboxNames = CoreText.SupportedLanguages
             .Select(l => CoreText.Get(Core.Rules.AutoCategorizer.Inbox, l)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var defaults = new List<DockItem>();
         if (repo.GetAllTabs().FirstOrDefault(t => inboxNames.Contains(t.Name)) is { } inbox)

@@ -51,7 +51,7 @@ public sealed partial class WorkspacesPageViewModel : ObservableObject, IDisposa
         }
         catch (FormatException)
         {
-            return ThemeService.Brush(ThemeService.FluentBlue);
+            return ThemeService.Brush(Core.Theming.AccentPalette.DefaultHex);
         }
     }
 

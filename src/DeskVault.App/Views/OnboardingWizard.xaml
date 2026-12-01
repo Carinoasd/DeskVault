@@ -33,12 +33,19 @@
         </DockPanel>
 
         <StackPanel DockPanel.Dock="Top" Margin="32,8,32,16">
-            <!-- Step indicator -->
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                <Border x:Name="Dot1" Width="28" Height="6" CornerRadius="3" Margin="0,0,6,0" Background="{DynamicResource DV.Accent}" />
-                <Border x:Name="Dot2" Width="28" Height="6" CornerRadius="3" Margin="0,0,6,0" Background="{DynamicResource DV.Track}" />
-                <Border x:Name="Dot3" Width="28" Height="6" CornerRadius="3" Background="{DynamicResource DV.Track}" />
-            </StackPanel>
+            <!-- Step indicator, and the interface language on the right (every step, switches at once) -->
+            <DockPanel Margin="0,0,0,14">
+                <ComboBox x:Name="LanguagePicker" DockPanel.Dock="Right" ItemsSource="{Binding Languages}" DisplayMemberPath="Name" SelectedValuePath="Code"
+                          SelectedValue="{Binding Language}" MinWidth="200" VerticalAlignment="Center"
+                          ToolTip="{DynamicResource S.Set.Language}" AutomationProperties.Name="{DynamicResource S.Set.Language}" />
+                <ui:SymbolIcon DockPanel.Dock="Right" Symbol="Translate24" FontSize="18" Margin="0,0,8,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource DV.TextSecondary}" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="Dot1" Width="28" Height="6" CornerRadius="3" Margin="0,0,6,0" Background="{DynamicResource DV.Accent}" />
+                    <Border x:Name="Dot2" Width="28" Height="6" CornerRadius="3" Margin="0,0,6,0" Background="{DynamicResource DV.Track}" />
+                    <Border x:Name="Dot3" Width="28" Height="6" CornerRadius="3" Background="{DynamicResource DV.Track}" />
+                </StackPanel>
+            </DockPanel>
             <Grid>
                 <StackPanel Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="{DynamicResource S.Onb.Step1}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource DV.TextPrimary}" />

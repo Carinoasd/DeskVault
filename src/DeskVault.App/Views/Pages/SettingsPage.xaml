@@ -5,8 +5,74 @@
       xmlns:ctl="clr-namespace:DeskVault.App.Controls"
       xmlns:models="clr-namespace:DeskVault.Core.Models;assembly=DeskVault.Core">
     <StackPanel Margin="32,20,32,32">
-        <ctl:PageHeader Title="{DynamicResource S.Nav.Settings}" Subtitle="{DynamicResource S.Set.Question}" />
+        <ctl:PageHeader Title="{DynamicResource S.Nav.Settings}" />
 
+        <!-- 1.3: one-click looks (a card stays selected only while every value of its look is in place) -->
+        <TextBlock Text="{DynamicResource S.Preset.Title}" Style="{StaticResource DV.SectionTitle}" Margin="0,2,0,8" />
+        <WrapPanel x:Name="PresetCards">
+            <ctl:SelectorCard GroupName="Preset" Title="{DynamicResource S.Preset.FrostMinimal}" Preview="{StaticResource WF.Preset.FrostMinimal}"
+                              IsChecked="{Binding SelectedPreset, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=FrostMinimal}"
+                              Command="{Binding ApplyPresetCommand}" CommandParameter="FrostMinimal" />
+            <ctl:SelectorCard GroupName="Preset" Title="{DynamicResource S.Preset.MidnightGlow}" Preview="{StaticResource WF.Preset.MidnightGlow}"
+                              IsChecked="{Binding SelectedPreset, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=MidnightGlow}"
+                              Command="{Binding ApplyPresetCommand}" CommandParameter="MidnightGlow" />
+            <ctl:SelectorCard GroupName="Preset" Title="{DynamicResource S.Preset.CrystalClear}" Preview="{StaticResource WF.Preset.CrystalClear}"
+                              IsChecked="{Binding SelectedPreset, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=CrystalClear}"
+                              Command="{Binding ApplyPresetCommand}" CommandParameter="CrystalClear" />
+            <ctl:SelectorCard GroupName="Preset" Title="{DynamicResource S.Preset.ObsidianFocus}" Preview="{StaticResource WF.Preset.ObsidianFocus}"
+                              IsChecked="{Binding SelectedPreset, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=ObsidianFocus}"
+                              Command="{Binding ApplyPresetCommand}" CommandParameter="ObsidianFocus" />
+            <ctl:SelectorCard GroupName="Preset" Title="{DynamicResource S.Preset.BusinessClean}" Preview="{StaticResource WF.Preset.BusinessClean}"
+                              IsChecked="{Binding SelectedPreset, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=BusinessClean}"
+                              Command="{Binding ApplyPresetCommand}" CommandParameter="BusinessClean" />
+        </WrapPanel>
+
+        <!-- 1.3: accent colour and the wallpaper's colour -->
+        <TextBlock Text="{DynamicResource S.Accent.Section}" Style="{StaticResource DV.SectionTitle}" />
+        <ui:CardControl x:Name="AccentCard" Margin="0,0,0,8">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Color24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <TextBlock Text="{DynamicResource S.Accent.Color}" Style="{StaticResource DV.Body}" TextWrapping="Wrap" />
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ItemsControl ItemsSource="{Binding Swatches}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <RadioButton Style="{StaticResource DV.Swatch}" GroupName="Accent" Background="{Binding Fill}"
+                                         ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
+                                         IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                         Command="{Binding DataContext.PickAccentCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                         CommandParameter="{Binding Hex}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <RadioButton Style="{StaticResource DV.Swatch}" GroupName="AccentCustom" IsChecked="True" Background="{Binding CustomAccentFill}"
+                             ToolTip="{Binding CustomAccentName}" AutomationProperties.Name="{Binding CustomAccentName}"
+                             Visibility="{Binding HasCustomAccent, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,8">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="Image24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <TextBlock Text="{DynamicResource S.Accent.Wallpaper}" Style="{StaticResource DV.Body}" TextWrapping="Wrap" />
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ui:Button Appearance="Primary" Content="{DynamicResource S.Accent.PickNow}" Command="{Binding PickFromWallpaperCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="{DynamicResource S.Accent.Reset}" Command="{Binding ResetAccentCommand}" />
+            </StackPanel>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,8">
+            <ui:CardControl.Icon><ui:SymbolIcon Symbol="ArrowSync24" /></ui:CardControl.Icon>
+            <ui:CardControl.Header>
+                <TextBlock Text="{DynamicResource S.Accent.Auto}" Style="{StaticResource DV.Body}" TextWrapping="Wrap" />
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch IsChecked="{Binding AutoWallpaperAccent}" />
+        </ui:CardControl>
+
+        <TextBlock Text="{DynamicResource S.Set.Theme}" Style="{StaticResource DV.SectionTitle}" />
         <WrapPanel>
             <ctl:SelectorCard GroupName="Theme" Title="{DynamicResource S.Theme.Light}" Description="{DynamicResource S.Theme.Light.Desc}"
                               Preview="{StaticResource WF.Theme.Light}"

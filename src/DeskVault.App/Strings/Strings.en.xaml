@@ -233,7 +233,7 @@
 
     <!-- Auto archive page -->
     <sys:String x:Key="S.Tidy.Question">How should loose desktop files be archived?</sys:String>
-    <sys:String x:Key="S.Tidy.Mode.Suggest">Suggest mode (recommended)</sys:String>
+    <sys:String x:Key="S.Tidy.Mode.Suggest">Suggest (recommended)</sys:String>
     <sys:String x:Key="S.Tidy.Mode.Suggest.Desc">Only reminds you; nothing moves until you confirm.</sys:String>
     <sys:String x:Key="S.Tidy.Mode.Auto">Silent auto mode</sys:String>
     <sys:String x:Key="S.Tidy.Mode.Auto.Desc">Archives after the cooldown, one-click undo.</sys:String>
@@ -267,9 +267,9 @@
     <sys:String x:Key="S.Rule.DeleteConfirm">Delete rule "{0}"?</sys:String>
     <sys:String x:Key="S.Rule.ResetConfirm">Restore the engineer rule pack?</sys:String>
     <sys:String x:Key="S.Rule.ResetDetail">All current rules are replaced by the defaults.</sys:String>
-    <sys:String x:Key="S.Rule.And"> and </sys:String>
-    <sys:String x:Key="S.Rule.Or"> or </sys:String>
-    <sys:String x:Key="S.Rule.CooldownShort"> (cooldown {0} days)</sys:String>
+    <sys:String x:Key="S.Rule.And" xml:space="preserve"> and </sys:String>
+    <sys:String x:Key="S.Rule.Or" xml:space="preserve"> or </sys:String>
+    <sys:String x:Key="S.Rule.CooldownShort" xml:space="preserve"> (cooldown {0} days)</sys:String>
     <sys:String x:Key="S.Rule.Field.ExtensionIn">Extension is one of</sys:String>
     <sys:String x:Key="S.Rule.Field.NameContains">Name contains</sys:String>
     <sys:String x:Key="S.Rule.Field.NameStartsWith">Name starts with</sys:String>
@@ -385,7 +385,6 @@
     <sys:String x:Key="S.Hist.Source.Shelf">Shelf</sys:String>
 
     <!-- Settings -->
-    <sys:String x:Key="S.Set.Question">Which theme should the dashboard use?</sys:String>
     <sys:String x:Key="S.Theme.Light">Light</sys:String>
     <sys:String x:Key="S.Theme.Light.Desc">Clean, bright Fluent light mode.</sys:String>
     <sys:String x:Key="S.Theme.Dark">Dark</sys:String>
@@ -426,7 +425,7 @@
     <sys:String x:Key="S.Set.OpenData">Data folder</sys:String>
     <sys:String x:Key="S.Set.OpenLogs">Logs folder</sys:String>
     <sys:String x:Key="S.Set.SharedFolderConfirm">Other accounts can access this folder. Use it for archives anyway?</sys:String>
-    <sys:String x:Key="S.Set.SharedFolderDetail">{0}
+    <sys:String x:Key="S.Set.SharedFolderDetail" xml:space="preserve">{0}
 Other users of this PC may be able to read archived screenshots and documents. DeskVault does not change the permissions of folders you choose.</sys:String>
 
     <!-- Background archive -->
@@ -800,4 +799,30 @@ Other users of this PC may be able to read archived screenshots and documents. D
     <sys:String x:Key="S.Tray.Dock">Floating dock</sys:String>
     <sys:String x:Key="S.Set.HotkeyLaunchpad">Launchpad (needs the floating dock)</sys:String>
     <sys:String x:Key="S.Onb.EnableDock">Turn on the floating dock and launchpad</sys:String>
+
+    <!-- 1.3 Style presets and accent colour -->
+    <sys:String x:Key="S.Set.Theme">Dashboard theme</sys:String>
+    <sys:String x:Key="S.Preset.Title">Style presets</sys:String>
+    <sys:String x:Key="S.Preset.FrostMinimal">Frost Minimal</sys:String>
+    <sys:String x:Key="S.Preset.MidnightGlow">Midnight Glow</sys:String>
+    <sys:String x:Key="S.Preset.CrystalClear">Crystal Clear</sys:String>
+    <sys:String x:Key="S.Preset.ObsidianFocus">Obsidian Focus</sys:String>
+    <sys:String x:Key="S.Preset.BusinessClean">Business Clean</sys:String>
+    <sys:String x:Key="S.Accent.Section">Accent colour and wallpaper</sys:String>
+    <sys:String x:Key="S.Accent.Color">Accent colour</sys:String>
+    <sys:String x:Key="S.Accent.Wallpaper">Colour from the current wallpaper</sys:String>
+    <sys:String x:Key="S.Accent.PickNow">Pick</sys:String>
+    <sys:String x:Key="S.Accent.Reset">Reset to blue</sys:String>
+    <sys:String x:Key="S.Accent.Auto">Follow the wallpaper when it changes</sys:String>
+    <sys:String x:Key="S.Accent.NoWallpaper">No wallpaper picture found; the accent stays as it is</sys:String>
+    <sys:String x:Key="S.Accent.NoColour">The wallpaper has no clear colour; the accent stays as it is</sys:String>
+    <sys:String x:Key="S.Accent.Blue">Classic blue</sys:String>
+    <sys:String x:Key="S.Accent.Ocean">Ocean blue</sys:String>
+    <sys:String x:Key="S.Accent.Sky">Sky</sys:String>
+    <sys:String x:Key="S.Accent.Emerald">Emerald</sys:String>
+    <sys:String x:Key="S.Accent.Amber">Amber</sys:String>
+    <sys:String x:Key="S.Accent.Coral">Coral</sys:String>
+    <sys:String x:Key="S.Accent.Berry">Berry</sys:String>
+    <sys:String x:Key="S.Accent.Indigo">Indigo</sys:String>
+    <sys:String x:Key="S.Accent.Custom">Current accent</sys:String>
 </ResourceDictionary>

@@ -16,17 +16,25 @@
 
 </div>
 
-DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费提醒，收进半透明的分页收纳盒与便笺，并以“冷却期＋建议模式＋Dry Run＋一键撤销”安全地自动归档桌面杂乱文件。1.2 起另有可选的悬浮玻璃 Dock、实时窗口预览、扇形堆叠、神灯下收、顶部状态栏、Dock 天气与全屏启动台。免安装单文件，不联网（检查更新与默认关闭的天气除外），不注入 Explorer。
+DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费提醒，收进半透明的分页收纳盒与便笺，并以“冷却期＋建议模式＋Dry Run＋一键撤销”安全地自动归档桌面杂乱文件。1.2 起另有可选的悬浮玻璃 Dock、实时窗口预览、扇形堆叠、神灯下收、顶部状态栏、Dock 天气与全屏启动台；1.3 加入一键美学主题、全色环强调色与壁纸取色，界面支持 10 种语言。免安装单文件，不联网（检查更新与默认关闭的天气除外），不注入 Explorer。
 
 - **兼容**：Windows 10 IoT Enterprise LTSC 2021、Windows 10、Windows 11（x64）
-- **语言**：繁體中文／简体中文／English，首次启动按系统语言自动选择，可随时切换
+- **语言**：繁體中文、简体中文、English、日本語、한국어、Deutsch、Русский、Español、Português (Brasil)、Français，首次启动按系统语言自动选择，可随时切换
 - **技术**：C# / .NET 8 / WPF ＋ WPF-UI（Fluent）＋ CommunityToolkit.Mvvm ＋ SQLite
 
 ## 截图
 
-截图为繁体中文界面；切换到简体中文后所有文字都会跟着改变。
+截图多为繁体中文界面；切换到简体中文后所有文字都会跟着改变。
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/69-presets-and-accent.png" alt="一键美学主题与强调色"><br><sub>一键美学主题、强调色与壁纸取色（1.3）</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/70-preset-midnight-glow.png" alt="深夜流光"><br><sub>“深夜流光”：深色主控台、深邃暗黑 Dock 与海蓝强调色（1.3）</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/71-i18n-japanese.png" alt="日本語"><br><sub>日语界面（1.3）</sub></td>
+    <td align="center"><img src="docs/screenshots/72-i18n-german.png" alt="Deutsch"><br><sub>德语界面（1.3）</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/67-topbar-and-dock.png" alt="顶部状态栏与浮动 Dock"><br><sub>顶部状态栏与浮动 Dock（天气图标、最小化窗口）</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/65-dock-fan-stack.png" alt="扇形堆叠"><br><sub>扇形展开堆叠</sub></td>
@@ -104,6 +112,9 @@ DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费�
 | 顶部状态栏（1.2，默认关闭） | 浮动玻璃顶部栏（28 DIP）：前台程序名称、网速、CPU／内存、搜索／启动台／免打扰／音量、日期时间；始终显示（像停靠工具栏一样保留空间）／自动隐藏／窗口最大化时隐藏；全屏时自动隐藏 |
 | Dock 天气（1.2，默认关闭） | 动态天气图标＋红色温度徽章＋详情卡；数据来自 Open-Meteo（HTTPS、免 Key、只传城市名称），每 30 分钟更新；关闭时零网络请求 |
 | 全屏启动台 | `Alt+L` 或 Dock 火箭图标；收纳盒全部项目＋固定程序的大图标网格、分页胶囊、拼音搜索、方向键导航 |
+| 一键美学主题（1.3） | 5 套整体风格（极简白霜、深夜流光、通透光影、极暗专注、商务平贴）一键同步主控台主题、收纳盒与便笺的材质／透明度／圆角、Dock 样式与透明度及强调色；不动 Dock 位置、图标大小、顶部状态栏开关与收纳盒坐标，任何微调都会自动取消选中 |
+| 强调色与壁纸取色（1.3） | 8 个精选色块，或从当前壁纸取色（可在更换壁纸时自动更新）；主控台、弹出窗口、收纳盒与便笺、Dock、启动台、扇形堆叠与顶部状态栏同步换色；全色环派色保证按钮白字与强调字在浅色、深色主题都达到 WCAG AA |
+| 10 种界面语言（1.3） | 繁中、简中、英、日、韩、德、俄、西、巴西葡、法，首次启动按 Windows 语言自动选择；字体、顶部状态栏日期、Dock 日历月份与天气地名都按语言显示 |
 
 完整版本变化见 [CHANGELOG.md](CHANGELOG.md)（繁体中文）。
 
@@ -137,6 +148,7 @@ DeskVault 把散落的快捷方式、免安装工具、截图、文档与续费�
 - **Hook 最小化**：只有进程外的 `SetWinEventHook`、独立线程的 `WH_MOUSE_LL` 与 `AddClipboardFormatListener`，全部登记在退出保底机制中解除。
 - **不动 Windows 任务栏**：浮动 Dock 是 DeskVault 自己的置顶工具窗口，绝不隐藏、修改或注入 `Shell_TrayWnd`／Explorer，建议搭配 Windows 内置的“自动隐藏任务栏”。窗口列表只用 `EnumWindows` 等只读查询，关闭窗口只发送 `WM_CLOSE`；实时预览的 DWM 缩略图与 Dock 的进程外 Hook 全部登记在退出保底机制中释放。顶部状态栏的“始终显示”只对自己的窗口使用 Windows 标准停靠工具栏 API（`ABM_NEW`／`ABM_QUERYPOS`／`ABM_SETPOS`／`ABM_REMOVE`），任何退出方式都会归还空间。
 - **神灯与天气隐私**：神灯动画只以 `PrintWindow` 把“正从 Dock 最小化的那个窗口”画进内存，不截取屏幕、不写入任何文件，动画结束即释放；最小化缩略图只留在内存，窗口还原或关闭即清除。天气默认关闭（关闭时不建立任何网络连接），开启后只以 HTTPS 连接 Open-Meteo，只传城市名称或其坐标。顶部状态栏的监控只用 `GetSystemTimes`、`GlobalMemoryStatusEx` 与 `NetworkInterface`，不用 WMI 或性能计数器。
+- **壁纸取色**：只以只读、共享（`FileShare.ReadWrite | FileShare.Delete`）方式读取壁纸图片文件，读进内存后立即关闭文件，解码成最长边 96 px 的缩略图即释放；从不截取屏幕、不写入磁盘、日志不记录路径。“更换壁纸时自动取色”默认关闭，只在开启时监听系统设置变化，退出时一律解除。
 - **文件安全**：删除一律送回收站；移动永不覆盖、跨磁盘先校验再删除源文件；公共桌面、快捷方式与置顶项目永不自动移动；清空回收站前一定确认。
 - **剪贴板隐私**：密码管理器等标记为隐私（`ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory = 0` 等）的内容一律不读取。
 - **备份还原**：`.deskvault` 防 Zip-Slip、校验 SHA-256 清单、限制总量并检查磁盘空间；数据库只导入已知的表与列，还原前自动另存紧急备份。
@@ -174,7 +186,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\smoke.ps1 -Fresh -ExtraArgs --d
 |---|---|
 | `<文件>.deskvault` | 打开还原确认（文件关联或拖到 exe 上）；已在运行时交给正在运行的 DeskVault |
 | `--startup` | 由开机自启动调用 |
-| `--lang zh-TW \| zh-CN \| en` | 指定界面语言 |
+| `--lang zh-TW \| zh-CN \| en \| ja \| ko \| de \| ru \| es \| pt-BR \| fr` | 指定界面语言 |
 | `--theme Light \| Dark \| System` | 指定主题 |
 | `--capture <文件夹>` | 诊断：把所有窗口渲染成 PNG 后退出 |
 | `--demo` | 仅限沙盒（设置 `DESKVAULT_DESKTOP`）：配合 `--capture` 自动走过各画面 |

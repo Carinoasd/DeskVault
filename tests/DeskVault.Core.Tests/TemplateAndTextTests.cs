@@ -32,7 +32,8 @@ public class TemplateAndTextTests
     [InlineData("zh-HK", "zh-TW")]
     [InlineData("zh-Hant", "zh-TW")]
     [InlineData("en-US", "en")]
-    [InlineData("ja-JP", "en")]
+    [InlineData("ja-JP", "ja")]
+    [InlineData("it-IT", "en")]
     public void LanguageDetection(string culture, string expected) => Assert.Equal(expected, CoreText.DetectFromCulture(culture));
 
     [Fact]

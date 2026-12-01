@@ -94,7 +94,7 @@
             </ItemsControl>
 
             <Border Background="{DynamicResource DV.WindowBackground}" CornerRadius="0,0,9,9" Padding="18,7">
-                <TextBlock Text="{DynamicResource S.Search.Keys}" FontSize="11.5" Foreground="{DynamicResource DV.TextTertiary}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{DynamicResource S.Search.Keys}" FontSize="11.5" Foreground="{DynamicResource DV.TextTertiary}" TextWrapping="Wrap" />
             </Border>
         </StackPanel>
     </Border>

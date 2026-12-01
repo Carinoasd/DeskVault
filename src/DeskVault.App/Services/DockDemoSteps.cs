@@ -266,6 +266,33 @@ public static class DockDemoSteps
         }));
     }
 
+    /// <summary>The sample city's name in the interface language (walkthrough pictures of every language).</summary>
+    private static string SampleCity() => Loc.Current switch
+    {
+        "zh-TW" => "臺北",
+        "zh-CN" => "台北",
+        "ja" => "台北",
+        "ko" => "타이베이",
+        "ru" => "Тайбэй",
+        "es" => "Taipéi",
+        _ => "Taipei",
+    };
+
+    /// <summary>Notepad's name as Windows shows it in the interface language (the top bar's stand-in program).</summary>
+    private static string SampleNotepad() => Loc.Current switch
+    {
+        "zh-TW" => "記事本",
+        "zh-CN" => "记事本",
+        "ja" => "メモ帳",
+        "ko" => "메모장",
+        "de" => "Editor",
+        "ru" => "Блокнот",
+        "es" => "Bloc de notas",
+        "pt-BR" => "Bloco de Notas",
+        "fr" => "Bloc-notes",
+        _ => "Notepad",
+    };
+
     /// <summary>
     /// The dock's weather on (sample report for Taipei, never a request: the weather service is kept off the network
     /// in the sandbox) or off again.
@@ -281,7 +308,7 @@ public static class DockDemoSteps
         if (!on) return;
         // After the settings have been applied (queued), the sample report.
         System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
-                AppHost.Current.Weather?.DemoShow(Loc.Current == "en" ? "Taipei" : "臺北", new Core.Dock.WeatherReport(21.3, 22.6, 70, 2, true, 25.1, 18.2, DateTime.Now)),
+                AppHost.Current.Weather?.DemoShow(SampleCity(), new Core.Dock.WeatherReport(21.3, 22.6, 70, 2, true, 25.1, 18.2, DateTime.Now)),
             System.Windows.Threading.DispatcherPriority.Background);
     }
 
@@ -290,7 +317,7 @@ public static class DockDemoSteps
     {
         if (!DataPaths.IsSandboxed) return;
         Views.TopBarWindow.NoReservation = true;
-        TopBarService.DemoAppName = Loc.Current == "en" ? "Notepad" : "記事本";
+        TopBarService.DemoAppName = SampleNotepad();
         var s = AppHost.Current.Settings;
         s.QuietOnFullScreen = false;
         s.TopBarEnabled = on;

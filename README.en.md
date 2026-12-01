@@ -16,10 +16,10 @@
 
 </div>
 
-DeskVault gathers scattered shortcuts, portable tools, screenshots, documents and renewal reminders into translucent tabbed shelf boxes and sticky notes, and tidies desktop clutter safely with cool-down periods, a suggestion mode, dry runs and one-click undo. Since 1.2 there is also an optional floating glass dock with live window previews, fan stacks, the genie effect, a top bar, dock weather and a full-screen launchpad. One portable executable, no network access except the update check and the weather (off by default), no injection into Explorer.
+DeskVault gathers scattered shortcuts, portable tools, screenshots, documents and renewal reminders into translucent tabbed shelf boxes and sticky notes, and tidies desktop clutter safely with cool-down periods, a suggestion mode, dry runs and one-click undo. Since 1.2 there is also an optional floating glass dock with live window previews, fan stacks, the genie effect, a top bar, dock weather and a full-screen launchpad; 1.3 adds one-click style presets, accent colours from the whole colour wheel or your wallpaper, and ten interface languages. One portable executable, no network access except the update check and the weather (off by default), no injection into Explorer.
 
 - **Runs on** Windows 10 IoT Enterprise LTSC 2021, Windows 10 and Windows 11 (x64)
-- **Languages** 繁體中文 / 简体中文 / English, picked from the system language on first start and switchable at any time
+- **Languages** 繁體中文, 简体中文, English, 日本語, 한국어, Deutsch, Русский, Español, Português (Brasil), Français — picked from the system language on first start and switchable at any time
 - **Built with** C# / .NET 8 / WPF, WPF-UI (Fluent), CommunityToolkit.Mvvm and SQLite
 
 ## Screenshots
@@ -27,6 +27,14 @@ DeskVault gathers scattered shortcuts, portable tools, screenshots, documents an
 Some screenshots show the Traditional Chinese interface; every text follows the language you pick.
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/69-presets-and-accent.png" alt="Style presets and accent colour"><br><sub>Style presets, accent colour and the wallpaper's colour (1.3)</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/70-preset-midnight-glow.png" alt="Midnight Glow"><br><sub>"Midnight Glow": dark dashboard, deep dark dock and an ocean-blue accent (1.3)</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/71-i18n-japanese.png" alt="日本語"><br><sub>Japanese interface (1.3)</sub></td>
+    <td align="center"><img src="docs/screenshots/72-i18n-german.png" alt="Deutsch"><br><sub>German interface (1.3)</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/67-topbar-and-dock.png" alt="Top bar and floating dock"><br><sub>Top bar and floating dock (weather, minimised windows)</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/65-dock-fan-stack.png" alt="Fan stack"><br><sub>Fan stack</sub></td>
@@ -104,6 +112,9 @@ Some screenshots show the Traditional Chinese interface; every text follows the 
 | Top bar (1.2, off by default) | A 28 DIP floating glass top bar: foreground program, network speed, CPU and memory, search / launchpad / do not disturb / volume, date and time; always show (reserves its room like a docked toolbar), auto-hide, or hide when a window is maximised; hidden for full-screen programs |
 | Dock weather (1.2, off by default) | A live weather tile with a red temperature badge and a detail card, from Open-Meteo (HTTPS, no key, only the city name is sent), every 30 minutes; no network request at all while off |
 | Full-screen launchpad | `Alt+L` or the dock's rocket: every shelf item and pinned program as large icons, tab pills, pinyin search, arrow-key navigation |
+| Style presets (1.3) | Five complete looks (Frost Minimal, Midnight Glow, Crystal Clear, Obsidian Focus, Business Clean) set the dashboard theme, the glass, opacity and corner radius of boxes and notes, the dock style and opacity and the accent in one click; the dock's position and icon size, the top bar switch and the boxes' places stay as they are, and any later tweak unselects the preset |
+| Accent colour and wallpaper colour (1.3) | Eight hand-picked swatches, or the colour of the current wallpaper (optionally whenever the wallpaper changes); the dashboard, pop-ups, boxes and notes, dock, launchpad, fan stacks and top bar change together; the colour-wheel algorithm keeps white button text and accent text at WCAG AA in the light and the dark theme |
+| Ten languages (1.3) | Traditional and Simplified Chinese, English, Japanese, Korean, German, Russian, Spanish, Brazilian Portuguese and French, picked from Windows on first start; fonts, the top bar date, the dock calendar's month and weather place names follow the language |
 
 See [CHANGELOG.md](CHANGELOG.md) (Traditional Chinese) for every release.
 
@@ -137,6 +148,7 @@ To uninstall, turn off start-up and the `.deskvault` file association under Sett
 - **Minimal hooks**: an out-of-context `SetWinEventHook`, a `WH_MOUSE_LL` hook on its own thread and `AddClipboardFormatListener`, all released by the exit guard.
 - **The Windows taskbar is left alone**: the floating dock is DeskVault's own topmost tool window; it never hides, changes or injects into `Shell_TrayWnd` or Explorer — pair it with Windows' own "Automatically hide the taskbar". Windows are listed with read-only queries such as `EnumWindows` and closed only with `WM_CLOSE`; live-preview DWM thumbnails and the dock's out-of-context hooks are all released by the exit guard. The top bar's "always show" uses Windows' standard docked-toolbar API on its own window only (`ABM_NEW` / `ABM_QUERYPOS` / `ABM_SETPOS` / `ABM_REMOVE`) and gives the room back however DeskVault ends.
 - **Genie and weather privacy**: the genie draws only the window being minimised from the dock into memory with `PrintWindow` — never the screen, never a file — and lets it go when the animation ends; minimised-window thumbnails stay in memory and go when the window is restored or closed. The weather is off by default (no network connection exists then); when on it talks only to Open-Meteo over HTTPS and sends only the city name or its coordinates. The top bar reads `GetSystemTimes`, `GlobalMemoryStatusEx` and `NetworkInterface` — no WMI, no performance counters.
+- **Wallpaper colour**: only the wallpaper's picture file is read, shared and read-only (`FileShare.ReadWrite | FileShare.Delete`), closed as soon as it is in memory and decoded straight to a thumbnail of at most 96 px that is released at once — never the screen, never a file written, never the path in the log. "Follow the wallpaper when it changes" is off by default; only while it is on does DeskVault listen for system setting changes, and the listener is always removed on exit.
 - **File safety**: deletions go to the Recycle Bin; moves never overwrite and cross-volume moves verify before removing the source; the public desktop, shortcuts and pinned items are never moved automatically; emptying the Recycle Bin always asks first.
 - **Clipboard privacy**: content marked private by password managers (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`, …) is never read.
 - **Backup and restore**: `.deskvault` files are checked against Zip-Slip, a SHA-256 manifest, size limits and free space; only known tables and columns are imported, and an emergency backup is saved before restoring.
@@ -174,7 +186,7 @@ Pushing a `v*` tag runs the [release workflow](.github/workflows/release.yml), w
 |---|---|
 | `<file>.deskvault` | Opens the restore confirmation (file association or a file dropped on the exe); handed to the running DeskVault if there is one |
 | `--startup` | Used by start-up with Windows |
-| `--lang zh-TW \| zh-CN \| en` | Interface language |
+| `--lang zh-TW \| zh-CN \| en \| ja \| ko \| de \| ru \| es \| pt-BR \| fr` | Interface language |
 | `--theme Light \| Dark \| System` | Theme |
 | `--capture <folder>` | Diagnostics: renders every window to PNG and exits |
 | `--demo` | Sandbox only (`DESKVAULT_DESKTOP` set): walks through the screens together with `--capture` |
